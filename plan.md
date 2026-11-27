@@ -6,7 +6,7 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 ## Item: Push notification rework (phases 1-4)
 **Status:** done in code 2026-11-26 (on main, not pushed, not deployed)
 
-- Phase 1 delivery hygiene: 32ef639. Phase 2 "needs you" detection: e5e211d. Phase 3 session bell off/on/auto: 68e871e. Phase 4 no push while viewed (`client_presence`): see git log.
+- Phase 1 delivery hygiene: 32ef639. Phase 2 "needs you" detection: e5e211d. Phase 3 session bell off/on/auto: 68e871e. Phase 4 no push while viewed (`client_presence`): fb57c24.
 - Rules: docs/NOTIFICATIONS.md "Send Rules".
 - Open:
   - FCM key: install the service-account JSON at `~/.companion/fcm-service-account.json` (0600) and set `fcm_credentials_path` in `~/.companion/config.json` (user does this).
