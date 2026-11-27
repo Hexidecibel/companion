@@ -1,4 +1,9 @@
+import * as os from 'os';
+import * as path from 'path';
 import { NotificationStore } from '../notification-store';
+
+// Own temp dir: never the real ~/.companion (the store writes on flush).
+const DIR = path.join(os.tmpdir(), `companion-digest-test-${process.pid}`);
 
 // Monkey-patch fs so tests don't touch real state
 jest.mock('fs', () => {
@@ -22,11 +27,12 @@ describe('NotificationStore.getHistorySince', () => {
 
   beforeEach(() => {
     // Create a fresh store for each test
-    store = new NotificationStore();
+    store = new NotificationStore(DIR);
   });
 
   afterEach(() => {
     store.flush();
+    jest.requireActual<typeof import('fs')>('fs').rmSync(DIR, { recursive: true, force: true });
   });
 
   it('should return empty array when no history exists', () => {

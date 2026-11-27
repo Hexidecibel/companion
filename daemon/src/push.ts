@@ -23,9 +23,19 @@ interface ExpoPushResponse {
   }>;
 }
 
+/** Outcome of one send: how many device tokens the provider accepted / rejected. */
+export interface PushSendResult {
+  sent: number;
+  failed: number;
+}
+
+const NOTHING_SENT: PushSendResult = { sent: 0, failed: 0 };
+
 export class PushNotificationService {
   private store: NotificationStore;
   private firebaseInitialized: boolean = false;
+  /** FCM tokens are registered but Firebase is not set up: warned once per process. */
+  private warnedNoFirebase = false;
   /** Sandbox daemons never register devices or send pushes (no duplicates on the phone). */
   private readonly disabled: boolean;
 
@@ -102,22 +112,22 @@ export class PushNotificationService {
     eventType: NotificationEventType,
     sessionId?: string,
     sessionName?: string
-  ): void {
-    if (this.disabled) return;
+  ): Promise<PushSendResult> {
+    if (this.disabled) return Promise.resolve({ ...NOTHING_SENT });
     const allDevices = this.store.getDevices();
     if (allDevices.length === 0) {
       console.log('Push notifications: No devices registered, skipping');
-      return;
+      return Promise.resolve({ ...NOTHING_SENT });
     }
 
     const title = this.getTitleForEvent(eventType);
     const tokens = allDevices.map((d) => d.token);
 
     console.log(`Push notifications: Sending to ${allDevices.length} device(s) for ${eventType}`);
-    this.sendNotifications(preview, tokens, sessionId, sessionName, title);
+    return this.sendNotifications(preview, tokens, sessionId, sessionName, title);
   }
 
-  private getTitleForEvent(eventType: NotificationEventType): string {
+  getTitleForEvent(eventType: NotificationEventType): string {
     switch (eventType) {
       case 'waiting_for_input':
         return 'Waiting for input';
@@ -136,40 +146,67 @@ export class PushNotificationService {
     }
   }
 
+  /**
+   * FCM tokens can only go through Firebase. Without it they are dropped: say
+   * so once (instead of pretending they were sent) and count them as failed.
+   */
+  private noFirebase(fcmCount: number): PushSendResult {
+    if (!this.warnedNoFirebase) {
+      this.warnedNoFirebase = true;
+      console.warn(
+        `Push notifications: ${fcmCount} FCM device token(s) registered but Firebase is not initialized ` +
+          '(set fcm_credentials_path in config.json): FCM pushes are NOT delivered'
+      );
+    }
+    return { sent: 0, failed: fcmCount };
+  }
+
   private async sendNotifications(
     preview: string,
     tokens: string[],
     sessionId?: string,
     sessionName?: string,
     title?: string
-  ): Promise<void> {
-    if (tokens.length === 0) return;
+  ): Promise<PushSendResult> {
+    if (tokens.length === 0) return { ...NOTHING_SENT };
 
     const truncatedPreview = preview.length > 200 ? preview.substring(0, 197) + '...' : preview;
     const notificationTitle = title || 'Waiting for input';
 
     const fcmTokens = tokens.filter((t) => !t.startsWith('ExponentPushToken'));
     const expoTokens = tokens.filter((t) => t.startsWith('ExponentPushToken'));
+    const total: PushSendResult = { sent: 0, failed: 0 };
+    const add = (r: PushSendResult) => {
+      total.sent += r.sent;
+      total.failed += r.failed;
+    };
 
-    if (fcmTokens.length > 0 && this.firebaseInitialized) {
-      await this.sendViaFirebase(
-        truncatedPreview,
-        fcmTokens,
-        sessionId,
-        sessionName,
-        notificationTitle
+    if (fcmTokens.length > 0) {
+      add(
+        this.firebaseInitialized
+          ? await this.sendViaFirebase(
+              truncatedPreview,
+              fcmTokens,
+              sessionId,
+              sessionName,
+              notificationTitle
+            )
+          : this.noFirebase(fcmTokens.length)
       );
     }
 
     if (expoTokens.length > 0) {
-      await this.sendViaExpo(
-        truncatedPreview,
-        expoTokens,
-        sessionId,
-        sessionName,
-        notificationTitle
+      add(
+        await this.sendViaExpo(
+          truncatedPreview,
+          expoTokens,
+          sessionId,
+          sessionName,
+          notificationTitle
+        )
       );
     }
+    return total;
   }
 
   private async sendViaFirebase(
@@ -178,7 +215,7 @@ export class PushNotificationService {
     sessionId?: string,
     sessionName?: string,
     title?: string
-  ): Promise<void> {
+  ): Promise<PushSendResult> {
     const data: Record<string, string> = {
       type: 'waiting_for_input',
       preview,
@@ -223,8 +260,10 @@ export class PushNotificationService {
           }
         }
       });
+      return { sent: response.successCount, failed: tokens.length - response.successCount };
     } catch (err) {
       console.error('Push notifications (FCM): Error sending:', err);
+      return { sent: 0, failed: tokens.length };
     }
   }
 
@@ -234,7 +273,7 @@ export class PushNotificationService {
     sessionId?: string,
     sessionName?: string,
     title?: string
-  ): Promise<void> {
+  ): Promise<PushSendResult> {
     const notifData: Record<string, string> = {
       type: 'waiting_for_input',
       preview,
@@ -281,8 +320,10 @@ export class PushNotificationService {
       });
 
       console.log(`Push notifications (Expo): Sent to ${successCount}/${tokens.length} devices`);
+      return { sent: successCount, failed: tokens.length - successCount };
     } catch (err) {
       console.error('Push notifications (Expo): Error sending:', err);
+      return { sent: 0, failed: tokens.length };
     }
   }
 
@@ -290,19 +331,23 @@ export class PushNotificationService {
    * Send a consolidated notification to all devices with custom title/body.
    * Used by escalation service to batch multiple events into one push.
    */
-  sendConsolidatedNotification(title: string, body: string): void {
-    if (this.disabled) return;
+  sendConsolidatedNotification(
+    title: string,
+    body: string,
+    target: { sessionId?: string; sessionName?: string } = {}
+  ): Promise<PushSendResult> {
+    if (this.disabled) return Promise.resolve({ ...NOTHING_SENT });
     const allDevices = this.store.getDevices();
     if (allDevices.length === 0) {
       console.log('Push notifications: No devices registered, skipping consolidated');
-      return;
+      return Promise.resolve({ ...NOTHING_SENT });
     }
 
     const tokens = allDevices.map((d) => d.token);
     console.log(
       `Push notifications: Sending consolidated to ${allDevices.length} device(s): ${title}`
     );
-    this.sendNotifications(body, tokens, undefined, undefined, title);
+    return this.sendNotifications(body, tokens, target.sessionId, target.sessionName, title);
   }
 
   /**
@@ -317,29 +362,13 @@ export class PushNotificationService {
     const preview = 'This is a test notification from Companion.';
     const title = 'Test Notification';
 
-    const fcmTokens = tokens.filter((t) => !t.startsWith('ExponentPushToken'));
-    const expoTokens = tokens.filter((t) => t.startsWith('ExponentPushToken'));
-
-    let sent = 0;
-    let failed = 0;
-
-    if (fcmTokens.length > 0 && this.firebaseInitialized) {
-      try {
-        await this.sendViaFirebase(preview, fcmTokens, undefined, undefined, title);
-        sent += fcmTokens.length;
-      } catch {
-        failed += fcmTokens.length;
-      }
-    }
-
-    if (expoTokens.length > 0) {
-      try {
-        await this.sendViaExpo(preview, expoTokens, undefined, undefined, title);
-        sent += expoTokens.length;
-      } catch {
-        failed += expoTokens.length;
-      }
-    }
+    const { sent, failed } = await this.sendNotifications(
+      preview,
+      tokens,
+      undefined,
+      undefined,
+      title
+    );
 
     console.log(`Push notifications: Test sent to ${sent} device(s), ${failed} failed`);
     return { sent, failed };

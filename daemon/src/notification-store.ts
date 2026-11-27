@@ -11,9 +11,7 @@ import {
 } from './types';
 import { atomicWriteFileSync } from './utils';
 
-const COMPANION_DIR = path.join(os.homedir(), '.companion');
-const STATE_FILE = path.join(COMPANION_DIR, 'notification-state.json');
-const HISTORY_FILE = path.join(COMPANION_DIR, 'notification-history.json');
+const DEFAULT_DIR = path.join(os.homedir(), '.companion');
 
 const MAX_HISTORY = 500;
 const SAVE_DEBOUNCE_MS = 2000;
@@ -27,22 +25,49 @@ export class NotificationStore {
   private saveTimer: NodeJS.Timeout | null = null;
   private historySaveTimer: NodeJS.Timeout | null = null;
 
-  constructor() {
+  private readonly dir: string;
+  private readonly stateFile: string;
+  private readonly historyFile: string;
+
+  /** dir: where state + history live (default ~/.companion; tests pass a temp dir). */
+  constructor(dir: string = DEFAULT_DIR) {
+    this.dir = dir;
+    this.stateFile = path.join(dir, 'notification-state.json');
+    this.historyFile = path.join(dir, 'notification-history.json');
     this.ensureDir();
     this.load();
   }
 
   private ensureDir(): void {
-    if (!fs.existsSync(COMPANION_DIR)) {
-      fs.mkdirSync(COMPANION_DIR, { recursive: true });
+    if (!fs.existsSync(this.dir)) {
+      fs.mkdirSync(this.dir, { recursive: true });
     }
+  }
+
+  /**
+   * One device per push token: the phone re-registers under a new deviceId
+   * after a reinstall / storage wipe, and every copy would get the push.
+   * Keeps the newest registration of each token. True when anything was dropped.
+   */
+  private collapseDuplicateTokens(): boolean {
+    const newest = new Map<string, RegisteredDevice>();
+    for (const d of this.devices.values()) {
+      const cur = newest.get(d.token);
+      if (!cur || (d.registeredAt || 0) >= (cur.registeredAt || 0)) newest.set(d.token, d);
+    }
+    if (newest.size === this.devices.size) return false;
+    const keep = new Set(Array.from(newest.values()).map((d) => d.deviceId));
+    for (const id of Array.from(this.devices.keys())) {
+      if (!keep.has(id)) this.devices.delete(id);
+    }
+    return true;
   }
 
   private load(): void {
     // Load state
     try {
-      if (fs.existsSync(STATE_FILE)) {
-        const content = fs.readFileSync(STATE_FILE, 'utf-8');
+      if (fs.existsSync(this.stateFile)) {
+        const content = fs.readFileSync(this.stateFile, 'utf-8');
         const raw = JSON.parse(content);
 
         // Migration: detect old format (has `rules` array)
@@ -72,6 +97,10 @@ export class NotificationStore {
           for (const sessionId of state.mutedSessions || []) {
             this.mutedSessions.add(sessionId);
           }
+          if (this.collapseDuplicateTokens()) {
+            console.log('NotificationStore: Collapsed devices sharing one push token');
+            this.saveState();
+          }
         }
 
         console.log(
@@ -86,8 +115,8 @@ export class NotificationStore {
 
     // Load history
     try {
-      if (fs.existsSync(HISTORY_FILE)) {
-        const content = fs.readFileSync(HISTORY_FILE, 'utf-8');
+      if (fs.existsSync(this.historyFile)) {
+        const content = fs.readFileSync(this.historyFile, 'utf-8');
         const rawHistory = JSON.parse(content) as unknown[];
         // Migration: old entries may have ruleName/ruleId/devicesSent/devicesSkipped
         // Convert them to the new format
@@ -139,7 +168,7 @@ export class NotificationStore {
         devices: Array.from(this.devices.values()),
         mutedSessions: Array.from(this.mutedSessions),
       };
-      atomicWriteFileSync(STATE_FILE, JSON.stringify(state, null, 2));
+      atomicWriteFileSync(this.stateFile, JSON.stringify(state, null, 2));
     } catch (err) {
       console.error('NotificationStore: Failed to save state:', err);
     }
@@ -147,7 +176,7 @@ export class NotificationStore {
 
   private saveHistory(): void {
     try {
-      atomicWriteFileSync(HISTORY_FILE, JSON.stringify(this.history, null, 2));
+      atomicWriteFileSync(this.historyFile, JSON.stringify(this.history, null, 2));
     } catch (err) {
       console.error('NotificationStore: Failed to save history:', err);
     }
@@ -190,6 +219,10 @@ export class NotificationStore {
   }
 
   setDevice(device: RegisteredDevice): void {
+    // Same token under another deviceId = the same phone re-registered: replace it.
+    for (const [id, d] of this.devices) {
+      if (d.token === device.token && id !== device.deviceId) this.devices.delete(id);
+    }
     this.devices.set(device.deviceId, device);
     this.scheduleSave();
   }

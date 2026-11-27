@@ -50,6 +50,7 @@ function createMockPush(): PushNotificationService & {
     sessionName?: string;
   }>;
   consolidatedCalls: Array<{ title: string; body: string }>;
+  nextResult: { sent: number; failed: number };
 } {
   const sendToAllDevicesCalls: Array<{
     preview: string;
@@ -58,14 +59,25 @@ function createMockPush(): PushNotificationService & {
     sessionName?: string;
   }> = [];
   const consolidatedCalls: Array<{ title: string; body: string }> = [];
-  return {
+  type SendResult = { sent: number; failed: number };
+  const mock: Record<string, unknown> & { nextResult: SendResult } = {
     sendToAllDevicesCalls,
     consolidatedCalls,
-    sendToAllDevices: jest.fn((preview, eventType, sessionId, sessionName) => {
-      sendToAllDevicesCalls.push({ preview, eventType, sessionId, sessionName });
-    }),
-    sendConsolidatedNotification: jest.fn((title, body) => {
+    nextResult: { sent: 1, failed: 0 },
+    sendToAllDevices: jest.fn(
+      (
+        preview: string,
+        eventType: NotificationEventType,
+        sessionId?: string,
+        sessionName?: string
+      ): Promise<SendResult> => {
+        sendToAllDevicesCalls.push({ preview, eventType, sessionId, sessionName });
+        return Promise.resolve(mock.nextResult);
+      }
+    ),
+    sendConsolidatedNotification: jest.fn((title: string, body: string): Promise<SendResult> => {
       consolidatedCalls.push({ title, body });
+      return Promise.resolve(mock.nextResult);
     }),
     registerDevice: jest.fn(),
     unregisterDevice: jest.fn(),
@@ -86,9 +98,11 @@ function createMockPush(): PushNotificationService & {
       };
       return map[eventType];
     },
-  } as unknown as PushNotificationService & {
+  };
+  return mock as unknown as PushNotificationService & {
     sendToAllDevicesCalls: typeof sendToAllDevicesCalls;
     consolidatedCalls: typeof consolidatedCalls;
+    nextResult: { sent: number; failed: number };
   };
 }
 
@@ -168,6 +182,35 @@ describe('EscalationService', () => {
           sessionId: 'session-1',
         })
       );
+      service.destroy();
+    });
+  });
+
+  describe('push delivery result', () => {
+    const pushEntries = (store: NotificationStore) =>
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      (store.addHistoryEntry as jest.Mock).mock.calls.filter(([e]) => e.tier === 'push');
+
+    it('records a push history entry only when a device accepted it', async () => {
+      const store = createMockStore({ pushDelaySeconds: 0 });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      service.handleEvent(makeEvent());
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(pushEntries(store)).toHaveLength(1);
+      service.destroy();
+    });
+
+    it('records nothing when every device failed (e.g. Firebase not set up)', async () => {
+      const store = createMockStore({ pushDelaySeconds: 0 });
+      const push = createMockPush();
+      push.nextResult = { sent: 0, failed: 3 };
+      const service = new EscalationService(store, push);
+      service.handleEvent(makeEvent());
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(pushEntries(store)).toHaveLength(0);
       service.destroy();
     });
   });

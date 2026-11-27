@@ -746,4 +746,32 @@ describe('WebSocketHandler', () => {
       expect(handler.getAuthenticatedClientCount()).toBe(1);
     });
   });
+
+  describe('notification routing', () => {
+    it('names the waiting session in the escalation event, not the active one', () => {
+      const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+      jest
+        .spyOn((handler as any).sessionNameStore, 'get')
+        .mockImplementation((id: unknown) => (id === 'work-tmux' ? 'API refactor' : undefined));
+      mockInjector.getActiveSession.mockReturnValue('some-other-session');
+      (handler as any).handleStatusChange({
+        sessionId: 'work-tmux',
+        isWaitingForInput: true,
+        lastMessage: { content: 'Shall I continue?' },
+      });
+      expect(esc).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'work-tmux', sessionName: 'API refactor' })
+      );
+      esc.mockClear();
+      (handler as any).handleStatusChange({
+        sessionId: 'unnamed',
+        isWaitingForInput: true,
+        lastMessage: { content: 'Shall I continue?' },
+      });
+      expect(esc).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'unnamed', sessionName: 'unnamed' })
+      );
+      mockInjector.getActiveSession.mockReturnValue('claude');
+    });
+  });
 });

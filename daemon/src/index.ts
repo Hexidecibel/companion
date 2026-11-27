@@ -188,35 +188,7 @@ async function main(): Promise<void> {
   const workGroupTmux = new TmuxManager('companion');
   const workGroupManager = new WorkGroupManager(workGroupTmux, injector, watcher, config.git);
 
-  // Work group push notifications
-  workGroupManager.on(
-    'worker-waiting',
-    ({ groupName, worker }: { groupName: string; worker: any }) => {
-      const preview = worker.lastQuestion?.text
-        ? `${worker.taskSlug}: ${worker.lastQuestion.text}`
-        : `Worker "${worker.taskSlug}" needs input`;
-      push.sendToAllDevices(preview, 'worker_waiting', worker.sessionId, groupName);
-    }
-  );
-
-  workGroupManager.on(
-    'worker-error',
-    ({ groupName, worker }: { groupName: string; worker: any }) => {
-      const preview = worker.error
-        ? `${worker.taskSlug}: ${worker.error}`
-        : `Worker "${worker.taskSlug}" encountered an error`;
-      push.sendToAllDevices(preview, 'worker_error', worker.sessionId, groupName);
-    }
-  );
-
-  workGroupManager.on('group-ready-to-merge', ({ name }: { groupId: string; name: string }) => {
-    push.sendToAllDevices(
-      `All workers complete. Ready to merge.`,
-      'work_group_ready',
-      undefined,
-      name
-    );
-  });
+  // Work-group notifications are routed through escalation in WebSocketHandler.
 
   // Initialize WebSocket handler with all servers
   const wsHandler = new WebSocketHandler(

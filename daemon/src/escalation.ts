@@ -205,7 +205,7 @@ export class EscalationService {
     if (allPending.length === 1) {
       // Single event — use specific message
       const e = allPending[0];
-      title = this.push['getTitleForEvent'](e.eventType);
+      title = this.push.getTitleForEvent(e.eventType);
       body = `${e.sessionName}: ${e.preview}`;
     } else {
       // Multiple events — consolidated summary
@@ -220,23 +220,35 @@ export class EscalationService {
       if (uniqueSessions.size > 3) body += ` +${uniqueSessions.size - 3} more`;
     }
 
-    this.push.sendConsolidatedNotification(title, body);
-
-    // Log to history
-    for (const e of allPending) {
-      this.store.addHistoryEntry({
-        eventType: e.eventType,
-        sessionId: e.sessionId,
-        sessionName: e.sessionName,
-        preview: e.preview,
-        tier: 'push',
-        acknowledged: false,
-      });
-    }
-
-    console.log(
-      `Escalation: Consolidated push sent — ${allPending.length} event(s) across ${uniqueSessions.size} session(s)`
-    );
+    const target =
+      allPending.length === 1
+        ? { sessionId: allPending[0].sessionId, sessionName: allPending[0].sessionName }
+        : {};
+    void Promise.resolve(this.push.sendConsolidatedNotification(title, body, target))
+      .then((result) => {
+        if (!result || result.sent === 0) {
+          console.warn(
+            `Escalation: Push NOT delivered (${result?.failed ?? 0} device(s) failed) — ` +
+              `${allPending.length} event(s) across ${uniqueSessions.size} session(s)`
+          );
+          return;
+        }
+        // History records only pushes a device actually accepted.
+        for (const e of allPending) {
+          this.store.addHistoryEntry({
+            eventType: e.eventType,
+            sessionId: e.sessionId,
+            sessionName: e.sessionName,
+            preview: e.preview,
+            tier: 'push',
+            acknowledged: false,
+          });
+        }
+        console.log(
+          `Escalation: Push delivered to ${result.sent} device(s) — ${allPending.length} event(s) across ${uniqueSessions.size} session(s)`
+        );
+      })
+      .catch((err) => console.error('Escalation: push send threw:', err));
   }
 
   private isInQuietHours(start: string, end: string): boolean {

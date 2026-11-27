@@ -24,7 +24,7 @@ import { SubAgentWatcher } from './subagent-watcher';
 import { WorkGroupManager } from './work-group-manager';
 import { SkillCatalog } from './skill-catalog';
 import { EscalationService, EscalationEvent } from './escalation';
-import { NotificationEventType } from './types';
+import { NotificationEventType, WorkerSession } from './types';
 import { OAuthUsageFetcher, UsageMonitor } from './oauth-usage';
 import { SessionNameStore } from './session-names';
 import { AuditLog } from './audit-log';
@@ -459,6 +459,45 @@ export class WebSocketHandler {
       this.workGroupManager.on('work-group-update', (group) => {
         this.broadcast('work_group_update', group);
       });
+      // Work-group pushes go through escalation like every other notification
+      // (type toggles, quiet hours, rate limit, push delay, delivery result).
+      this.workGroupManager.on(
+        'worker-waiting',
+        ({ groupName, worker }: { groupName: string; worker: WorkerSession }) => {
+          this.escalation.handleEvent({
+            eventType: 'worker_waiting',
+            sessionId: worker.tmuxSessionName || worker.sessionId || `workgroup:${groupName}`,
+            sessionName: groupName,
+            content: worker.lastQuestion?.text
+              ? `${worker.taskSlug}: ${worker.lastQuestion.text}`
+              : `Worker "${worker.taskSlug}" needs input`,
+          });
+        }
+      );
+      this.workGroupManager.on(
+        'worker-error',
+        ({ groupName, worker }: { groupName: string; worker: WorkerSession }) => {
+          this.escalation.handleEvent({
+            eventType: 'worker_error',
+            sessionId: worker.tmuxSessionName || worker.sessionId || `workgroup:${groupName}`,
+            sessionName: groupName,
+            content: worker.error
+              ? `${worker.taskSlug}: ${worker.error}`
+              : `Worker "${worker.taskSlug}" encountered an error`,
+          });
+        }
+      );
+      this.workGroupManager.on(
+        'group-ready-to-merge',
+        ({ groupId, name }: { groupId: string; name: string }) => {
+          this.escalation.handleEvent({
+            eventType: 'work_group_ready',
+            sessionId: `workgroup:${groupId}`,
+            sessionName: name,
+            content: 'All workers complete. Ready to merge.',
+          });
+        }
+      );
     }
 
     this.loadTmuxSessionConfigs();
@@ -1560,14 +1599,23 @@ export class WebSocketHandler {
     }
   }
 
+  /** Display name of a session for notifications: its custom name, else its tmux name. */
+  private notificationNameFor(sessionId: string): string {
+    const named = this.sessionNameStore.get(sessionId);
+    if (named) return named;
+    const tmux = this.watcher.getTmuxSessionForConversation?.(sessionId) || undefined;
+    return (tmux && this.sessionNameStore.get(tmux)) || tmux || sessionId;
+  }
+
   private handleStatusChange(data: StatusChangeData): void {
     this.broadcast('status_change', data, data.sessionId);
 
     if (data.isWaitingForInput && data.lastMessage) {
+      const sessionId = data.sessionId || 'unknown';
       const event: EscalationEvent = {
         eventType: 'waiting_for_input',
-        sessionId: data.sessionId || 'unknown',
-        sessionName: this.injector.getActiveSession() || 'unknown',
+        sessionId,
+        sessionName: this.notificationNameFor(sessionId),
         content: data.lastMessage.content,
       };
       const result = this.escalation.handleEvent(event);

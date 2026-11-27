@@ -34,7 +34,7 @@ describe('PushNotificationService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    store = new NotificationStore();
+    store = new NotificationStore('/nonexistent/companion-push-test');
     pushService = new PushNotificationService(undefined, 60000, store);
   });
 
@@ -78,6 +78,39 @@ describe('PushNotificationService', () => {
       const callArgs = (fetch as jest.Mock).mock.calls[0];
       const body = JSON.parse(callArgs[1].body);
       expect(body[0].body.length).toBeLessThanOrEqual(200);
+    });
+  });
+
+  describe('delivery results', () => {
+    it('reports FCM tokens as failed (and warns once) when Firebase is not set up', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      pushService.registerDevice('phone', 'fYrr-fcm-token');
+      const r1 = await pushService.sendConsolidatedNotification('T', 'B');
+      const r2 = await pushService.sendToAllDevices('x', 'waiting_for_input');
+      expect(r1).toEqual({ sent: 0, failed: 1 });
+      expect(r2).toEqual({ sent: 0, failed: 1 });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    it('counts Expo successes', async () => {
+      pushService.registerDevice('d1', 'ExponentPushToken[abc]');
+      const r = await pushService.sendConsolidatedNotification('T', 'B');
+      expect(r).toEqual({ sent: 1, failed: 0 });
+    });
+
+    it('returns nothing sent when no devices are registered', async () => {
+      expect(await pushService.sendConsolidatedNotification('T', 'B')).toEqual({
+        sent: 0,
+        failed: 0,
+      });
+    });
+
+    it('the test notification reports FCM tokens as failed without Firebase', async () => {
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      pushService.registerDevice('phone', 'fYrr-fcm-token');
+      expect(await pushService.sendTestNotification()).toEqual({ sent: 0, failed: 1 });
     });
   });
 
