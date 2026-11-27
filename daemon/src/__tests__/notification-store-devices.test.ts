@@ -76,4 +76,25 @@ describe('NotificationStore devices', () => {
     store.flush();
     expect(fs.existsSync(path.join(dir, 'notification-history.json'))).toBe(true);
   });
+
+  it('migrates the old escalation timings once (push delay 0 -> 45 s, rate limit capped at 60 s)', () => {
+    writeState(dir, {
+      escalation: { pushDelaySeconds: 0, rateLimitSeconds: 300 },
+      devices: [],
+      mutedSessions: [],
+    });
+    const store = new NotificationStore(dir);
+    expect(store.getEscalation()).toMatchObject({
+      pushDelaySeconds: 45,
+      rateLimitSeconds: 60,
+      pushOnDone: false,
+    });
+    expect(store.getEscalation().events.needs_input).toBe(true);
+    store.flush();
+    expect(readState(dir).schemaVersion).toBeGreaterThanOrEqual(2);
+    // Once migrated, a deliberate 0 s delay stays.
+    store.setEscalation({ pushDelaySeconds: 0 });
+    store.flush();
+    expect(new NotificationStore(dir).getEscalation().pushDelaySeconds).toBe(0);
+  });
 });

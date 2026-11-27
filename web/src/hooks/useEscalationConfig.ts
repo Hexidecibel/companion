@@ -3,6 +3,7 @@ import { connectionManager } from '../services/ConnectionManager';
 
 export interface EscalationConfig {
   events: {
+    needs_input: boolean;
     waiting_for_input: boolean;
     error_detected: boolean;
     session_completed: boolean;
@@ -13,6 +14,8 @@ export interface EscalationConfig {
   };
   pushDelaySeconds: number;
   rateLimitSeconds: number;
+  /** Also push when a turn simply finishes (default off: only "needs you" pushes). */
+  pushOnDone?: boolean;
   quietHours: {
     enabled: boolean;
     start: string;
@@ -31,6 +34,7 @@ interface UseEscalationConfigReturn {
 
 const DEFAULT_CONFIG: EscalationConfig = {
   events: {
+    needs_input: true,
     waiting_for_input: true,
     error_detected: true,
     session_completed: false,
@@ -39,8 +43,9 @@ const DEFAULT_CONFIG: EscalationConfig = {
     work_group_ready: true,
     usage_warning: true,
   },
-  pushDelaySeconds: 300,
+  pushDelaySeconds: 45,
   rateLimitSeconds: 60,
+  pushOnDone: false,
   quietHours: {
     enabled: false,
     start: '22:00',

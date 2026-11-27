@@ -10,7 +10,8 @@ import { StuckSettingsCard } from './stuck/StuckSettingsCard';
 type Tab = 'escalation' | 'devices' | 'history';
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
-  waiting_for_input: 'Waiting for Input',
+  needs_input: 'Needs Your Input',
+  waiting_for_input: 'Turn Finished (done)',
   error_detected: 'Error Detected',
   session_completed: 'Session Completed',
   worker_waiting: 'Worker Waiting',
@@ -20,7 +21,8 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
 };
 
 const EVENT_TYPE_COLORS: Record<string, string> = {
-  waiting_for_input: 'var(--accent-amber)',
+  needs_input: 'var(--accent-amber)',
+  waiting_for_input: 'var(--accent-blue)',
   error_detected: 'var(--accent-red)',
   session_completed: 'var(--accent-green)',
   worker_waiting: 'var(--accent-amber)',
@@ -29,12 +31,13 @@ const EVENT_TYPE_COLORS: Record<string, string> = {
   usage_warning: 'var(--accent-amber)',
 };
 
-const ALL_EVENT_TYPES = ['waiting_for_input', 'error_detected', 'session_completed', 'worker_waiting', 'worker_error', 'work_group_ready', 'usage_warning'] as const;
+const ALL_EVENT_TYPES = ['needs_input', 'waiting_for_input', 'error_detected', 'session_completed', 'worker_waiting', 'worker_error', 'work_group_ready', 'usage_warning'] as const;
 
 const AVAILABLE_THRESHOLDS = [50, 75, 90, 95];
 
 const PUSH_DELAY_OPTIONS = [
   { value: 0, label: 'Immediate' },
+  { value: 45, label: '45 seconds' },
   { value: 60, label: '1 minute' },
   { value: 120, label: '2 minutes' },
   { value: 300, label: '5 minutes' },
@@ -200,7 +203,7 @@ function EscalationTab({
             <label className="notif-toggle">
               <input
                 type="checkbox"
-                checked={config.events[evt]}
+                checked={config.events[evt] ?? false}
                 onChange={(e) => handleEventToggle(evt, e.target.checked)}
               />
               <span className="notif-toggle-slider" />
@@ -279,6 +282,24 @@ function EscalationTab({
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>
+      </div>
+
+      {/* Push on done */}
+      <div className="notif-card">
+        <div className="notif-card-top">
+          <span className="notif-card-name">Push when a turn finishes</span>
+          <label className="notif-toggle">
+            <input
+              type="checkbox"
+              checked={config.pushOnDone ?? false}
+              onChange={(e) => update({ pushOnDone: e.target.checked })}
+            />
+            <span className="notif-toggle-slider" />
+          </label>
+        </div>
+        <div className="notif-card-detail" style={{ marginTop: 4 }}>
+          Off: only push when a session needs you (a question or an approval). Finished turns stay in-app.
+        </div>
       </div>
 
       {/* Rate limit */}

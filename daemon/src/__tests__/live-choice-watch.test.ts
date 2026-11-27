@@ -19,15 +19,18 @@ function setup() {
   let current: TerminalChoicePrompt | null = null;
   const capture = jest.fn(async () => 'pane');
   const emitUpdate = jest.fn();
+  const onAppeared = jest.fn();
   const w = new LiveChoiceWatch({
     capture,
     note: () => current,
     emitUpdate,
+    onAppeared,
   });
   return {
     w,
     capture,
     emitUpdate,
+    onAppeared,
     show: (b: TerminalChoicePrompt | null) => {
       current = b;
     },
@@ -55,6 +58,40 @@ describe('LiveChoiceWatch', () => {
     // Unchanged box: no further updates while it stays.
     await advance(LIVE_INTERVAL_MS * 3);
     expect(t.emitUpdate).toHaveBeenCalledTimes(1);
+    t.w.stopAll();
+  });
+
+  it('a box that newly appears raises onAppeared once (needs_input), not on later changes', async () => {
+    const t = setup();
+    t.w.probe('s');
+    await advance(PROBE_SCHEDULE_MS[0]);
+    expect(t.onAppeared).not.toHaveBeenCalled();
+    t.show(box());
+    await advance(PROBE_SCHEDULE_MS[1] - PROBE_SCHEDULE_MS[0]);
+    expect(t.onAppeared).toHaveBeenCalledTimes(1);
+    expect(t.onAppeared).toHaveBeenCalledWith(
+      's',
+      expect.objectContaining({ question: 'Which drink?' })
+    );
+    t.show(box({ question: 'Which sides?', header: 'Sides' }));
+    await advance(LIVE_INTERVAL_MS);
+    expect(t.onAppeared).toHaveBeenCalledTimes(1);
+    // Gone, then a fresh box on a later probe: a new appearance.
+    t.show(null);
+    await advance(LIVE_INTERVAL_MS);
+    t.show(box({ question: 'Ship it?' }));
+    t.w.probe('s');
+    await advance(PROBE_SCHEDULE_MS[0]);
+    expect(t.onAppeared).toHaveBeenCalledTimes(2);
+    t.w.stopAll();
+  });
+
+  it('a box seen right after an answer (watch) is not a new appearance', async () => {
+    const t = setup();
+    t.show(box({ question: 'Next one?' }));
+    t.w.watch('s');
+    await advance(AFTER_ANSWER_DELAY_MS);
+    expect(t.onAppeared).not.toHaveBeenCalled();
     t.w.stopAll();
   });
 

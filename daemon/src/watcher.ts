@@ -26,7 +26,6 @@ import { InputInjector } from './input-injector';
 import {
   extractHighlights,
   latestRecapOf,
-  detectCurrentActivity,
   detectCurrentActivityFast,
   getRecentActivity,
   isTrivialHighlights,
@@ -351,6 +350,8 @@ export class SessionWatcher extends EventEmitter {
       return c?.auq ? c : null;
     },
     emitUpdate: (session) => this.emit('conversation-update', { sessionId: session }),
+    // A pane-only AskUserQuestion box appeared: notifications (needs_input).
+    onAppeared: (session) => this.emit('pane-choice', { sessionId: session }),
   });
 
   constructor(codeHome: string, inputInjector?: InputInjector, opts: SessionWatcherOptions = {}) {
@@ -1387,6 +1388,39 @@ export class SessionWatcher extends EventEmitter {
   }
 
   /**
+   * What a waiting session wants, for notifications: 'needs_you' (a prompt is
+   * pending or the turn ends on a question) or 'done' (undefined when nothing
+   * is cached), the pending prompt, and an identity for this "needs you"
+   * episode (the prompt's signature, else the last message id) so the same
+   * wait is never notified twice.
+   */
+  attentionFor(sessionId: string): {
+    attention: 'needs_you' | 'done' | undefined;
+    prompt: PendingPrompt | null;
+    episodeKey: string;
+    lastText?: string;
+  } {
+    const prompt = this.pendingPromptFor(sessionId);
+    const messages = this.resolveConversationForSession(sessionId)?.conv.cachedMessages;
+    const attention = summaryAttention('waiting', prompt, messages ?? null);
+    const last = messages && messages.length > 0 ? messages[messages.length - 1] : undefined;
+    let lastText: string | undefined;
+    for (let i = (messages?.length ?? 0) - 1; i >= 0 && messages; i--) {
+      const m = messages[i];
+      if (m.type === 'assistant' && (m.content || '').trim()) {
+        lastText = m.content;
+        break;
+      }
+    }
+    return {
+      attention,
+      prompt,
+      episodeKey: prompt ? `prompt:${prompt.signature}` : `msg:${last?.id ?? 'none'}`,
+      ...(lastText ? { lastText } : {}),
+    };
+  }
+
+  /**
    * The choice box on screen per the last capture (trust prompt, else the
    * fresh pane box), or null. send_choice resolves selectedLabels against it.
    */
@@ -1792,7 +1826,9 @@ export class SessionWatcher extends EventEmitter {
           const snap = await transcriptCache.get(filePath);
           if (!snap) return;
           const messages = snap.messages();
-          if (!this.agent.transcript.detectWaitingForInput(messages)) return;
+          // The file's own agent (a Codex rollout must not be judged by Claude's parser).
+          const agent = this.agentForFile(filePath);
+          if (!agent.transcript.detectWaitingForInput(messages)) return;
 
           // Confirmed: tool is genuinely waiting for input (not just running)
           tracked.isWaitingForInput = true;
@@ -1818,7 +1854,7 @@ export class SessionWatcher extends EventEmitter {
           this.emit('status-change', {
             sessionId,
             isWaitingForInput: true,
-            currentActivity: detectCurrentActivity(messages),
+            currentActivity: agent.transcript.detectCurrentActivity(messages),
             lastMessage,
           });
         })();
@@ -3582,7 +3618,7 @@ export class SessionWatcher extends EventEmitter {
 
     this.emit('status-change', {
       sessionId,
-      isWaitingForInput: this.isWaitingForInput,
+      isWaitingForInput: best.conv.isWaitingForInput,
       currentActivity: this.agentForFile(best.conv.path).transcript.detectCurrentActivity(messages),
       lastMessage: messages[messages.length - 1],
       feedbackPrompt: this.feedbackSessionId === sessionId ? this.feedbackPrompt : undefined,

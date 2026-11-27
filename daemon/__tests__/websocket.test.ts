@@ -773,5 +773,139 @@ describe('WebSocketHandler', () => {
       );
       mockInjector.getActiveSession.mockReturnValue('claude');
     });
+
+    describe('needs you vs done', () => {
+      afterEach(() => {
+        delete mockWatcher.attentionFor;
+        delete mockWatcher.onScreenChoiceFor;
+        delete mockWatcher.getClientStatus;
+      });
+
+      it('a pending prompt raises needs_input with the question and the prompt as episode', () => {
+        const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'needs_you',
+          prompt: {
+            kind: 'choice',
+            question: 'Which DB?',
+            header: 'DB',
+            options: [],
+            signature: 's1',
+          },
+          episodeKey: 'prompt:s1',
+        }));
+        // Trust / pane emits carry no lastMessage: still notified.
+        (handler as any).handleStatusChange({ sessionId: 'w', isWaitingForInput: true });
+        expect(esc).toHaveBeenCalledWith(
+          expect.objectContaining({
+            eventType: 'needs_input',
+            sessionId: 'w',
+            content: 'DB: Which DB?',
+            episodeKey: 'prompt:s1',
+          })
+        );
+      });
+
+      it('a finished turn without a question stays waiting_for_input (done)', () => {
+        const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'done',
+          prompt: null,
+          episodeKey: 'msg:m9',
+          lastText: 'All tests pass.',
+        }));
+        (handler as any).handleStatusChange({
+          sessionId: 'w',
+          isWaitingForInput: true,
+          lastMessage: { content: 'All tests pass.' },
+        });
+        expect(esc).toHaveBeenCalledWith(
+          expect.objectContaining({ eventType: 'waiting_for_input', episodeKey: 'msg:m9' })
+        );
+      });
+
+      it('a pane-only approval box needs you', () => {
+        const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'done',
+          prompt: null,
+          episodeKey: 'msg:m1',
+        }));
+        (handler as any).handleStatusChange({
+          sessionId: 'w',
+          isWaitingForInput: true,
+          currentActivity: 'Waiting for approval',
+          lastMessage: { content: 'Editing' },
+        });
+        expect(esc).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'needs_input' }));
+      });
+
+      it('a pane AskUserQuestion box that appears raises needs_input', () => {
+        mockWatcher.removeAllListeners('pane-choice');
+        mockWatcher.removeAllListeners('status-change');
+        handler = new WebSocketHandler(
+          [{ server: mockServer, listener: mockListener }],
+          mockConfig,
+          mockWatcher,
+          mockInjector,
+          mockPush
+        );
+        const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'needs_you',
+          prompt: { kind: 'choice', question: 'Ship it?', options: [], signature: 'auq1' },
+          episodeKey: 'prompt:auq1',
+        }));
+        mockWatcher.emit('pane-choice', { sessionId: 'w' });
+        expect(esc).toHaveBeenCalledWith(
+          expect.objectContaining({ eventType: 'needs_input', content: 'Ship it?' })
+        );
+      });
+
+      it('a transcript-only approval in a bypass-permissions session is not a wait', () => {
+        const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+        (handler as any).tmuxSessionConfigs.set('bp', {
+          name: 'bp',
+          workingDir: '/x',
+          startCli: true,
+          lastUsed: 1,
+          permissionMode: 'bypassPermissions',
+        });
+        mockWatcher.onScreenChoiceFor = jest.fn(() => null);
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'needs_you',
+          prompt: { kind: 'approval', question: 'Bash: npm test', options: [], signature: 'a1' },
+          episodeKey: 'prompt:a1',
+        }));
+        (handler as any).handleStatusChange({ sessionId: 'bp', isWaitingForInput: true });
+        expect(esc).not.toHaveBeenCalled();
+        (handler as any).tmuxSessionConfigs.delete('bp');
+      });
+
+      it('without a fresh pane footer, captures the pane first and skips when it is really working', async () => {
+        const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+        mockWatcher.onScreenChoiceFor = jest.fn(() => null);
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'needs_you',
+          prompt: { kind: 'approval', question: 'Bash: npm test', options: [], signature: 'a2' },
+          episodeKey: 'prompt:a2',
+        }));
+        mockInjector.captureTmuxPane = jest.fn().mockResolvedValue('pane text');
+        let working = true;
+        mockWatcher.getClientStatus = jest.fn(() => ({ isWaitingForInput: !working }));
+        (handler as any).handleStatusChange({ sessionId: 'u', isWaitingForInput: true });
+        (handler as any).handleStatusChange({ sessionId: 'u', isWaitingForInput: true });
+        await new Promise((r) => setImmediate(r));
+        // One capture (in-flight dedupe), and it was running in bypass: no notification.
+        expect(mockInjector.captureTmuxPane).toHaveBeenCalledTimes(1);
+        expect(esc).not.toHaveBeenCalled();
+        // A real approval box: notified after the capture.
+        working = false;
+        (handler as any).handleStatusChange({ sessionId: 'u', isWaitingForInput: true });
+        await new Promise((r) => setImmediate(r));
+        expect(esc).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'needs_input' }));
+        delete mockInjector.captureTmuxPane;
+      });
+    });
   });
 });

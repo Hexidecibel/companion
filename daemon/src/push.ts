@@ -129,6 +129,8 @@ export class PushNotificationService {
 
   getTitleForEvent(eventType: NotificationEventType): string {
     switch (eventType) {
+      case 'needs_input':
+        return 'Needs your input';
       case 'waiting_for_input':
         return 'Waiting for input';
       case 'error_detected':

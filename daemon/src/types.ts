@@ -519,6 +519,9 @@ export interface UsageDashboardData {
 
 // Notification event types (no longer includes text_match)
 export type NotificationEventType =
+  /** The session needs the user: a prompt (approval, AskUserQuestion, trust) or a question. Can push. */
+  | 'needs_input'
+  /** A turn finished ("done"): in-app only unless pushOnDone. */
   | 'waiting_for_input'
   | 'error_detected'
   | 'session_completed'
@@ -530,6 +533,7 @@ export type NotificationEventType =
 // Escalation config — replaces NotificationRule system
 export interface EscalationConfig {
   events: {
+    needs_input: boolean;
     waiting_for_input: boolean;
     error_detected: boolean;
     session_completed: boolean;
@@ -538,8 +542,10 @@ export interface EscalationConfig {
     work_group_ready: boolean;
     usage_warning: boolean;
   };
-  pushDelaySeconds: number; // default: 300 (5 min). 0 = immediate push
-  rateLimitSeconds: number; // default: 60. Min time between notifs per session
+  pushDelaySeconds: number; // default: 45 (grace delay). 0 = immediate push
+  rateLimitSeconds: number; // default: 60. Backstop: min time between PUSHES per session (in-app never blocked)
+  /** Push when a turn merely finishes ("done"), not only when it needs you. Default false. */
+  pushOnDone: boolean;
   quietHours: {
     enabled: boolean;
     start: string; // "HH:MM"
@@ -550,6 +556,7 @@ export interface EscalationConfig {
 
 export const DEFAULT_ESCALATION_CONFIG: EscalationConfig = {
   events: {
+    needs_input: true,
     waiting_for_input: true,
     error_detected: true,
     session_completed: false,
@@ -558,8 +565,9 @@ export const DEFAULT_ESCALATION_CONFIG: EscalationConfig = {
     work_group_ready: true,
     usage_warning: true,
   },
-  pushDelaySeconds: 300,
+  pushDelaySeconds: 45,
   rateLimitSeconds: 60,
+  pushOnDone: false,
   quietHours: {
     enabled: false,
     start: '22:00',
@@ -593,6 +601,8 @@ export interface NotificationHistoryEntry {
 }
 
 export interface PersistedNotificationState {
+  /** Bumped by load-time migrations (absent = 1). */
+  schemaVersion?: number;
   escalation: EscalationConfig;
   devices: RegisteredDevice[];
   mutedSessions: string[];

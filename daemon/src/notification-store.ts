@@ -11,6 +11,8 @@ import {
 } from './types';
 import { atomicWriteFileSync } from './utils';
 
+/** Version of notification-state.json this code writes (see load() migrations). */
+const NOTIFICATION_SCHEMA_VERSION = 2;
 const DEFAULT_DIR = path.join(os.homedir(), '.companion');
 
 const MAX_HISTORY = 500;
@@ -97,10 +99,20 @@ export class NotificationStore {
           for (const sessionId of state.mutedSessions || []) {
             this.mutedSessions.add(sessionId);
           }
+          let dirty = false;
           if (this.collapseDuplicateTokens()) {
             console.log('NotificationStore: Collapsed devices sharing one push token');
-            this.saveState();
+            dirty = true;
           }
+          if ((state.schemaVersion ?? 1) < 2) {
+            // v2: push only when a session needs you, after a grace delay; the
+            // rate limit is a short backstop (it no longer gates in-app).
+            if (this.escalation.pushDelaySeconds === 0) this.escalation.pushDelaySeconds = 45;
+            if (this.escalation.rateLimitSeconds > 60) this.escalation.rateLimitSeconds = 60;
+            console.log('NotificationStore: Migrated escalation timings (schema v2)');
+            dirty = true;
+          }
+          if (dirty) this.saveState();
         }
 
         console.log(
@@ -164,6 +176,7 @@ export class NotificationStore {
   private saveState(): void {
     try {
       const state: PersistedNotificationState = {
+        schemaVersion: NOTIFICATION_SCHEMA_VERSION,
         escalation: this.escalation,
         devices: Array.from(this.devices.values()),
         mutedSessions: Array.from(this.mutedSessions),
@@ -203,6 +216,9 @@ export class NotificationStore {
     }
     if (config.usageThresholds !== undefined) {
       this.escalation.usageThresholds = config.usageThresholds;
+    }
+    if (config.pushOnDone !== undefined) {
+      this.escalation.pushOnDone = config.pushOnDone;
     }
     this.scheduleSave();
     return this.getEscalation();

@@ -27,6 +27,11 @@ export interface LiveChoiceWatchDeps {
   note(session: string, pane: string): TerminalChoicePrompt | null;
   /** Tell clients to refetch the session (conversation-update). */
   emitUpdate(session: string): void;
+  /**
+   * A box newly appeared (not one seen right after the user answered): the
+   * session now needs the user (notifications). Escalation dedupes repeats.
+   */
+  onAppeared?(session: string, box: TerminalChoicePrompt): void;
   now?: () => number;
 }
 
@@ -120,6 +125,7 @@ export class LiveChoiceWatch {
     e.live = true;
     e.liveSince = this.now();
     e.lastSig = liveChoiceStateSig(box);
+    this.deps.onAppeared?.(session, box);
     this.schedule(session, e, LIVE_INTERVAL_MS);
   }
 
@@ -169,11 +175,13 @@ export class LiveChoiceWatch {
 
     if (readable) {
       const sig = box ? liveChoiceStateSig(box) : null;
+      const appeared = box !== null && e.lastSig === null && !e.force;
       if (e.force || sig !== e.lastSig) {
         if (e.force || sig !== null || e.lastSig !== null) this.deps.emitUpdate(session);
         e.lastSig = sig;
         e.force = false;
       }
+      if (appeared && box) this.deps.onAppeared?.(session, box);
     }
 
     if (box) {

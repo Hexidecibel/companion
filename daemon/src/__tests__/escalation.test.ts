@@ -88,6 +88,7 @@ function createMockPush(): PushNotificationService & {
     updateDeviceLastSeen: jest.fn(),
     getTitleForEvent: (eventType: NotificationEventType) => {
       const map: Record<NotificationEventType, string> = {
+        needs_input: 'Needs your input',
         waiting_for_input: 'Waiting for input',
         error_detected: 'Ended with an error',
         session_completed: 'Session completed',
@@ -108,7 +109,7 @@ function createMockPush(): PushNotificationService & {
 
 function makeEvent(overrides?: Partial<EscalationEvent>): EscalationEvent {
   return {
-    eventType: 'waiting_for_input',
+    eventType: 'needs_input',
     sessionId: 'session-1',
     sessionName: 'test-session',
     content: 'Claude is waiting for your input',
@@ -135,16 +136,16 @@ describe('EscalationService', () => {
 
       expect(result.shouldBroadcast).toBe(true);
       expect(result.pendingEvent).toBeDefined();
-      expect(result.pendingEvent?.eventType).toBe('waiting_for_input');
+      expect(result.pendingEvent?.eventType).toBe('needs_input');
       service.destroy();
     });
 
     it('should not broadcast when event type is disabled', () => {
       const store = createMockStore();
-      // Disable waiting_for_input in the config
+      // Disable needs_input in the config
       (store.getEscalation as jest.Mock) = jest.fn(() => ({
         ...DEFAULT_ESCALATION_CONFIG,
-        events: { ...DEFAULT_ESCALATION_CONFIG.events, waiting_for_input: false },
+        events: { ...DEFAULT_ESCALATION_CONFIG.events, needs_input: false },
       }));
       const push = createMockPush();
       const service = new EscalationService(store, push);
@@ -177,7 +178,7 @@ describe('EscalationService', () => {
       // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(store.addHistoryEntry).toHaveBeenCalledWith(
         expect.objectContaining({
-          eventType: 'waiting_for_input',
+          eventType: 'needs_input',
           tier: 'browser',
           sessionId: 'session-1',
         })
@@ -215,64 +216,103 @@ describe('EscalationService', () => {
     });
   });
 
-  describe('rate limiting', () => {
-    it('should rate-limit repeat events for same session', () => {
-      const store = createMockStore({ rateLimitSeconds: 60 });
+  describe('rate limit (push-only backstop)', () => {
+    it('never blocks the in-app tier: a new episode right after still broadcasts', () => {
+      const store = createMockStore({ rateLimitSeconds: 60, pushDelaySeconds: 0 });
       const push = createMockPush();
       const service = new EscalationService(store, push);
-
-      const result1 = service.handleEvent(makeEvent());
-      expect(result1.shouldBroadcast).toBe(true);
-
-      // Second event within rate limit window
-      const result2 = service.handleEvent(makeEvent());
-      expect(result2.shouldBroadcast).toBe(false);
-
-      service.destroy();
-    });
-
-    it('should allow events after rate limit expires', () => {
-      const store = createMockStore({ rateLimitSeconds: 60 });
-      const push = createMockPush();
-      const service = new EscalationService(store, push);
-
-      const result1 = service.handleEvent(makeEvent());
-      expect(result1.shouldBroadcast).toBe(true);
-
-      // Advance past rate limit
+      expect(service.handleEvent(makeEvent({ episodeKey: 'a' })).shouldBroadcast).toBe(true);
+      expect(service.handleEvent(makeEvent({ episodeKey: 'b' })).shouldBroadcast).toBe(true);
+      // ...but only the first pushed.
+      expect(push.consolidatedCalls).toHaveLength(1);
       jest.advanceTimersByTime(61_000);
-
-      const result2 = service.handleEvent(makeEvent());
-      expect(result2.shouldBroadcast).toBe(true);
-
+      expect(service.handleEvent(makeEvent({ episodeKey: 'c' })).shouldBroadcast).toBe(true);
+      expect(push.consolidatedCalls).toHaveLength(2);
       service.destroy();
     });
 
-    it('should allow events from different sessions within rate limit', () => {
-      const store = createMockStore({ rateLimitSeconds: 60 });
+    it('is per session', () => {
+      const store = createMockStore({ rateLimitSeconds: 60, pushDelaySeconds: 0 });
       const push = createMockPush();
       const service = new EscalationService(store, push);
-
-      const result1 = service.handleEvent(makeEvent({ sessionId: 'session-1' }));
-      expect(result1.shouldBroadcast).toBe(true);
-
-      const result2 = service.handleEvent(makeEvent({ sessionId: 'session-2' }));
-      expect(result2.shouldBroadcast).toBe(true);
-
+      service.handleEvent(makeEvent({ sessionId: 'session-1' }));
+      service.handleEvent(makeEvent({ sessionId: 'session-2' }));
+      expect(push.consolidatedCalls).toHaveLength(2);
       service.destroy();
     });
 
-    it('should pass through when rate limiting is disabled', () => {
-      const store = createMockStore({ rateLimitSeconds: 0 });
+    it('does nothing when set to 0', () => {
+      const store = createMockStore({ rateLimitSeconds: 0, pushDelaySeconds: 0 });
       const push = createMockPush();
       const service = new EscalationService(store, push);
+      service.handleEvent(makeEvent({ episodeKey: 'a' }));
+      service.handleEvent(makeEvent({ episodeKey: 'b' }));
+      expect(push.consolidatedCalls).toHaveLength(2);
+      service.destroy();
+    });
+  });
 
-      const result1 = service.handleEvent(makeEvent());
-      const result2 = service.handleEvent(makeEvent());
+  describe('needs-you episodes', () => {
+    it('notifies at most once per episode (same key: no new history, no second push)', () => {
+      const store = createMockStore({ pushDelaySeconds: 0, rateLimitSeconds: 0 });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      expect(service.handleEvent(makeEvent({ episodeKey: 'prompt:x' })).shouldBroadcast).toBe(true);
+      expect(service.handleEvent(makeEvent({ episodeKey: 'prompt:x' })).shouldBroadcast).toBe(
+        false
+      );
+      expect(push.consolidatedCalls).toHaveLength(1);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(
+        (store.addHistoryEntry as jest.Mock).mock.calls.filter(([e]) => e.tier === 'browser')
+      ).toHaveLength(1);
+      service.destroy();
+    });
 
-      expect(result1.shouldBroadcast).toBe(true);
-      expect(result2.shouldBroadcast).toBe(true);
+    it('a new wait after the session worked again (acknowledged) is a new episode', () => {
+      const store = createMockStore({ pushDelaySeconds: 0, rateLimitSeconds: 0 });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      service.handleEvent(makeEvent({ episodeKey: 'prompt:x' }));
+      service.acknowledgeSession('session-1');
+      expect(service.handleEvent(makeEvent({ episodeKey: 'prompt:x' })).shouldBroadcast).toBe(true);
+      expect(push.consolidatedCalls).toHaveLength(2);
+      service.destroy();
+    });
+  });
 
+  describe('done vs needs you', () => {
+    it('a finished turn (waiting_for_input) is in-app only by default', () => {
+      const store = createMockStore({ pushDelaySeconds: 0 });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      const r = service.handleEvent(makeEvent({ eventType: 'waiting_for_input' }));
+      expect(r.shouldBroadcast).toBe(true);
+      jest.advanceTimersByTime(600_000);
+      expect(push.consolidatedCalls).toHaveLength(0);
+      expect(service.getPendingEvents()).toHaveLength(0);
+      service.destroy();
+    });
+
+    it('pushOnDone makes a finished turn push too', () => {
+      const store = createMockStore({ pushDelaySeconds: 0, pushOnDone: true });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      service.handleEvent(makeEvent({ eventType: 'waiting_for_input' }));
+      expect(push.consolidatedCalls).toHaveLength(1);
+      service.destroy();
+    });
+
+    it('needs_input pushes with its own title', () => {
+      const store = createMockStore({ pushDelaySeconds: 0 });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      service.handleEvent(
+        makeEvent({ eventType: 'needs_input', content: 'Allow Bash: rm -rf dist?' })
+      );
+      expect(push.consolidatedCalls).toEqual([
+        { title: 'Needs your input', body: 'test-session: Allow Bash: rm -rf dist?' },
+      ]);
       service.destroy();
     });
   });
@@ -363,7 +403,7 @@ describe('EscalationService', () => {
 
       expect(push.consolidatedCalls).toHaveLength(1);
       const call = push.consolidatedCalls[0];
-      expect(call.title).toBe('Waiting for input');
+      expect(call.title).toBe('Needs your input');
       expect(call.body).toContain('My Session');
 
       service.destroy();
@@ -386,7 +426,7 @@ describe('EscalationService', () => {
       expect(push.consolidatedCalls).toHaveLength(1);
       const call = push.consolidatedCalls[0];
       // Single event — specific message
-      expect(call.title).toBe('Waiting for input');
+      expect(call.title).toBe('Needs your input');
       expect(call.body).toContain('Project B');
 
       service.destroy();
@@ -542,16 +582,14 @@ describe('EscalationService', () => {
       service.destroy();
     });
 
-    it('is rate limited per session (shared with the other event types)', () => {
+    it('the same error is notified once; another session or a new error still is', () => {
       const store = createMockStore({ rateLimitSeconds: 60 });
       const push = createMockPush();
       const service = new EscalationService(store, push);
       expect(service.handleEvent(errorEvent()).shouldBroadcast).toBe(true);
       expect(service.handleEvent(errorEvent()).shouldBroadcast).toBe(false);
-      expect(service.handleEvent(makeEvent()).shouldBroadcast).toBe(false); // waiting_for_input right after
+      expect(service.handleEvent(makeEvent()).shouldBroadcast).toBe(true); // needs you right after
       expect(service.handleEvent(errorEvent({ sessionId: 'other' })).shouldBroadcast).toBe(true);
-      jest.advanceTimersByTime(61_000);
-      expect(service.handleEvent(errorEvent()).shouldBroadcast).toBe(true);
       service.destroy();
     });
 

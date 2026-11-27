@@ -71,7 +71,7 @@ import { registerSetupHandlers } from './handlers/setup';
 import { updatesDir } from './update-feed';
 import { lanAddresses } from './mdns';
 import { resolveVoiceUrl } from './herald/config';
-import { BackgroundWorkMonitor } from './background-work';
+import { BackgroundWorkMonitor, PANE_APPROVAL_ACTIVITY } from './background-work';
 
 const normalizePlatformSafe = (p: unknown) => normalizePlatform(p);
 
@@ -412,6 +412,11 @@ export class WebSocketHandler {
         else this.deferredIdle.delete(raw.sessionId);
       }
       this.handleStatusChange(data);
+    });
+
+    // A pane-only AskUserQuestion box appeared (nothing reaches the transcript).
+    this.watcher.on('pane-choice', (data: { sessionId: string }) => {
+      if (data?.sessionId) this.escalateWaiting(data.sessionId, undefined, undefined);
     });
 
     this.watcher.on('other-session-activity', (data) => {
@@ -1610,21 +1615,99 @@ export class WebSocketHandler {
   private handleStatusChange(data: StatusChangeData): void {
     this.broadcast('status_change', data, data.sessionId);
 
-    if (data.isWaitingForInput && data.lastMessage) {
-      const sessionId = data.sessionId || 'unknown';
-      const event: EscalationEvent = {
-        eventType: 'waiting_for_input',
-        sessionId,
-        sessionName: this.notificationNameFor(sessionId),
-        content: data.lastMessage.content,
-      };
-      const result = this.escalation.handleEvent(event);
-      if (result.shouldBroadcast) {
-        console.log(`Escalation: waiting_for_input broadcast for session "${event.sessionName}"`);
-      }
+    if (data.isWaitingForInput && data.sessionId) {
+      this.escalateWaiting(data.sessionId, data.currentActivity, data.lastMessage?.content);
     } else if (!data.isWaitingForInput && data.sessionId) {
       this.escalation.acknowledgeSession(data.sessionId);
     }
+  }
+
+  /** Sessions whose pane is being captured before a needs-input decision (one at a time). */
+  private waitCaptureInFlight = new Set<string>();
+
+  /**
+   * A session waits: notify 'needs_input' when it needs the user (a pending
+   * prompt, a pane-only approval or AskUserQuestion box, a trust prompt, or a
+   * turn ending on a question), else 'waiting_for_input' (done, in-app only by
+   * default). A tool approval known only from the transcript may just be a
+   * tool running in bypass-permissions mode: skip it for sessions started in
+   * that mode, and without a fresh pane footer capture the pane first.
+   */
+  private escalateWaiting(
+    sessionId: string,
+    currentActivity: string | undefined,
+    fallbackContent: string | undefined,
+    opts: { captured?: boolean } = {}
+  ): void {
+    const info = this.watcher.attentionFor?.(sessionId);
+    const paneApproval = currentActivity === PANE_APPROVAL_ACTIVITY;
+    const prompt = info?.prompt ?? null;
+    const needsYou = paneApproval || info?.attention === 'needs_you';
+    if (!needsYou && !info?.lastText && !fallbackContent) return;
+
+    if (needsYou && prompt?.kind === 'approval' && !paneApproval) {
+      const boxOnScreen = !!this.watcher.onScreenChoiceFor?.(sessionId);
+      if (!boxOnScreen) {
+        if (this.tmuxSessionConfigs.get(sessionId)?.permissionMode === 'bypassPermissions') {
+          console.log(`Escalation: "${sessionId}" runs in bypass mode — pending tool is running`);
+          return;
+        }
+        if (!opts.captured && !this.backgroundWork.footer(sessionId)) {
+          this.captureThenEscalate(sessionId, currentActivity, fallbackContent);
+          return;
+        }
+      }
+    }
+
+    const content = prompt
+      ? [prompt.header, prompt.question].filter(Boolean).join(': ')
+      : needsYou && paneApproval
+        ? 'Approval needed'
+        : info?.lastText || fallbackContent || 'Waiting for input';
+    const event: EscalationEvent = {
+      eventType: needsYou ? 'needs_input' : 'waiting_for_input',
+      sessionId,
+      sessionName: this.notificationNameFor(sessionId),
+      content,
+      ...(paneApproval && !prompt
+        ? { episodeKey: `pane-approval:${info?.episodeKey ?? ''}` }
+        : info?.episodeKey
+          ? { episodeKey: info.episodeKey }
+          : {}),
+    };
+    const result = this.escalation.handleEvent(event);
+    if (result.shouldBroadcast) {
+      console.log(`Escalation: ${event.eventType} for session "${event.sessionName}"`);
+    }
+  }
+
+  /** Capture the pane (feeds the footer cache), then decide with fresh evidence. */
+  private captureThenEscalate(
+    sessionId: string,
+    currentActivity: string | undefined,
+    fallbackContent: string | undefined
+  ): void {
+    if (this.waitCaptureInFlight.has(sessionId)) return;
+    this.waitCaptureInFlight.add(sessionId);
+    void (async () => {
+      try {
+        const pane = await this.injector.captureTmuxPane(sessionId, 40, { ansi: true });
+        if (pane) {
+          this.backgroundWork.noteCapture(sessionId, pane);
+          this.watcher.noteStartupPane?.(sessionId, pane);
+        }
+        const status = this.watcher.getClientStatus?.(sessionId);
+        if (status && !status.isWaitingForInput) {
+          console.log(`Escalation: "${sessionId}" is working per its pane — no needs-input`);
+          return;
+        }
+        this.escalateWaiting(sessionId, currentActivity, fallbackContent, { captured: true });
+      } catch (err) {
+        console.error(`Escalation: pane capture for "${sessionId}" failed:`, err);
+      } finally {
+        this.waitCaptureInFlight.delete(sessionId);
+      }
+    })();
   }
 
   /** Overlay the background-work state on a watcher status payload. */

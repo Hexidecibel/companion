@@ -8,6 +8,12 @@ export interface EscalationEvent {
   sessionId: string;
   sessionName: string;
   content: string;
+  /**
+   * Identity of this "needs you" episode (pending prompt signature, last
+   * message id, ...). The same key in the same session is notified once,
+   * until the session works again or the user interacts. Default: type + content.
+   */
+  episodeKey?: string;
 }
 
 export interface EscalationResult {
@@ -18,7 +24,10 @@ export interface EscalationResult {
 export class EscalationService {
   private pendingEvents: Map<string, PendingEvent> = new Map();
   private timers: Map<string, NodeJS.Timeout> = new Map();
-  private lastNotifiedPerSession: Map<string, number> = new Map();
+  /** Last time a push was scheduled per session (the rate-limit backstop). */
+  private lastPushPerSession: Map<string, number> = new Map();
+  /** Episodes already notified per session; cleared when the session works again / the user acts. */
+  private episodes: Map<string, Set<string>> = new Map();
   private store: NotificationStore;
   private push: PushNotificationService;
 
@@ -33,8 +42,11 @@ export class EscalationService {
   }
 
   /**
-   * Handle a notification event. Checks escalation config, muted sessions,
-   * and rate limits. Returns whether to broadcast to WS clients.
+   * Handle a notification event. Order: type toggle and mute (nothing at all),
+   * episode dedupe (once per episode), then the in-app tier (always, returned
+   * as shouldBroadcast + browser history), then the push gate: only events
+   * that can push (a finished turn only with pushOnDone), the rate-limit
+   * backstop, then a push after the grace delay.
    */
   handleEvent(event: EscalationEvent): EscalationResult {
     const config = this.store.getEscalation();
@@ -49,24 +61,18 @@ export class EscalationService {
       return { shouldBroadcast: false };
     }
 
-    // Check: rate-limited?
-    if (config.rateLimitSeconds > 0) {
-      const lastTime = this.lastNotifiedPerSession.get(event.sessionId);
-      if (lastTime && Date.now() - lastTime < config.rateLimitSeconds * 1000) {
-        console.log(
-          `Escalation: Rate-limited for session ${event.sessionId} (${config.rateLimitSeconds}s)`
-        );
-        return { shouldBroadcast: false };
-      }
+    // Once per episode.
+    const key = `${event.eventType}|${event.episodeKey ?? event.content.substring(0, 200)}`;
+    let seen = this.episodes.get(event.sessionId);
+    if (seen?.has(key)) return { shouldBroadcast: false };
+    if (!seen) {
+      seen = new Set();
+      this.episodes.set(event.sessionId, seen);
     }
+    seen.add(key);
 
-    // Record notification time for rate limiting
-    this.lastNotifiedPerSession.set(event.sessionId, Date.now());
-
-    // Tier 1 (immediate): broadcast to WS clients -> browser notifications fire
-    // Log to history as browser tier
+    // Tier 1 (immediate, never rate limited): clients show it in-app / as a browser notification.
     const preview = event.content.substring(0, 200);
-
     this.store.addHistoryEntry({
       eventType: event.eventType,
       sessionId: event.sessionId,
@@ -75,6 +81,15 @@ export class EscalationService {
       tier: 'browser',
       acknowledged: false,
     });
+
+    const reason = this.pushBlockedReason(event, config);
+    if (reason) {
+      console.log(
+        `Escalation: ${event.eventType} for "${event.sessionName}" — in-app only (${reason})`
+      );
+      return { shouldBroadcast: true };
+    }
+    this.lastPushPerSession.set(event.sessionId, Date.now());
 
     // Create pending event and schedule push timer
     const pendingId = uuidv4();
@@ -112,6 +127,21 @@ export class EscalationService {
     return { shouldBroadcast: true, pendingEvent };
   }
 
+  /** Why this event stays in-app (no push), or null when it may push. */
+  private pushBlockedReason(
+    event: EscalationEvent,
+    config: ReturnType<NotificationStore['getEscalation']>
+  ): string | null {
+    if (event.eventType === 'waiting_for_input' && !config.pushOnDone) return 'turn done';
+    if (config.rateLimitSeconds > 0) {
+      const last = this.lastPushPerSession.get(event.sessionId);
+      if (last && Date.now() - last < config.rateLimitSeconds * 1000) {
+        return `rate limit ${config.rateLimitSeconds}s`;
+      }
+    }
+    return null;
+  }
+
   /**
    * Acknowledge a session — cancels any pending push timers for that session.
    * Called when user views session, sends input, or session stops waiting.
@@ -119,6 +149,8 @@ export class EscalationService {
   acknowledgeSession(sessionId: string): void {
     const now = Date.now();
     let cancelled = 0;
+    // The wait is over: the next one is a new episode.
+    this.episodes.delete(sessionId);
 
     for (const [pendingId, event] of this.pendingEvents) {
       if (event.sessionId === sessionId && !event.pushSent && !event.acknowledgedAt) {
@@ -193,7 +225,10 @@ export class EscalationService {
     // Build consolidated notification
     const uniqueSessions = new Set(allPending.map((e) => e.sessionName));
     const waitingCount = allPending.filter(
-      (e) => e.eventType === 'waiting_for_input' || e.eventType === 'worker_waiting'
+      (e) =>
+        e.eventType === 'needs_input' ||
+        e.eventType === 'waiting_for_input' ||
+        e.eventType === 'worker_waiting'
     ).length;
     const errorCount = allPending.filter(
       (e) => e.eventType === 'error_detected' || e.eventType === 'worker_error'

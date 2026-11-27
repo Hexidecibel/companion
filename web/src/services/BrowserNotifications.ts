@@ -5,6 +5,7 @@ const STORAGE_KEY = BROWSER_NOTIFICATIONS_KEY;
 
 interface BrowserNotifPrefs {
   enabled: boolean;
+  needs_input: boolean;
   waiting_for_input: boolean;
   error_detected: boolean;
   session_completed: boolean;
@@ -16,6 +17,7 @@ interface BrowserNotifPrefs {
 
 const DEFAULT_PREFS: BrowserNotifPrefs = {
   enabled: true,
+  needs_input: true,
   waiting_for_input: true,
   error_detected: true,
   session_completed: true,
@@ -150,6 +152,7 @@ class BrowserNotificationService {
     const prefs = this.getPrefs();
     if (!prefs.enabled) return false;
     switch (eventType) {
+      case 'needs_input': return prefs.needs_input !== false;
       case 'waiting_for_input': return prefs.waiting_for_input;
       case 'error_detected': return prefs.error_detected;
       case 'session_completed': return prefs.session_completed;
