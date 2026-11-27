@@ -165,7 +165,10 @@ High-level features of the Companion daemon, web client, and desktop/mobile apps
 - Consolidated notifications batching multiple pending events into one push
 - Quiet hours scheduling
 - Per-server notification preferences
-- Per-session mute synced between web and mobile via daemon
+- **Push only when a session needs you** (2026-11-26, rules in docs/NOTIFICATIONS.md): `needs_input` (permission prompt, question, plan approval, pane approval box) pushes; a finished turn pushes only with "Push when a turn finishes" (off by default); bypass-mode sessions whose tool is just running stay quiet; once per episode; 45 s grace delay; 60 s per-session rate-limit backstop
+- **Per-session bell (off / on / auto)**, synced via the daemon: auto (default) pushes only for `bellAutoWindowMinutes` (default 2 h) after you typed into that session; on always; off = the old mute (legacy mute protocol kept in sync). Row menus, row icon, Auto/On/Off in session settings
+- **No push while you are looking**: clients report the session(s) on screen and app visibility/focus (`client_presence`); opening a session cancels its scheduled push
+- Honest delivery: history records a push only when a device received it; one device entry per FCM token; the right session name in the push
 - Rate limiting to prevent notification storms
 - **Error notifications only when a turn ENDS on an unresolved error** (`daemon/src/turn-error.ts`): the last errored tool call since the user's prompt, not resolved by a later success of the same kind (Edit/Write family as one, Bash by program + subcommand) and not followed by a final word that moved on; rejected tools and interrupts never count. Grep misses, Edit mismatches that get fixed and red-then-green TDD stay silent. Once per turn, preview "Bash: FAIL auth.test.ts" (first error line, secrets redacted); type toggle, mute, rate limit and push delay apply to browser and push alike ("Ended with an error"). Failed tools now carry status `error` (red "Error" on tool cards, "Not approved" on a rejected plan)
 

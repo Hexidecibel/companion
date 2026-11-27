@@ -26,6 +26,7 @@ import { connectionManager } from '../services/ConnectionManager';
 import { useHeraldUi } from '../context/HeraldContext';
 import { HeraldPanel } from './herald/HeraldPanel';
 import { setViewedSessions } from '../services/tts/tonePolicy';
+import { setPresenceSessions } from '../services/presence';
 import { NeedsYouChip } from './mission/NeedsYouChip';
 import { useMissionOrder } from '../hooks/useMissionOrder';
 import { markViewed } from '../services/lastViewed';
@@ -71,6 +72,14 @@ export function Dashboard({ onSettings }: DashboardProps) {
     setViewedSessions([activeSession, secondarySession].filter((x): x is ActiveSession => !!x));
   }, [activeSession, secondarySession]);
   useEffect(() => () => setViewedSessions([]), []);
+
+  // No push for the sessions on screen (daemon client_presence); the Herald screen covers them on mobile.
+  useEffect(() => {
+    setPresenceSessions(
+      heraldScreenOpen ? [] : [activeSession, secondarySession].filter((x): x is ActiveSession => !!x),
+    );
+  }, [activeSession, secondarySession, heraldScreenOpen]);
+  useEffect(() => () => setPresenceSessions([]), []);
 
   // Mission Control "unseen" dots: a session counts as seen when it is opened and when it is left.
   const prevActiveRef = useRef<ActiveSession | null>(null);

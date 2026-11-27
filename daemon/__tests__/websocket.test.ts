@@ -368,6 +368,43 @@ describe('WebSocketHandler', () => {
       expect(sent.payload).toEqual({ sessionId: 'work-tmux', mode: 'auto', armedUntil: 123 });
     });
 
+    it('client_presence marks the session viewed, cancels its pushes, and is gone on disconnect', async () => {
+      const escalation = (handler as any).escalation;
+      const cancel = jest.spyOn(escalation, 'cancelPushes');
+      authenticatedClient.emit(
+        'message',
+        JSON.stringify({
+          type: 'client_presence',
+          payload: { sessionId: 'viewed-tmux', visible: true },
+        })
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(cancel).toHaveBeenCalledWith('viewed-tmux');
+      expect(escalation.isViewed('viewed-tmux')).toBe(true);
+      expect(escalation.isViewed('other')).toBe(false);
+
+      authenticatedClient.emit(
+        'message',
+        JSON.stringify({
+          type: 'client_presence',
+          payload: { sessionId: 'viewed-tmux', visible: false },
+        })
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(escalation.isViewed('viewed-tmux')).toBe(false);
+
+      authenticatedClient.emit(
+        'message',
+        JSON.stringify({
+          type: 'client_presence',
+          payload: { sessionId: 'viewed-tmux', visible: true },
+        })
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      authenticatedClient.emit('close');
+      expect(escalation.isViewed('viewed-tmux')).toBe(false);
+    });
+
     it('should handle register_push message', () => {
       authenticatedClient.emit(
         'message',

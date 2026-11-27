@@ -24,6 +24,11 @@ export interface AuthenticatedClient {
   deviceId?: string;
   subscribed: boolean;
   subscribedSessionId?: string;
+  /**
+   * client_presence: the session(s) this client has on screen and whether the
+   * app is visible and focused. Gone with the socket (no push while viewed).
+   */
+  presence?: { sessionIds: string[]; visible: boolean; at: number };
   listenerPort?: number;
   isLocal: boolean;
   lastPongTime: number;

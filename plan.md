@@ -3,6 +3,18 @@
 Detailed plans for upcoming work items. Shipped plans are archived in `plans-archive/YYYY-MM.md`; shipped features are in FEATURES.md.
 
 ---
+## Item: Push notification rework (phases 1-4)
+**Status:** done in code 2026-11-26 (on main, not pushed, not deployed)
+
+- Phase 1 delivery hygiene: 32ef639. Phase 2 "needs you" detection: e5e211d. Phase 3 session bell off/on/auto: 68e871e. Phase 4 no push while viewed (`client_presence`): see git log.
+- Rules: docs/NOTIFICATIONS.md "Send Rules".
+- Open:
+  - FCM key: install the service-account JSON at `~/.companion/fcm-service-account.json` (0600) and set `fcm_credentials_path` in `~/.companion/config.json` (user does this).
+  - Daemon restart needs user sign-off (state migrates to schema v3 on first load: mutedSessions -> bell off, 45 s delay / 60 s rate limit).
+  - Rebuild web + apps for the bell UI and presence (old apps keep working via the legacy mute protocol, but send no presence).
+  - Real-device check: phone gets a push for a permission prompt in a session you typed into (auto armed), none for a finished turn, none while that session is open on any client, none for a session whose bell is off.
+
+---
 ## Item: Release 1.0.623 (theme flair, AUQ early-transcript fix, Projects tab) -- handoff
 **Status:** done 2026-11-15
 

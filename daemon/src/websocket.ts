@@ -185,6 +185,15 @@ export class WebSocketHandler {
     this.tmux = tmux || new TmuxManager('companion');
 
     this.escalation = new EscalationService(this.push.getStore(), this.push);
+    // No push for a session a connected client has on screen (client_presence).
+    this.escalation.setViewedCheck((sessionId) => {
+      for (const c of this.clients.values()) {
+        if (c.authenticated && c.presence?.visible && c.presence.sessionIds.includes(sessionId)) {
+          return true;
+        }
+      }
+      return false;
+    });
     this.backgroundWork = new BackgroundWorkMonitor({
       runningAgents: (sessionId) => this.runningAgentsFor(sessionId),
       // Codex's edit approval leaves no transcript mark: read it from the pane

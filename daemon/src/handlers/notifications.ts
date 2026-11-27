@@ -152,6 +152,30 @@ export function registerNotificationHandlers(ctx: HandlerContext): Record<string
       ctx.broadcast('session_mute_changed', { sessionId: p.sessionId, muted: bell.mode === 'off' });
     },
 
+    /**
+     * The client says what it has on screen: {sessionId, visible, sessionIds?}
+     * (sessionIds for split view). No push for a session someone is viewing;
+     * opening it cancels a scheduled push. Fire-and-forget unless requestId.
+     */
+    client_presence(client, payload, requestId) {
+      const p = (payload ?? {}) as { sessionId?: unknown; sessionIds?: unknown; visible?: unknown };
+      const raw = [p.sessionId, ...(Array.isArray(p.sessionIds) ? p.sessionIds : [])].filter(
+        (id): id is string => typeof id === 'string' && id.length > 0
+      );
+      const ids = new Set<string>();
+      for (const id of raw.slice(0, 8)) {
+        ids.add(id);
+        const tmux = ctx.watcher.getTmuxSessionForConversation(id);
+        if (tmux) ids.add(tmux);
+      }
+      const visible = p.visible === true;
+      client.presence = { sessionIds: [...ids], visible, at: Date.now() };
+      if (visible) for (const id of ids) ctx.escalation.cancelPushes(id);
+      if (requestId) {
+        ctx.send(client.ws, { type: 'client_presence', success: true, requestId });
+      }
+    },
+
     get_session_bells(client, _payload, requestId) {
       const store = ctx.push.getStore();
       ctx.send(client.ws, {

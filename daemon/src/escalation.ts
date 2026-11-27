@@ -36,6 +36,8 @@ export class EscalationService {
   private episodes: Map<string, Set<string>> = new Map();
   private store: NotificationStore;
   private push: PushNotificationService;
+  /** True while some client is looking at the session (client_presence). */
+  private viewedCheck: (sessionId: string) => boolean = () => false;
 
   // Auto-expire pending events after 1 hour
   private cleanupInterval: NodeJS.Timeout;
@@ -47,12 +49,25 @@ export class EscalationService {
     this.cleanupInterval = setInterval(() => this.cleanup(), 5 * 60 * 1000);
   }
 
+  /** Who is looking at what: no push for a session someone has on screen. */
+  setViewedCheck(check: (sessionId: string) => boolean): void {
+    this.viewedCheck = check;
+  }
+
+  private isViewed(sessionId: string): boolean {
+    try {
+      return this.viewedCheck(sessionId);
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Handle a notification event. Order: type toggle and mute (nothing at all),
    * episode dedupe (once per episode), then the in-app tier (always, returned
    * as shouldBroadcast + browser history), then the push gate: only events
    * that can push (a finished turn only with pushOnDone), the session bell
-   * (on, or auto and armed), the rate-limit backstop, then a push after the
+   * (on, or auto and armed; never while a client is viewing it), the rate-limit backstop, then a push after the
    * grace delay.
    */
   handleEvent(event: EscalationEvent): EscalationResult {
@@ -141,6 +156,7 @@ export class EscalationService {
   ): string | null {
     if (event.eventType === 'waiting_for_input' && !config.pushOnDone) return 'turn done';
     if (!SESSIONLESS_EVENTS.has(event.eventType)) {
+      if (this.isViewed(event.sessionId)) return 'being viewed';
       const bell = this.store.getSessionBell(event.sessionId);
       if (bell.mode === 'auto' && !(bell.armedUntil && bell.armedUntil > Date.now())) {
         return 'bell auto, not armed';
@@ -172,11 +188,24 @@ export class EscalationService {
    * Called when user views session, sends input, or session stops waiting.
    */
   acknowledgeSession(sessionId: string): void {
-    const now = Date.now();
-    let cancelled = 0;
     // The wait is over: the next one is a new episode.
     this.episodes.delete(sessionId);
+    const cancelled = this.cancelPushes(sessionId);
+    if (cancelled > 0) {
+      console.log(
+        `Escalation: Acknowledged session "${sessionId}" — cancelled ${cancelled} pending push(es)`
+      );
+    }
+  }
 
+  /**
+   * Cancel the session's scheduled pushes but keep the episode (someone is
+   * looking at it now; the same prompt does not notify again). Returns how
+   * many were cancelled.
+   */
+  cancelPushes(sessionId: string): number {
+    const now = Date.now();
+    let cancelled = 0;
     for (const [pendingId, event] of this.pendingEvents) {
       if (event.sessionId === sessionId && !event.pushSent && !event.acknowledgedAt) {
         event.acknowledgedAt = now;
@@ -190,12 +219,7 @@ export class EscalationService {
         cancelled++;
       }
     }
-
-    if (cancelled > 0) {
-      console.log(
-        `Escalation: Acknowledged session "${sessionId}" — cancelled ${cancelled} pending push(es)`
-      );
-    }
+    return cancelled;
   }
 
   /**
@@ -235,6 +259,12 @@ export class EscalationService {
     const allPending: PendingEvent[] = [];
     for (const [id, pe] of this.pendingEvents) {
       if (!pe.pushSent && !pe.acknowledgedAt) {
+        if (!SESSIONLESS_EVENTS.has(pe.eventType) && this.isViewed(pe.sessionId)) {
+          // Opened during the grace delay: seen, no push.
+          this.cancelPushes(pe.sessionId);
+          console.log(`Escalation: Push dropped for "${pe.sessionName}" — being viewed`);
+          continue;
+        }
         allPending.push(pe);
         pe.pushSent = true;
         const timer = this.timers.get(id);

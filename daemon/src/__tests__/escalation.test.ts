@@ -332,6 +332,54 @@ describe('EscalationService', () => {
     });
   });
 
+  describe('client presence (being viewed)', () => {
+    it('no push while the session is on screen; in-app still shows it', () => {
+      const push = createMockPush();
+      const service = new EscalationService(
+        createMockStore({ pushDelaySeconds: 0, rateLimitSeconds: 0 }),
+        push
+      );
+      service.setViewedCheck((id) => id === 'session-1');
+      expect(service.handleEvent(makeEvent()).shouldBroadcast).toBe(true);
+      expect(push.consolidatedCalls).toHaveLength(0);
+      service.handleEvent(makeEvent({ sessionId: 'session-2', episodeKey: 'x' }));
+      expect(push.consolidatedCalls).toHaveLength(1);
+      service.destroy();
+    });
+
+    it('opening the session during the grace delay drops the push and keeps the episode', () => {
+      const push = createMockPush();
+      const service = new EscalationService(
+        createMockStore({ pushDelaySeconds: 45, rateLimitSeconds: 0 }),
+        push
+      );
+      let viewed = false;
+      service.setViewedCheck(() => viewed);
+      service.handleEvent(makeEvent({ episodeKey: 'q' }));
+      viewed = true;
+      jest.advanceTimersByTime(45_000);
+      expect(push.consolidatedCalls).toHaveLength(0);
+      viewed = false;
+      // Same prompt: already seen, not notified again.
+      expect(service.handleEvent(makeEvent({ episodeKey: 'q' })).shouldBroadcast).toBe(false);
+      service.destroy();
+    });
+
+    it('cancelPushes cancels scheduled pushes for that session only', () => {
+      const push = createMockPush();
+      const service = new EscalationService(
+        createMockStore({ pushDelaySeconds: 45, rateLimitSeconds: 0 }),
+        push
+      );
+      service.handleEvent(makeEvent({ episodeKey: 'a' }));
+      service.handleEvent(makeEvent({ sessionId: 'session-2', episodeKey: 'b' }));
+      expect(service.cancelPushes('session-1')).toBe(1);
+      jest.advanceTimersByTime(45_000);
+      expect(push.consolidatedCalls).toHaveLength(1);
+      service.destroy();
+    });
+  });
+
   describe('session bell', () => {
     const cfg = { pushDelaySeconds: 0, rateLimitSeconds: 0 };
 
