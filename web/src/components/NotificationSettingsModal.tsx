@@ -45,6 +45,14 @@ const PUSH_DELAY_OPTIONS = [
   { value: 1800, label: '30 minutes' },
 ];
 
+const BELL_WINDOW_OPTIONS = [
+  { value: 30, label: '30 minutes' },
+  { value: 60, label: '1 hour' },
+  { value: 120, label: '2 hours' },
+  { value: 240, label: '4 hours' },
+  { value: 480, label: '8 hours' },
+];
+
 const RATE_LIMIT_OPTIONS = [
   { value: 0, label: 'None' },
   { value: 30, label: '30 seconds' },
@@ -269,9 +277,9 @@ function EscalationTab({
 
       {/* Push delay */}
       <div className="notif-card">
-        <div className="notif-card-name" style={{ marginBottom: 4 }}>Push Escalation Delay</div>
+        <div className="notif-card-name" style={{ marginBottom: 4 }}>Push Grace Delay</div>
         <div className="notif-card-detail" style={{ marginBottom: 8 }}>
-          How long to wait before sending push notification (if unacknowledged)
+          How long to wait before pushing (cancelled if you open or answer the session first)
         </div>
         <select
           className="notif-select"
@@ -279,6 +287,23 @@ function EscalationTab({
           onChange={(e) => handlePushDelay(Number(e.target.value))}
         >
           {PUSH_DELAY_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Auto bell window */}
+      <div className="notif-card">
+        <div className="notif-card-name" style={{ marginBottom: 4 }}>Auto Bell Window</div>
+        <div className="notif-card-detail" style={{ marginBottom: 8 }}>
+          Sessions on Auto push only for this long after you last typed into them. Set a session to On or Off from its menu or settings.
+        </div>
+        <select
+          className="notif-select"
+          value={config.bellAutoWindowMinutes ?? 120}
+          onChange={(e) => update({ bellAutoWindowMinutes: Number(e.target.value) })}
+        >
+          {BELL_WINDOW_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>

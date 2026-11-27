@@ -22,8 +22,9 @@ vi.mock('../../hooks/useServers', () => ({
   }),
 }));
 vi.mock('../../hooks/useConnectionHealth', () => ({ useConnectionHealth: () => [] }));
-vi.mock('../../hooks/useSessionMute', () => ({
-  useSessionMute: () => ({ mutedSessions: new Set(), toggleMute: vi.fn() }),
+vi.mock('../../hooks/useSessionBell', async (orig) => ({
+  ...(await orig<typeof import('../../hooks/useSessionBell')>()),
+  useSessionBell: () => ({ bells: new Map(), bellFor: () => ({ mode: 'auto' }), setBell: vi.fn(), mutedSessions: new Set(), isMuted: () => false, toggleMute: vi.fn() }),
 }));
 vi.mock('../herald/HeraldLauncher', () => ({ HeraldLauncher: () => null }));
 vi.mock('../agents/AgentsNavButton', () => ({ AgentsNavButton: () => null }));

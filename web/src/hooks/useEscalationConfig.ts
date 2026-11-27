@@ -16,6 +16,8 @@ export interface EscalationConfig {
   rateLimitSeconds: number;
   /** Also push when a turn simply finishes (default off: only "needs you" pushes). */
   pushOnDone?: boolean;
+  /** Auto bell: how long typing into a session keeps it armed (minutes). */
+  bellAutoWindowMinutes?: number;
   quietHours: {
     enabled: boolean;
     start: string;
@@ -46,6 +48,7 @@ const DEFAULT_CONFIG: EscalationConfig = {
   pushDelaySeconds: 45,
   rateLimitSeconds: 60,
   pushOnDone: false,
+  bellAutoWindowMinutes: 120,
   quietHours: {
     enabled: false,
     start: '22:00',

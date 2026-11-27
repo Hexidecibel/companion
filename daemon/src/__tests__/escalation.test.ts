@@ -5,8 +5,12 @@ import { NotificationEventType, DEFAULT_ESCALATION_CONFIG } from '../types';
 
 // Mock NotificationStore — in-memory, no filesystem
 function createMockStore(
-  overrides?: Partial<ReturnType<NotificationStore['getEscalation']>>
+  overrides?: Partial<ReturnType<NotificationStore['getEscalation']>>,
+  // Tests written before bells behave like bell "on"; bell tests pass 'auto'.
+  opts: { defaultBell?: 'off' | 'on' | 'auto' } = {}
 ): NotificationStore {
+  const defaultBell = opts.defaultBell ?? 'on';
+  const bells = new Map<string, { mode: 'off' | 'on' | 'auto'; armedUntil?: number }>();
   const config = { ...DEFAULT_ESCALATION_CONFIG, ...overrides };
   const devices = new Map<
     string,
@@ -26,10 +30,21 @@ function createMockStore(
     getDeviceCount: () => devices.size,
     updateDeviceLastSeen: jest.fn(),
     getMutedSessions: () => Array.from(mutedSessions),
-    isSessionMuted: (id: string) => mutedSessions.has(id),
+    isSessionMuted: (id: string) => mutedSessions.has(id) || bells.get(id)?.mode === 'off',
     setSessionMuted: (id: string, muted: boolean) => {
       if (muted) mutedSessions.add(id);
       else mutedSessions.delete(id);
+    },
+    getSessionBell: (id: string) => ({ ...(bells.get(id) ?? { mode: defaultBell }) }),
+    setSessionBell: (id: string, mode: 'off' | 'on' | 'auto') => {
+      const bell = { ...(bells.get(id) ?? {}), mode };
+      bells.set(id, bell);
+      return { ...bell };
+    },
+    armSessionBell: (id: string, until: number) => {
+      const bell = { ...(bells.get(id) ?? { mode: defaultBell }), armedUntil: until };
+      bells.set(id, bell);
+      return { ...bell };
     },
     addHistoryEntry: jest.fn((entry) => ({ ...entry, id: 'test-id', timestamp: Date.now() })),
     getHistory: () => ({ entries: history as any[], total: history.length }),
@@ -313,6 +328,84 @@ describe('EscalationService', () => {
       expect(push.consolidatedCalls).toEqual([
         { title: 'Needs your input', body: 'test-session: Allow Bash: rm -rf dist?' },
       ]);
+      service.destroy();
+    });
+  });
+
+  describe('session bell', () => {
+    const cfg = { pushDelaySeconds: 0, rateLimitSeconds: 0 };
+
+    it('auto and unarmed: in-app only, no push', () => {
+      const push = createMockPush();
+      const service = new EscalationService(createMockStore(cfg, { defaultBell: 'auto' }), push);
+      expect(service.handleEvent(makeEvent()).shouldBroadcast).toBe(true);
+      expect(push.consolidatedCalls).toHaveLength(0);
+      service.destroy();
+    });
+
+    it('auto and armed by an interaction: pushes; expired window: does not', () => {
+      const store = createMockStore({ ...cfg, bellAutoWindowMinutes: 10 }, { defaultBell: 'auto' });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      const bell = service.noteUserInteraction('session-1');
+      expect(bell.mode).toBe('auto');
+      expect(bell.armedUntil).toBe(Date.now() + 10 * 60_000);
+      service.handleEvent(makeEvent({ episodeKey: 'a' }));
+      expect(push.consolidatedCalls).toHaveLength(1);
+
+      jest.advanceTimersByTime(10 * 60_000 + 1);
+      service.acknowledgeSession('session-1');
+      service.handleEvent(makeEvent({ episodeKey: 'b' }));
+      expect(push.consolidatedCalls).toHaveLength(1);
+      service.destroy();
+    });
+
+    it('on: pushes without an interaction', () => {
+      const store = createMockStore(cfg, { defaultBell: 'auto' });
+      store.setSessionBell('session-1', 'on');
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      service.handleEvent(makeEvent());
+      expect(push.consolidatedCalls).toHaveLength(1);
+      service.destroy();
+    });
+
+    it('off: nothing at all, even when armed', () => {
+      const store = createMockStore(cfg, { defaultBell: 'auto' });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      service.noteUserInteraction('session-1');
+      store.setSessionBell('session-1', 'off');
+      expect(service.handleEvent(makeEvent()).shouldBroadcast).toBe(false);
+      expect(push.consolidatedCalls).toHaveLength(0);
+      service.destroy();
+    });
+
+    it('an interaction resets the episode and cancels a pending push', () => {
+      const store = createMockStore(
+        { pushDelaySeconds: 45, rateLimitSeconds: 0 },
+        { defaultBell: 'on' }
+      );
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      service.handleEvent(makeEvent({ episodeKey: 'q1' }));
+      service.noteUserInteraction('session-1');
+      jest.advanceTimersByTime(45_000);
+      expect(push.consolidatedCalls).toHaveLength(0);
+      // Same prompt again after the interaction is a new episode.
+      service.handleEvent(makeEvent({ episodeKey: 'q1' }));
+      jest.advanceTimersByTime(45_000);
+      expect(push.consolidatedCalls).toHaveLength(1);
+      service.destroy();
+    });
+
+    it('session-less events (work group ready, usage) are not gated by auto arming', () => {
+      const push = createMockPush();
+      const service = new EscalationService(createMockStore(cfg, { defaultBell: 'auto' }), push);
+      service.handleEvent(
+        makeEvent({ eventType: 'work_group_ready', sessionId: 'workgroup:g1', content: 'ready' })
+      );
+      expect(push.consolidatedCalls).toHaveLength(1);
       service.destroy();
     });
   });

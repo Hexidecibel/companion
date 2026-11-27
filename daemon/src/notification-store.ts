@@ -8,11 +8,13 @@ import {
   DEFAULT_ESCALATION_CONFIG,
   NotificationHistoryEntry,
   PersistedNotificationState,
+  SessionBell,
+  SessionBellMode,
 } from './types';
 import { atomicWriteFileSync } from './utils';
 
 /** Version of notification-state.json this code writes (see load() migrations). */
-const NOTIFICATION_SCHEMA_VERSION = 2;
+const NOTIFICATION_SCHEMA_VERSION = 3;
 const DEFAULT_DIR = path.join(os.homedir(), '.companion');
 
 const MAX_HISTORY = 500;
@@ -21,7 +23,8 @@ const SAVE_DEBOUNCE_MS = 2000;
 export class NotificationStore {
   private escalation: EscalationConfig = { ...DEFAULT_ESCALATION_CONFIG };
   private devices: Map<string, RegisteredDevice> = new Map();
-  private mutedSessions: Set<string> = new Set();
+  /** Sessions without an entry are auto and unarmed. */
+  private bells: Map<string, SessionBell> = new Map();
   private history: NotificationHistoryEntry[] = [];
 
   private saveTimer: NodeJS.Timeout | null = null;
@@ -80,7 +83,7 @@ export class NotificationStore {
             this.devices.set(device.deviceId, device);
           }
           for (const sessionId of raw.mutedSessions || []) {
-            this.mutedSessions.add(sessionId);
+            this.bells.set(sessionId, { mode: 'off' });
           }
           this.escalation = { ...DEFAULT_ESCALATION_CONFIG };
           // Save in new format immediately
@@ -96,10 +99,19 @@ export class NotificationStore {
           for (const device of state.devices || []) {
             this.devices.set(device.deviceId, device);
           }
-          for (const sessionId of state.mutedSessions || []) {
-            this.mutedSessions.add(sessionId);
+          for (const [id, bell] of Object.entries(state.sessionBells || {})) {
+            if (bell && (bell.mode === 'off' || bell.mode === 'on' || bell.mode === 'auto')) {
+              this.bells.set(id, { ...bell });
+            }
           }
           let dirty = false;
+          // v3: muted sessions become bell "off" (an explicit bell entry wins).
+          for (const sessionId of state.mutedSessions || []) {
+            if (!this.bells.has(sessionId)) {
+              this.bells.set(sessionId, { mode: 'off' });
+              if ((state.schemaVersion ?? 1) < 3) dirty = true;
+            }
+          }
           if (this.collapseDuplicateTokens()) {
             console.log('NotificationStore: Collapsed devices sharing one push token');
             dirty = true;
@@ -112,11 +124,12 @@ export class NotificationStore {
             console.log('NotificationStore: Migrated escalation timings (schema v2)');
             dirty = true;
           }
+          if ((state.schemaVersion ?? 1) < 3) dirty = true;
           if (dirty) this.saveState();
         }
 
         console.log(
-          `NotificationStore: Loaded ${this.devices.size} devices, ${this.mutedSessions.size} muted sessions`
+          `NotificationStore: Loaded ${this.devices.size} devices, ${this.getMutedSessions().length} muted sessions`
         );
       } else {
         console.log('NotificationStore: First startup, using default escalation config');
@@ -179,7 +192,8 @@ export class NotificationStore {
         schemaVersion: NOTIFICATION_SCHEMA_VERSION,
         escalation: this.escalation,
         devices: Array.from(this.devices.values()),
-        mutedSessions: Array.from(this.mutedSessions),
+        mutedSessions: this.getMutedSessions(),
+        sessionBells: this.persistableBells(),
       };
       atomicWriteFileSync(this.stateFile, JSON.stringify(state, null, 2));
     } catch (err) {
@@ -219,6 +233,9 @@ export class NotificationStore {
     }
     if (config.pushOnDone !== undefined) {
       this.escalation.pushOnDone = config.pushOnDone;
+    }
+    if (typeof config.bellAutoWindowMinutes === 'number' && config.bellAutoWindowMinutes > 0) {
+      this.escalation.bellAutoWindowMinutes = config.bellAutoWindowMinutes;
     }
     this.scheduleSave();
     return this.getEscalation();
@@ -261,23 +278,62 @@ export class NotificationStore {
     return this.devices.size;
   }
 
-  // Muted session methods
+  // Session bells (off / on / auto)
+
+  getSessionBell(sessionId: string): SessionBell {
+    const bell = this.bells.get(sessionId);
+    return bell ? { ...bell } : { mode: 'auto' };
+  }
+
+  /** Every session with a non-default bell (off, on, or auto and still armed). */
+  getSessionBells(): Record<string, SessionBell> {
+    return this.persistableBells();
+  }
+
+  setSessionBell(sessionId: string, mode: SessionBellMode): SessionBell {
+    const prev = this.bells.get(sessionId);
+    // A running arm window survives mode changes (on -> auto stays armed).
+    const bell: SessionBell = prev?.armedUntil ? { mode, armedUntil: prev.armedUntil } : { mode };
+    if (bell.mode === 'auto' && !bell.armedUntil) this.bells.delete(sessionId);
+    else this.bells.set(sessionId, bell);
+    this.scheduleSave();
+    return { ...bell };
+  }
+
+  /** Arm the session's auto bell until `until` (on / off keep their mode; the window is noted). */
+  armSessionBell(sessionId: string, until: number): SessionBell {
+    const prev = this.bells.get(sessionId) ?? { mode: 'auto' as const };
+    const bell: SessionBell = { ...prev, armedUntil: Math.max(until, prev.armedUntil ?? 0) };
+    this.bells.set(sessionId, bell);
+    this.scheduleSave();
+    return { ...bell };
+  }
+
+  private persistableBells(): Record<string, SessionBell> {
+    const now = Date.now();
+    const out: Record<string, SessionBell> = {};
+    for (const [id, bell] of this.bells) {
+      const armed = bell.armedUntil && bell.armedUntil > now ? bell.armedUntil : undefined;
+      if (bell.mode === 'auto' && !armed) continue;
+      out[id] = armed ? { mode: bell.mode, armedUntil: armed } : { mode: bell.mode };
+    }
+    return out;
+  }
+
+  // Legacy mute API (muted = bell off; unmuting = auto)
 
   getMutedSessions(): string[] {
-    return Array.from(this.mutedSessions);
+    return Array.from(this.bells.entries())
+      .filter(([, b]) => b.mode === 'off')
+      .map(([id]) => id);
   }
 
   isSessionMuted(sessionId: string): boolean {
-    return this.mutedSessions.has(sessionId);
+    return this.bells.get(sessionId)?.mode === 'off';
   }
 
   setSessionMuted(sessionId: string, muted: boolean): void {
-    if (muted) {
-      this.mutedSessions.add(sessionId);
-    } else {
-      this.mutedSessions.delete(sessionId);
-    }
-    this.scheduleSave();
+    this.setSessionBell(sessionId, muted ? 'off' : 'auto');
   }
 
   // History methods

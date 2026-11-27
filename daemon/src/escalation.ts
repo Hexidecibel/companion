@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { NotificationEventType, PendingEvent } from './types';
+import { NotificationEventType, PendingEvent, SessionBell } from './types';
 import { NotificationStore } from './notification-store';
 import { PushNotificationService } from './push';
 
@@ -20,6 +20,12 @@ export interface EscalationResult {
   shouldBroadcast: boolean;
   pendingEvent?: PendingEvent;
 }
+
+/** Events not tied to one tmux session: auto arming does not apply (only off / quiet hours). */
+const SESSIONLESS_EVENTS: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>([
+  'work_group_ready',
+  'usage_warning',
+]);
 
 export class EscalationService {
   private pendingEvents: Map<string, PendingEvent> = new Map();
@@ -45,8 +51,9 @@ export class EscalationService {
    * Handle a notification event. Order: type toggle and mute (nothing at all),
    * episode dedupe (once per episode), then the in-app tier (always, returned
    * as shouldBroadcast + browser history), then the push gate: only events
-   * that can push (a finished turn only with pushOnDone), the rate-limit
-   * backstop, then a push after the grace delay.
+   * that can push (a finished turn only with pushOnDone), the session bell
+   * (on, or auto and armed), the rate-limit backstop, then a push after the
+   * grace delay.
    */
   handleEvent(event: EscalationEvent): EscalationResult {
     const config = this.store.getEscalation();
@@ -133,6 +140,12 @@ export class EscalationService {
     config: ReturnType<NotificationStore['getEscalation']>
   ): string | null {
     if (event.eventType === 'waiting_for_input' && !config.pushOnDone) return 'turn done';
+    if (!SESSIONLESS_EVENTS.has(event.eventType)) {
+      const bell = this.store.getSessionBell(event.sessionId);
+      if (bell.mode === 'auto' && !(bell.armedUntil && bell.armedUntil > Date.now())) {
+        return 'bell auto, not armed';
+      }
+    }
     if (config.rateLimitSeconds > 0) {
       const last = this.lastPushPerSession.get(event.sessionId);
       if (last && Date.now() - last < config.rateLimitSeconds * 1000) {
@@ -140,6 +153,18 @@ export class EscalationService {
       }
     }
     return null;
+  }
+
+  /**
+   * The user typed into / answered the session (send_input, send_choice, ...):
+   * arms its auto bell for the auto window and ends the current episode.
+   * Returns the session's bell after arming.
+   */
+  noteUserInteraction(sessionId: string): SessionBell {
+    const minutes = this.store.getEscalation().bellAutoWindowMinutes || 120;
+    const bell = this.store.armSessionBell(sessionId, Date.now() + minutes * 60_000);
+    this.acknowledgeSession(sessionId);
+    return bell;
   }
 
   /**

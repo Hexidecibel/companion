@@ -546,6 +546,8 @@ export interface EscalationConfig {
   rateLimitSeconds: number; // default: 60. Backstop: min time between PUSHES per session (in-app never blocked)
   /** Push when a turn merely finishes ("done"), not only when it needs you. Default false. */
   pushOnDone: boolean;
+  /** How long typing into a session keeps its auto bell armed (minutes). */
+  bellAutoWindowMinutes: number;
   quietHours: {
     enabled: boolean;
     start: string; // "HH:MM"
@@ -568,6 +570,7 @@ export const DEFAULT_ESCALATION_CONFIG: EscalationConfig = {
   pushDelaySeconds: 45,
   rateLimitSeconds: 60,
   pushOnDone: false,
+  bellAutoWindowMinutes: 120,
   quietHours: {
     enabled: false,
     start: '22:00',
@@ -605,7 +608,21 @@ export interface PersistedNotificationState {
   schemaVersion?: number;
   escalation: EscalationConfig;
   devices: RegisteredDevice[];
+  /** Sessions whose bell is off (kept for older daemons; sessionBells wins). */
   mutedSessions: string[];
+  sessionBells?: Record<string, SessionBell>;
+}
+
+/**
+ * Per-session push bell. off: no notifications at all. on: push whenever it
+ * needs you. auto (default): push only while armed, i.e. within the auto
+ * window after you last typed into the session.
+ */
+export type SessionBellMode = 'off' | 'on' | 'auto';
+export interface SessionBell {
+  mode: SessionBellMode;
+  /** auto: epoch ms until which the bell is armed. */
+  armedUntil?: number;
 }
 
 // Archive types for compacted conversations

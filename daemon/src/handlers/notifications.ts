@@ -1,5 +1,5 @@
 import { HandlerContext, MessageHandler } from '../handler-context';
-import { EscalationConfig } from '../types';
+import { EscalationConfig, SessionBellMode } from '../types';
 import { FCM_TOKEN_LOG_PREVIEW_LENGTH, DEFAULT_DIGEST_PERIOD_MS } from '../constants';
 
 export function registerNotificationHandlers(ctx: HandlerContext): Record<string, MessageHandler> {
@@ -125,6 +125,43 @@ export function registerNotificationHandlers(ctx: HandlerContext): Record<string
       ctx.broadcast('session_mute_changed', {
         sessionId: mutePayload.sessionId,
         muted: mutePayload.muted,
+      });
+      ctx.broadcast('session_bell_changed', {
+        sessionId: mutePayload.sessionId,
+        ...store.getSessionBell(mutePayload.sessionId),
+      });
+    },
+
+    set_session_bell(client, payload, requestId) {
+      const p = payload as { sessionId?: string; mode?: SessionBellMode } | undefined;
+      if (!p?.sessionId || (p.mode !== 'off' && p.mode !== 'on' && p.mode !== 'auto')) {
+        ctx.send(client.ws, {
+          type: 'session_bell_set',
+          success: false,
+          error: 'Missing sessionId or mode (off | on | auto)',
+          requestId,
+        });
+        return;
+      }
+      const store = ctx.push.getStore();
+      const bell = store.setSessionBell(p.sessionId, p.mode);
+      const changed = { sessionId: p.sessionId, ...bell };
+      ctx.send(client.ws, { type: 'session_bell_set', success: true, payload: changed, requestId });
+      ctx.broadcast('session_bell_changed', changed);
+      // Old clients track the mute flag.
+      ctx.broadcast('session_mute_changed', { sessionId: p.sessionId, muted: bell.mode === 'off' });
+    },
+
+    get_session_bells(client, _payload, requestId) {
+      const store = ctx.push.getStore();
+      ctx.send(client.ws, {
+        type: 'session_bells',
+        success: true,
+        payload: {
+          bells: store.getSessionBells(),
+          autoWindowMinutes: store.getEscalation().bellAutoWindowMinutes,
+        },
+        requestId,
       });
     },
 

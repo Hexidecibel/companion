@@ -1,4 +1,6 @@
 import { sessionToneKey, toneStore } from '../services/tts/tonePolicy';
+import { bellFor, type BellMap, type SessionBellMode } from '../hooks/useSessionBell';
+import { SessionBellIcon, bellMenuItems } from './SessionBellIcon';
 import { ServerFreshness } from './ServerFreshness';
 import { backgroundWorkLabel } from '../utils/backgroundWork';
 import { eventBus } from '../utils/eventBus';
@@ -43,6 +45,9 @@ interface SessionSidebarProps {
   onConcierge?: (serverId: string) => void;
   mutedSessions?: Set<string>;
   onToggleMute?: (serverId: string, sessionId: string) => void;
+  /** Session bells (off / on / auto); when set with onSetBell the menu offers Bell: Auto / On / Off. */
+  sessionBells?: BellMap;
+  onSetBell?: (serverId: string, sessionId: string, mode: SessionBellMode) => void;
   workGroups?: Map<string, WorkGroup[]>;
   mobileOpen?: boolean;
   showJumpNumbers?: boolean;
@@ -150,6 +155,8 @@ export function SessionSidebar({
   onConcierge,
   mutedSessions,
   onToggleMute,
+  sessionBells,
+  onSetBell,
   workGroups,
   mobileOpen,
   showJumpNumbers,
@@ -330,7 +337,9 @@ export function SessionSidebar({
     const isMuted = mutedSessions?.has(sessionId) ?? false;
     const items: ContextMenuEntry[] = [];
 
-    if (onToggleMute) {
+    if (onSetBell) {
+      items.push(...bellMenuItems(bellFor(sessionBells ?? new Map(), sessionId), (mode) => onSetBell(serverId, sessionId, mode)));
+    } else if (onToggleMute) {
       items.push({
         label: isMuted ? 'Unmute' : 'Mute',
         onClick: () => onToggleMute(serverId, sessionId),
@@ -352,7 +361,7 @@ export function SessionSidebar({
     }
 
     return items;
-  }, [mutedSessions, onToggleMute]);
+  }, [mutedSessions, onToggleMute, sessionBells, onSetBell]);
 
   const buildServerMenuItems = useCallback((serverId: string): ContextMenuEntry[] => {
     const snap = snapshots.find((s) => s.serverId === serverId);
@@ -435,7 +444,10 @@ export function SessionSidebar({
       },
     });
 
-    if (onToggleMute) {
+    if (onSetBell) {
+      if (items.length > 0) items.push(null);
+      items.push(...bellMenuItems(bellFor(sessionBells ?? new Map(), sessionId), (mode) => onSetBell(serverId, sessionId, mode)));
+    } else if (onToggleMute) {
       if (items.length > 0) items.push(null);
       items.push({
         label: isMuted ? 'Unmute' : 'Mute',
@@ -471,7 +483,7 @@ export function SessionSidebar({
     });
 
     return items;
-  }, [mutedSessions, onToggleMute, onOpenInSplit, onCloseSplit, secondarySession, activeSession, summaries]);
+  }, [mutedSessions, onToggleMute, sessionBells, onSetBell, onOpenInSplit, onCloseSplit, secondarySession, activeSession, summaries]);
 
   return (
     <aside className={`sidebar${mobileOpen ? ' sidebar-open' : ''}`} style={style}>
@@ -758,7 +770,9 @@ export function SessionSidebar({
                               <span className="session-agent-label" title="OpenAI Codex CLI session"> Codex</span>
                             )}
                             {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
-                            {mutedSessions?.has(session.id) && (
+                            {sessionBells ? (
+                              <SessionBellIcon bell={bellFor(sessionBells, session.id)} />
+                            ) : mutedSessions?.has(session.id) && (
                               <span className="sidebar-muted-icon" title="Notifications muted">&#x1F515;</span>
                             )}
                           </span>

@@ -13,7 +13,7 @@ import { connectionManager } from '../services/ConnectionManager';
 import { sendChoice, type ChoiceData } from '../services/sendChoice';
 import { isMobileViewport } from '../utils/platform';
 import { focusTrapActive } from '../utils/focusTrap';
-import { useSessionMute } from '../hooks/useSessionMute';
+import { useSessionBell, isBellArmed } from '../hooks/useSessionBell';
 import { useSkills } from '../hooks/useSkills';
 import { WaitingIndicator } from './WaitingIndicator';
 import { TaskList } from './TaskList';
@@ -118,7 +118,7 @@ export function SessionView({
   const reviewApi = useRef<ReviewApi | null>(null);
   const { agents, runningCount, totalAgents, error: agentsError } = useSubAgents(serverId, sessionId);
   const bypass = useBypassPermissions(serverId, sessionId);
-  const sessionMute = useSessionMute(serverId);
+  const sessionMute = useSessionBell(serverId);
   const { skills } = useSkills(serverId, sessionId || undefined);
   // Image send error state (auto-clears after 5s)
   const [imageSendError, setImageSendError] = useState<string | null>(null);
@@ -1100,6 +1100,9 @@ export function SessionView({
         onClose={() => setShowSettings(false)}
         notifyEnabled={sessionId ? !sessionMute.isMuted(sessionId) : false}
         onToggleNotify={() => { if (sessionId) sessionMute.toggleMute(sessionId); }}
+        bellMode={sessionId ? sessionMute.bellFor(sessionId).mode : undefined}
+        bellArmed={sessionId ? isBellArmed(sessionMute.bellFor(sessionId)) : false}
+        onSetBell={sessionId ? (mode) => { void sessionMute.setBell(sessionId, mode); } : undefined}
         bypassEnabled={bypass.enabled}
         bypassLoading={bypass.loading}
         onToggleBypass={bypass.toggle}

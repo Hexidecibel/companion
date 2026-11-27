@@ -10,7 +10,7 @@ import { MobileDashboard } from './MobileDashboard';
 import { ShortcutHelpOverlay } from './ShortcutHelpOverlay';
 import { ComponentErrorBoundary } from './ComponentErrorBoundary';
 import { AgentsPage } from './agents/AgentsPage';
-import { useSessionMute } from '../hooks/useSessionMute';
+import { useSessionBell, type SessionBellMode } from '../hooks/useSessionBell';
 
 const NotificationSettingsModal = lazy(() => import('./NotificationSettingsModal').then(m => ({ default: m.NotificationSettingsModal })));
 const RemoteCapabilitiesPanel = lazy(() => import('./RemoteCapabilitiesPanel').then(m => ({ default: m.RemoteCapabilitiesPanel })));
@@ -60,7 +60,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
   const [splitPreviewRatio, setSplitPreviewRatio] = useState<number | null>(null);
   const splitContainerRef = useRef<HTMLElement | null>(null);
   const summaries = useAllServerSummaries();
-  const sessionMute = useSessionMute(activeSession?.serverId ?? null);
+  const sessionMute = useSessionBell(activeSession?.serverId ?? null);
   const { snapshots } = useConnections();
   const { isParallelWorkersEnabled } = useServers();
   const herald = useHeraldUi();
@@ -621,6 +621,10 @@ export function Dashboard({ onSettings }: DashboardProps) {
     sessionMute.toggleMute(sessionId);
   }, [sessionMute]);
 
+  const handleSetBell = useCallback((_serverId: string, sessionId: string, mode: SessionBellMode) => {
+    sessionMute.setBell(sessionId, mode);
+  }, [sessionMute]);
+
   const toggleSidebar = useCallback(() => setSidebarOpen(prev => !prev), []);
 
   const handleMobileBack = useCallback(() => {
@@ -816,6 +820,8 @@ export function Dashboard({ onSettings }: DashboardProps) {
           onConcierge={handleOpenConcierge}
           mutedSessions={sessionMute.mutedSessions}
           onToggleMute={handleToggleMute}
+          sessionBells={sessionMute.bells}
+          onSetBell={handleSetBell}
           workGroups={allWorkGroups}
           mobileOpen={sidebarOpen}
           showJumpNumbers={showJumpNumbers}

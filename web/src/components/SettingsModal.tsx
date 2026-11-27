@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { SessionBellMode } from '../hooks/useSessionBell';
 
 interface SettingsModalProps {
   open: boolean;
@@ -6,6 +7,10 @@ interface SettingsModalProps {
   // Notify (per-session mute)
   notifyEnabled: boolean;
   onToggleNotify: () => void;
+  /** Session bell; when onSetBell is given it replaces the on/off Notifications toggle. */
+  bellMode?: SessionBellMode;
+  bellArmed?: boolean;
+  onSetBell?: (mode: SessionBellMode) => void;
   // Bypass permissions
   bypassEnabled: boolean;
   bypassLoading: boolean;
@@ -29,6 +34,9 @@ export function SettingsModal({
   onClose,
   notifyEnabled,
   onToggleNotify,
+  bellMode,
+  bellArmed,
+  onSetBell,
   bypassEnabled,
   bypassLoading,
   onToggleBypass,
@@ -112,12 +120,16 @@ export function SettingsModal({
         </div>
 
         <div className="settings-modal-body">
-          <ToggleRow
-            title="Notifications"
-            detail="Browser & push notifications for this session"
-            checked={notifyEnabled}
-            onChange={onToggleNotify}
-          />
+          {onSetBell ? (
+            <BellRow mode={bellMode ?? 'auto'} armed={!!bellArmed} onSet={onSetBell} />
+          ) : (
+            <ToggleRow
+              title="Notifications"
+              detail="Browser & push notifications for this session"
+              checked={notifyEnabled}
+              onChange={onToggleNotify}
+            />
+          )}
           <ToggleRow
             title="Bypass permissions"
             detail={
@@ -165,6 +177,38 @@ function ToggleRow({ title, detail, checked, disabled, onChange }: ToggleRowProp
         />
         <span className="notif-toggle-slider" />
       </label>
+    </div>
+  );
+}
+
+const BELL_DETAIL: Record<SessionBellMode, string> = {
+  auto: 'Push when it needs you, for a while after you last typed into it',
+  on: 'Push whenever this session needs you',
+  off: 'No browser or push notifications for this session',
+};
+
+function BellRow({
+  mode,
+  armed,
+  onSet,
+}: {
+  mode: SessionBellMode;
+  armed: boolean;
+  onSet: (mode: SessionBellMode) => void;
+}) {
+  return (
+    <div className="settings-row settings-bell">
+      <div className="settings-row-text">
+        <div className="settings-row-title">Bell{mode === 'auto' && armed ? ' (armed)' : ''}</div>
+        <div className="settings-row-detail">{BELL_DETAIL[mode]}</div>
+        <div className="settings-bell-row" role="group" aria-label="Session bell">
+          {(['auto', 'on', 'off'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => onSet(m)}>
+              {m === 'auto' ? 'Auto' : m === 'on' ? 'On' : 'Off'}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

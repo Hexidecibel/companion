@@ -344,6 +344,30 @@ describe('WebSocketHandler', () => {
       expect(mockInjector.sendInput).toHaveBeenCalledWith('test input', expect.anything());
     });
 
+    it('send_input arms the target session bell and broadcasts it', async () => {
+      const note = jest
+        .spyOn((handler as any).escalation, 'noteUserInteraction')
+        .mockReturnValue({ mode: 'auto', armedUntil: 123 });
+      authenticatedClient.emit('message', JSON.stringify({ type: 'subscribe' }));
+      authenticatedClient.emit(
+        'message',
+        JSON.stringify({
+          type: 'send_input',
+          payload: { input: 'go on', tmuxSessionName: 'work-tmux' },
+          requestId: 'req-bell',
+        })
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(note).toHaveBeenCalledWith('work-tmux');
+      expect(authenticatedClient.send).toHaveBeenCalledWith(
+        expect.stringContaining('"type":"session_bell_changed"')
+      );
+      const sent = authenticatedClient.send.mock.calls
+        .map((c: unknown[]) => JSON.parse(c[0] as string))
+        .find((m: { type: string }) => m.type === 'session_bell_changed');
+      expect(sent.payload).toEqual({ sessionId: 'work-tmux', mode: 'auto', armedUntil: 123 });
+    });
+
     it('should handle register_push message', () => {
       authenticatedClient.emit(
         'message',

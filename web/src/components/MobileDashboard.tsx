@@ -6,7 +6,8 @@ import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, laz
 import { ServerSummary, SessionSummary, ActiveSession } from '../types';
 import { useConnections } from '../hooks/useConnections';
 import { useServers } from '../hooks/useServers';
-import { useSessionMute } from '../hooks/useSessionMute';
+import { useSessionBell, type SessionBell, type SessionBellMode } from '../hooks/useSessionBell';
+import { SessionBellIcon, bellMenuItems } from './SessionBellIcon';
 import { ServerForm } from './ServerForm';
 import { NewSessionPanel } from './NewSessionPanel';
 import { TmuxModal } from './TmuxModal';
@@ -377,11 +378,11 @@ interface MobileSessionItemProps {
   onOpenInSplit?: (serverId: string, sessionId: string) => void;
   onCloseSplit?: () => void;
   isSecondary?: boolean;
-  isMuted?: boolean;
-  onToggleMute?: (sessionId: string) => void;
+  bell?: SessionBell;
+  onSetBell?: (sessionId: string, mode: SessionBellMode) => void;
 }
 
-function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onCloseSplit, isSecondary, isMuted, onToggleMute }: MobileSessionItemProps) {
+function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onCloseSplit, isSecondary, bell, onSetBell }: MobileSessionItemProps) {
   const [killing, setKilling] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -442,8 +443,8 @@ function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onClose
       label: 'Rename',
       onClick: () => setRenaming(true),
     });
-    if (onToggleMute) {
-      items.push({ label: isMuted ? 'Unmute' : 'Mute', onClick: () => onToggleMute(session.id) });
+    if (onSetBell) {
+      items.push(...bellMenuItems(bell ?? { mode: 'auto' }, (mode) => onSetBell(session.id, mode)));
     }
     if (session.tmuxSessionName) {
       items.push(null);
@@ -455,7 +456,7 @@ function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onClose
       onClick: () => setConfirmRemove(true),
     });
     return items;
-  }, [isSecondary, onCloseSplit, onOpenInSplit, onToggleMute, isMuted, session, serverId, killing, handleKill]);
+  }, [isSecondary, onCloseSplit, onOpenInSplit, onSetBell, bell, session, serverId, killing, handleKill]);
 
   return (
     <div
@@ -479,6 +480,7 @@ function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onClose
           {session.friendlyName || session.name}
           {session.agent === 'codex' && <span className="session-agent-label"> Codex</span>}
           {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
+          {bell && <SessionBellIcon bell={bell} />}
         </div>
         {(backgroundWorkLabel(session.backgroundWork) || session.currentActivity) && (
           <div className={`mobile-session-activity${session.backgroundWork ? ' background-work' : ''}`}>
@@ -552,7 +554,7 @@ function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete,
   const isConnecting = snap.state.status === 'connecting' || snap.state.status === 'reconnecting';
   const sessions = summary ? sortSessions(summary.sessions) : [];
   const waitingCount = summary?.waitingCount ?? 0;
-  const { mutedSessions, toggleMute } = useSessionMute(snap.serverId);
+  const { bellFor: bellOf, setBell } = useSessionBell(snap.serverId);
 
   const dotClass = isConnected
     ? 'status-dot-green'
@@ -686,8 +688,8 @@ function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete,
                   onOpenInSplit={onOpenInSplit}
                   onCloseSplit={onCloseSplit}
                   isSecondary={secondarySessionId === session.id}
-                  isMuted={mutedSessions.has(session.id)}
-                  onToggleMute={toggleMute}
+                  bell={bellOf(session.id)}
+                  onSetBell={setBell}
                 />
               ))}
             </div>

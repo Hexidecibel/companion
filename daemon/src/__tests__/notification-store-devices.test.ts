@@ -98,3 +98,61 @@ describe('NotificationStore devices', () => {
     expect(new NotificationStore(dir).getEscalation().pushDelaySeconds).toBe(0);
   });
 });
+
+describe('NotificationStore session bells', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = tmpDir();
+  });
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('migrates muted sessions to bell off (schema v3) and keeps the legacy list in sync', () => {
+    writeState(dir, {
+      schemaVersion: 2,
+      escalation: { pushDelaySeconds: 45, rateLimitSeconds: 60 },
+      devices: [],
+      mutedSessions: ['quiet'],
+    });
+    const store = new NotificationStore(dir);
+    expect(store.getSessionBell('quiet')).toEqual({ mode: 'off' });
+    expect(store.getSessionBell('other')).toEqual({ mode: 'auto' });
+    expect(store.isSessionMuted('quiet')).toBe(true);
+    store.flush();
+    const state = readState(dir);
+    expect(state.schemaVersion).toBe(3);
+    expect(state.sessionBells).toEqual({ quiet: { mode: 'off' } });
+    expect(state.mutedSessions).toEqual(['quiet']);
+  });
+
+  it('arms auto bells, persists them while armed, and maps the legacy mute API', () => {
+    const store = new NotificationStore(dir);
+    const until = Date.now() + 60_000;
+    expect(store.armSessionBell('s1', until)).toEqual({ mode: 'auto', armedUntil: until });
+    store.setSessionBell('s2', 'on');
+    store.setSessionMuted('s3', true);
+    expect(store.getMutedSessions()).toEqual(['s3']);
+    store.setSessionMuted('s3', false);
+    expect(store.getSessionBell('s3')).toEqual({ mode: 'auto' });
+    // An expired arm window is not persisted.
+    store.armSessionBell('old', Date.now() - 1);
+    store.flush();
+    const reloaded = new NotificationStore(dir);
+    expect(reloaded.getSessionBells()).toEqual({
+      s1: { mode: 'auto', armedUntil: until },
+      s2: { mode: 'on' },
+    });
+    // Switching an armed session to auto keeps its window.
+    reloaded.setSessionBell('s1', 'on');
+    expect(reloaded.setSessionBell('s1', 'auto')).toEqual({ mode: 'auto', armedUntil: until });
+    reloaded.flush();
+  });
+
+  it('defaults the auto window to 120 minutes and accepts updates', () => {
+    const store = new NotificationStore(dir);
+    expect(store.getEscalation().bellAutoWindowMinutes).toBe(120);
+    expect(store.setEscalation({ bellAutoWindowMinutes: 30 }).bellAutoWindowMinutes).toBe(30);
+    store.flush();
+  });
+});

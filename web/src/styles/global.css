@@ -6174,6 +6174,37 @@ html {
   opacity: 0.8;
 }
 
+.session-bell-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.session-bell-on { color: var(--accent-blue); }
+.session-bell-armed { color: var(--accent-green); }
+.session-bell-off { color: var(--accent-amber); opacity: 0.8; }
+
+.settings-bell-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.settings-bell-row button {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #374151);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.settings-bell-row button[aria-pressed='true'] {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+}
+
 /* ========================================
    Terminal Panel
    ======================================== */

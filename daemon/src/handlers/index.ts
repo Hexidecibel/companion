@@ -15,6 +15,7 @@ import { registerStuckHandlers } from './stuck';
 import { registerSubagentHandlers } from './subagents';
 import { registerProfileHandlers } from './profiles';
 import { registerProjectDirHandlers } from './project-dirs';
+import { wrapInteractionHandlers } from './interaction';
 
 export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHandler> {
   const handlers = new Map<string, MessageHandler>();
@@ -41,5 +42,6 @@ export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHan
       handlers.set(type, handler);
     }
   }
+  wrapInteractionHandlers(handlers, ctx);
   return handlers;
 }
