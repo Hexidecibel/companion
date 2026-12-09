@@ -30,6 +30,7 @@ import { AgentsNavButton } from './agents/AgentsNavButton';
 import { useConnectionHealth, ServerHealth } from '../hooks/useConnectionHealth';
 import { ProfileBadge } from './ProfilePicker';
 import { SessionRecap } from './SessionRecap';
+import { nestChildSessions, sessionTitle } from '../utils/threadTree';
 
 interface SessionSidebarProps {
   summaries: Map<string, ServerSummary>;
@@ -557,7 +558,9 @@ export function SessionSidebar({
           const foremanSessionIds = new Set(serverGroups.map(g => g.foremanSessionId));
 
           // Sessions that are NOT workers (foremen + regular sessions)
-          const topLevelSessions = allSessions.filter(s => !workerSessionIds.has(s.id));
+          // Codex-app child chats (thread.parentId) nest under their parent row.
+          const threadTree = nestChildSessions(allSessions.filter(s => !workerSessionIds.has(s.id)));
+          const topLevelSessions = threadTree.topLevel;
 
           const health = healthByServer.get(snap.serverId);
           const healthTooltip = health ? buildHealthTooltip(health) : snap.serverName;
@@ -734,6 +737,9 @@ export function SessionSidebar({
                     : undefined;
 
                   const isGroupCollapsed = foremanGroup ? collapsedGroups.has(foremanGroup.id) : false;
+                  const threadChildren = threadTree.childrenOf.get(session.id);
+                  const threadKey = `threads:${snap.serverId}:${session.id}`;
+                  const threadsCollapsed = collapsedGroups.has(threadKey);
 
                   return (
                     <div key={session.id}>
@@ -753,6 +759,18 @@ export function SessionSidebar({
                             {isGroupCollapsed ? '\u25B6' : '\u25BC'}
                           </button>
                         )}
+                        {!foremanGroup && threadChildren && (
+                          <button
+                            className="sidebar-group-toggle"
+                            title={`${threadChildren.length} child chat${threadChildren.length === 1 ? '' : 's'}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleGroupCollapse(threadKey);
+                            }}
+                          >
+                            {threadsCollapsed ? '\u25B6' : '\u25BC'}
+                          </button>
+                        )}
                         {showJumpNumbers && jumpNumberMap?.has(session.id) && (
                           <span className="jump-badge">{jumpNumberMap.get(session.id)}</span>
                         )}
@@ -762,7 +780,10 @@ export function SessionSidebar({
                         )}
                         <div className="sidebar-session-info">
                           <span className="sidebar-session-name">
-                            {session.friendlyName || session.name}
+                            {sessionTitle(session)}
+                            {threadChildren && threadsCollapsed && (
+                              <span className="sidebar-thread-count"> +{threadChildren.length}</span>
+                            )}
                             {foremanGroup && (
                               <span className="sidebar-foreman-label"> (foreman)</span>
                             )}
@@ -858,6 +879,49 @@ export function SessionSidebar({
                                 </div>
                                 <span className="sidebar-session-time">
                                   {formatRelativeTime(worker.startedAt)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Codex-app child chats nested under the chat that created them */}
+                      {threadChildren && !threadsCollapsed && (
+                        <div className="sidebar-worker-list sidebar-thread-list">
+                          {threadChildren.map(({ session: child, depth }, idx) => {
+                            const isChildActive =
+                              activeSession?.serverId === snap.serverId &&
+                              activeSession?.sessionId === child.id;
+                            const isLast = idx === threadChildren.length - 1;
+                            return (
+                              <div
+                                key={child.id}
+                                className={`sidebar-worker sidebar-thread-child ${isChildActive ? 'active' : ''}${child.status === 'waiting' ? ' sidebar-session-waiting' : ''}`}
+                                style={depth > 1 ? { paddingLeft: 8 + (depth - 1) * 14 } : undefined}
+                                onClick={() => onSelectSession(snap.serverId, child.id)}
+                                onContextMenu={(e) => handleSessionContextMenu(e, snap.serverId, child.id, child.tmuxSessionName)}
+                              >
+                                <span className="sidebar-worker-connector">
+                                  {isLast ? '\u2514' : '\u251C'}
+                                </span>
+                                <span className={`status-dot ${isConnected ? STATUS_DOT_CLASS[child.status] : 'status-dot-gray'}`} />
+                                {unseenWaiting.has(`${snap.serverId}:${child.id}`) && (
+                                  <span className="sidebar-attention-badge" />
+                                )}
+                                <div className="sidebar-session-info">
+                                  <span className="sidebar-session-name">{sessionTitle(child)}</span>
+                                  {child.thread?.pending ? (
+                                    <span className="sidebar-session-activity sidebar-thread-pending">Starting</span>
+                                  ) : (backgroundWorkLabel(child.backgroundWork) || child.currentActivity) ? (
+                                    <span className="sidebar-session-activity">
+                                      {backgroundWorkLabel(child.backgroundWork) || child.currentActivity}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <StuckBadge serverId={snap.serverId} sessionId={child.id} />
+                                <span className="sidebar-session-time">
+                                  {formatRelativeTime(child.lastActivity)}
                                 </span>
                               </div>
                             );

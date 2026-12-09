@@ -89,7 +89,7 @@ const EXEC_KILL_GRACE_MS = 2_000;
 const AUDIT_LOG_DEFAULT_LIMIT = 200;
 const AUDIT_LOG_MAX_LIMIT = 1000;
 
-function getOrigin(client: AuthenticatedClient, listenerTls: boolean) {
+export function getOrigin(client: AuthenticatedClient, listenerTls: boolean) {
   const remoteAddr =
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ((client.ws as any)?._socket?.remoteAddress as string | undefined) || '';
@@ -102,7 +102,7 @@ function getOrigin(client: AuthenticatedClient, listenerTls: boolean) {
   };
 }
 
-function isCwdAllowed(ctx: HandlerContext, cwd: string): boolean {
+export function isCwdAllowed(ctx: HandlerContext, cwd: string): boolean {
   const homeDir = ctx.tmux.getHomeDir();
   const resolved = path.normalize(path.resolve(cwd));
   const configPaths = (ctx.config.allowedPaths || []).map((p) => path.normalize(p));
@@ -133,7 +133,7 @@ async function uniqueSessionName(ctx: HandlerContext, base: string): Promise<str
  * until the agent's start-up screen classifies as ready, a trust / bypass
  * prompt (never answered here), or the timeout.
  */
-async function waitForAgentReady(
+export async function waitForAgentReady(
   ctx: HandlerContext,
   sessionName: string,
   agent: AgentId,

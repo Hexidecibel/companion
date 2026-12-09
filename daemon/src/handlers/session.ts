@@ -474,6 +474,8 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
         for (const session of summary.sessions) {
           const fn = friendlyNames[session.id];
           if (fn) (session as Record<string, unknown>).friendlyName = fn;
+          const thread = ctx.threads?.sessionInfo(session.id);
+          if (thread) (session as Record<string, unknown>).thread = thread;
           if (ctx.subAgentWatcher) {
             const convInfo = ctx.watcher.getConversationInfo(session.id);
             if (convInfo) {
@@ -949,6 +951,12 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
         ctx.sessionNameStore.set(renamePayload.sessionId, renamePayload.name);
       } else {
         ctx.sessionNameStore.delete(renamePayload.sessionId);
+      }
+      // A renamed thread keeps its title in step (list_threads reads the store).
+      if (ctx.threads?.store.get(renamePayload.sessionId)) {
+        ctx.threads.store.update(renamePayload.sessionId, {
+          title: renamePayload.name ? renamePayload.name.trim().slice(0, 200) : undefined,
+        });
       }
       ctx.send(client.ws, {
         type: 'session_renamed',

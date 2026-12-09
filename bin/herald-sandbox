@@ -29,6 +29,8 @@
 # A non-default instance gets its own dir ($SANDBOX_DIR-<name>) and starts with a
 # fresh Herald conversation every time (its state.json is cleared on start).
 # Port: HERALD_SANDBOX_PORT, else 9888 for "probe"; other instances must set it.
+# HERALD_SANDBOX_DISPATCH=1 (non-default instances only) turns on the dispatch
+# remote capability on the instance listener (needed by threads_create probes).
 #
 # Fresh (true first run, for the setup wizard):
 #   HERALD_SANDBOX_PORT=9561 bin/herald-sandbox --instance wizard --fresh start [--stub-claude]
@@ -144,7 +146,12 @@ write_config() {
   for f in session-names.json tmux-sessions.json; do
     [ -f "$HOME/.companion/$f" ] && cp "$HOME/.companion/$f" "$SANDBOX_HOME/.companion/$f"
   done
-  LIVE="$LIVE_CONFIG" OUT="$SANDBOX_CONFIG" PORT="$PORT" STATE="$STATE_DIR" node -e '
+  local dispatch=0
+  if [ "${HERALD_SANDBOX_DISPATCH:-0}" = "1" ]; then
+    [ "$INSTANCE" != "default" ] || { echo "ERROR: HERALD_SANDBOX_DISPATCH is for throwaway instances, never the default sandbox"; exit 2; }
+    dispatch=1
+  fi
+  DISPATCH="$dispatch" LIVE="$LIVE_CONFIG" OUT="$SANDBOX_CONFIG" PORT="$PORT" STATE="$STATE_DIR" node -e '
     const fs = require("fs"), crypto = require("crypto");
     const live = JSON.parse(fs.readFileSync(process.env.LIVE, "utf-8"));
     // Reuse production auth token (first listener, else legacy root token) so the
@@ -156,6 +163,8 @@ write_config() {
     const cfg = { ...live };
     delete cfg.port; delete cfg.token; delete cfg.tls; delete cfg.remote_capabilities;
     cfg.listeners = [{ port: Number(process.env.PORT), token: token || crypto.randomBytes(24).toString("hex"), tls: false }];
+    // Opt-in for throwaway instances only (thread-tool probes): dispatch capability on.
+    if (process.env.DISPATCH === "1") cfg.listeners[0].remote_capabilities = { enabled: true, dispatch: { enabled: true } };
     cfg.mdns_enabled = false;
     cfg.herald = { ...(live.herald || {}), provider: "anthropic", state_dir: process.env.STATE };
     fs.writeFileSync(process.env.OUT, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });

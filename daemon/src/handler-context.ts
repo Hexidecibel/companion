@@ -1,4 +1,5 @@
 import { WebSocket } from 'ws';
+import type { ThreadService } from './threads/service';
 import { SessionWatcher } from './watcher';
 import { InputInjector } from './input-injector';
 import { PushNotificationService } from './push';
@@ -90,6 +91,8 @@ export interface HandlerContext {
   heraldTrigger: HeraldTriggerService | null;
   review: ReviewService | null;
   stuck: StuckDetector | null;
+  /** Codex-app thread tools (docs/codex-app-compat.md); absent in tests. */
+  threads?: ThreadService | null;
 
   // Helper methods from WebSocketServer
   send: (ws: WebSocket, response: WebSocketResponse) => void;

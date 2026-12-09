@@ -37,6 +37,8 @@ import {
   MessageHandler,
 } from './handler-context';
 import { registerAllHandlers } from './handlers';
+import { ThreadStore } from './threads/store';
+import { createThreadService } from './threads/wire';
 import { updateLastActivity } from './metrics';
 import { HeraldService } from './herald/service';
 import { HeraldStore } from './herald/store';
@@ -132,6 +134,7 @@ export class WebSocketHandler {
   private oauthUsageFetcher: OAuthUsageFetcher;
   private usageMonitor: UsageMonitor;
   private sessionNameStore: SessionNameStore;
+  private threadStore: ThreadStore;
   private auditLog: AuditLog;
   private rateLimiter: RateLimiter;
   private handlers: Map<string, MessageHandler>;
@@ -212,6 +215,7 @@ export class WebSocketHandler {
     }
     this.skillCatalog = new SkillCatalog();
     this.sessionNameStore = new SessionNameStore(path.join(os.homedir(), '.companion'));
+    this.threadStore = new ThreadStore(path.join(os.homedir(), '.companion'));
     this.auditLog = new AuditLog();
     this.rateLimiter = new RateLimiter();
     this.oauthUsageFetcher = new OAuthUsageFetcher(config.codeHome);
@@ -548,7 +552,7 @@ export class WebSocketHandler {
   }
 
   private createHandlerContext(): HandlerContext {
-    return {
+    const ctx: HandlerContext = {
       watcher: this.watcher,
       injector: this.injector,
       push: this.push,
@@ -588,6 +592,8 @@ export class WebSocketHandler {
       MAX_CLIENT_ERRORS: this.MAX_CLIENT_ERRORS,
       MAX_SCROLL_LOGS: this.MAX_SCROLL_LOGS,
     };
+    ctx.threads = createThreadService(ctx, this.threadStore);
+    return ctx;
   }
 
   // --- Setup wizard ---

@@ -15,6 +15,7 @@ import { registerStuckHandlers } from './stuck';
 import { registerSubagentHandlers } from './subagents';
 import { registerProfileHandlers } from './profiles';
 import { registerProjectDirHandlers } from './project-dirs';
+import { registerThreadHandlers } from './threads';
 import { wrapInteractionHandlers } from './interaction';
 
 export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHandler> {
@@ -36,6 +37,7 @@ export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHan
     registerSubagentHandlers(ctx),
     registerProfileHandlers(ctx),
     registerProjectDirHandlers(ctx),
+    registerThreadHandlers(ctx),
   ];
   for (const mod of modules) {
     for (const [type, handler] of Object.entries(mod)) {

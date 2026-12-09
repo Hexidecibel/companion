@@ -3,6 +3,24 @@
 Detailed plans for upcoming work items. Shipped plans are archived in `plans-archive/YYYY-MM.md`; shipped features are in FEATURES.md.
 
 ---
+## Item: Codex-app thread tools for Codex CLI (Guyde setup)
+**Status:** done 2026-12-09 (committed, released). Daemon threads_* + store + web nesting + mcp/dist/codex-app.js + docs/codex-app-compat.md; unit tests pass; live probe 9/9 on the probe instance (daemon/scripts/codex-threads-probe.js). Go-live: user registers the snippet in ~/.codex-guyde/config.toml, daemon restart (sign-off), web build.
+
+Goal: the Guyde project's Codex-desktop setup prompts (main chat calls `list_projects`, `list_threads`, `create_thread`, `set_thread_title` to make ~12 child chats) work unchanged in a Codex CLI session Companion launched, and the children show nested under the main chat in Companion's session list.
+
+Design:
+- **MCP server** `mcp/dist/codex-app.js` (second entry point in mcp/, stdio): exactly the four tools. Talks to the LOCAL daemon: port/token from `~/.companion/config.json` (`COMPANION_CONFIG`; first listener with dispatch enabled, else the first), host 127.0.0.1; env overrides `COMPANION_DAEMON_HOST/PORT/TOKEN/TLS` or `COMPANION_MCP_SERVER=<name>` from mcp-servers.json. Reuses `DaemonClient` + origin file.
+- **Caller identity**: every call carries `caller {pid, tmuxPane?, sessionName?, cwd}`. Daemon resolves the tmux session: `COMPANION_THREAD_SESSION` (explicit) > pid ancestry (walk `/proc/<pid>/stat` ppid until a `pane_pid` from one `tmux list-panes -a`; Codex starts the MCP server as its own child, so this works even though Codex passes only whitelisted env vars to MCP servers) > `TMUX_PANE` (only reaches the server via `env_vars`). The profile follows the caller session (`watcher.profileFor`, read from the Codex process' CODEX_HOME).
+- **Project** = main repo root (git toplevel; worktrees grouped by `--git-common-dir`), else the folder itself. id `proj_<sha1(root)[0:12]>`, name = basename, optional label (store). Tools accept project id, name, label or path.
+- **Thread** = a Companion Codex session: `id` = Codex thread (rollout) id when known, else `tmux:<session>`; `sessionName`, title (stored title > friendly name), project, cwd, parent, archived (tmux session gone), pending, status. Every tool accepts id, `tmux:<name>` or the bare session name.
+- **Store** `daemon/src/threads/store.ts`: `~/.companion/session-threads.json` (parent links, titles, project membership, pending creations, project labels). Sandbox: HOME is the sandbox's own; if `COMPANION_SANDBOX=1` and HOME is the real home it stays in memory.
+- **create_thread**: gated on `dispatch` (requireRemoteCapability) + its own rate bucket; dedupe: same cwd + (title, else prompt hash) while pending, or a live thread with that title+cwd in the project -> returns the existing one, never spawns again. Record written as `spawning` BEFORE the tmux spawn; spawn = `createAgentSession` (agent codex, caller's profile, caller's permission mode) + readiness wait + prompt via injector (same as remote_dispatch); then waits up to `waitMs` (default 30 s, max 55 s) for the rollout id; unresolved -> `pending: true` (re-list, never retry).
+- **set_thread_title**: store + sessionNameStore (friendlyName the UI already shows) + `session_renamed` broadcast.
+- **Protocol**: `daemon/src/threads/protocol.ts` mirrored byte for byte to `web/src/types/threads.ts` (mirror test); `get_server_summary` sessions get optional `thread?: SessionThreadInfo` (parentId, title, projectId, projectName, pending).
+- **Web**: `utils/threadTree.ts` nests children under a parent present in the same list; SessionSidebar + MobileDashboard render them indented and collapsible.
+- **Docs**: `docs/codex-app-compat.md` + CLAUDE.md docs index row.
+
+---
 ## Item: Push notification rework (phases 1-4)
 **Status:** done in code 2026-11-26 (on main, not pushed, not deployed)
 

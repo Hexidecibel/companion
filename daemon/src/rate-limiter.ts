@@ -1,4 +1,4 @@
-export type RateLimitAction = 'exec' | 'dispatch' | 'write';
+export type RateLimitAction = 'exec' | 'dispatch' | 'write' | 'thread_create';
 
 interface RateLimitRule {
   limit: number;
@@ -9,6 +9,8 @@ const RULES: Record<RateLimitAction, RateLimitRule> = {
   exec: { limit: 60, windowMs: 60_000 },
   dispatch: { limit: 10, windowMs: 60_000 },
   write: { limit: 30, windowMs: 60_000 },
+  // Codex-app create_thread: a setup prompt creates about a dozen chats at once.
+  thread_create: { limit: 20, windowMs: 60_000 },
 };
 
 export class RateLimiter {

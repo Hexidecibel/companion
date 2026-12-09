@@ -65,6 +65,10 @@ claude mcp add companion-remote -- node /absolute/path/to/mcp/dist/index.js
   recently finished (2 h) agents. Older daemons answer with the rollup line
   only (`sessions: []`), or an error asking for an update.
 
+## Codex-app thread tools (second server)
+
+`dist/codex-app.js` (bin `companion-codex-app-mcp`) is a separate stdio server for Codex CLI sessions. It exposes the Codex desktop app's `list_projects`, `list_threads`, `create_thread` and `set_thread_title` against the LOCAL daemon (token read from `~/.companion/config.json`). Registration snippet, schemas and caller identity: `docs/codex-app-compat.md`.
+
 ## Tests
 
 ```bash

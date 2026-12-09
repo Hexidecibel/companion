@@ -1,4 +1,5 @@
 import type { SubagentStatus, SubagentSummary } from './subagents';
+import type { SessionThreadInfo } from './threads';
 export interface Server {
   id: string;
   name: string;
@@ -222,6 +223,8 @@ export interface SessionSummary {
    * the user; 'done' = it finished and reported back. Absent: treat waiting as needs_you.
    */
   attention?: 'needs_you' | 'done';
+  /** Codex-app thread facts: parent chat, stored title, project (newer daemons). */
+  thread?: SessionThreadInfo;
 }
 
 /** A question / approval / start-up prompt waiting on the user (summary field). */

@@ -4,7 +4,8 @@
   "description": "MCP server for cross-daemon dispatch against Companion daemons",
   "main": "dist/index.js",
   "bin": {
-    "companion-remote-mcp": "dist/index.js"
+    "companion-remote-mcp": "dist/index.js",
+    "companion-codex-app-mcp": "dist/codex-app.js"
   },
   "files": [
     "dist",

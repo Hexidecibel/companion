@@ -767,3 +767,12 @@ An optional flair layer on top of every theme, plus a new neutral theme.
 
 ## Mobile header fits narrow phones (2026-11-15)
 - The Herald pill pushed the settings gear off screen on phones; the title now truncates, gaps tighten, and under 480px the Herald label hides (orb only)
+
+## Codex app-compat threads + nesting (2026-12-09)
+A main Codex CLI chat can spawn child Codex chats, the way the Codex desktop app does, and Companion shows them nested.
+
+- New `companion-threads` MCP server (bin `companion-codex-app-mcp`, `mcp/dist/codex-app.js`) emulating the Codex desktop tools `list_projects`, `list_threads`, `create_thread`, `set_thread_title`
+- `create_thread` spawns a child Codex chat in tmux, inheriting the caller's profile and permission mode; dedupe-safe pending creations, gated on the `dispatch` capability, 20/min rate limit, audit log
+- Daemon thread store `~/.companion/session-threads.json` (parent links, titles, projects) and `threads_*` requests
+- Web: child chats nest under their parent in the sidebar and the mobile dashboard (collapsible)
+- Docs: `docs/codex-app-compat.md`

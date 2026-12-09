@@ -21,6 +21,7 @@ docs/           # detail docs (see Docs index below)
 |-----|-------------------|
 | `docs/herald.md` | touching Herald: brain/providers, secrets, sandbox/probe instances, knowledge tools, session actions, babysitter, voice service, voice commands, triggers + tokens, multi-device speaking, "show me", volume/stop, audio layer (AEC/VAD/devices), diagnostics, production deploy of Herald |
 | `docs/codex.md` | Codex CLI sessions, Codex vs Claude isolation, trust / start-up prompts, Codex probes |
+| `docs/codex-app-compat.md` | Codex-app thread tools (`list_projects` / `list_threads` / `create_thread` / `set_thread_title`) for Codex CLI via the `companion-codex-app` MCP, `threads_*` daemon requests, nested child chats, config.toml registration |
 | `docs/profiles.md` | account profiles (several Claude/Codex logins), one-tap login flow, profile probes |
 | `docs/cc-contract-tests.md` | AskUserQuestion answering from the chat (pane parser, key driver, live card), its fixture tests and the live Claude Code canary (`bin/test-cc-contract`) |
 | `docs/stuck-detection.md` | stuck-session detection (signals, pane captures, Herald stuck items) |

@@ -26,6 +26,7 @@ import { StuckBadge } from './stuck/StuckBadge';
 import { BabysitBadge } from './babysit/BabysitBadge';
 import { ProfileBadge } from './ProfilePicker';
 import { MissionControl } from './mission/MissionControl';
+import { nestChildSessions, sessionTitle } from '../utils/threadTree';
 
 export type MobileViewMode = 'list' | 'overview';
 export const MOBILE_VIEW_KEY = 'companion_mobile_view';
@@ -477,12 +478,14 @@ function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onClose
       )}
       <div className="mobile-session-info">
         <div className="mobile-session-name">
-          {session.friendlyName || session.name}
+          {sessionTitle(session)}
           {session.agent === 'codex' && <span className="session-agent-label"> Codex</span>}
           {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
           {bell && <SessionBellIcon bell={bell} />}
         </div>
-        {(backgroundWorkLabel(session.backgroundWork) || session.currentActivity) && (
+        {session.thread?.pending ? (
+          <div className="mobile-session-activity mobile-thread-pending">Starting</div>
+        ) : (backgroundWorkLabel(session.backgroundWork) || session.currentActivity) && (
           <div className={`mobile-session-activity${session.backgroundWork ? ' background-work' : ''}`}>
             {backgroundWorkLabel(session.backgroundWork) || session.currentActivity}
           </div>
@@ -555,6 +558,14 @@ function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete,
   const sessions = summary ? sortSessions(summary.sessions) : [];
   const waitingCount = summary?.waitingCount ?? 0;
   const { bellFor: bellOf, setBell } = useSessionBell(snap.serverId);
+  const [collapsedThreads, setCollapsedThreads] = useState<Set<string>>(new Set());
+  const toggleThreads = (id: string) =>
+    setCollapsedThreads((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const dotClass = isConnected
     ? 'status-dot-green'
@@ -654,10 +665,12 @@ function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete,
 
       {/* Cached sessions stay listed (and openable) while reconnecting / offline. */}
       {summary && (() => {
+        // Codex-app child chats (thread.parentId) nest under their parent.
+        const threadTree = nestChildSessions(sessions);
         // Group sessions by projectPath for multi-session projects
         const groupMap = new Map<string, SessionSummary[]>();
         const groupOrder: string[] = [];
-        for (const session of sessions) {
+        for (const session of threadTree.topLevel) {
           const key = session.projectPath || session.name;
           if (!groupMap.has(key)) {
             groupMap.set(key, []);
@@ -679,19 +692,49 @@ function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete,
                   <span className="mobile-project-count">{groupSessions.length}</span>
                 </div>
               )}
-              {groupSessions.map((session) => (
-                <MobileSessionItem
-                  key={session.id}
-                  session={session}
-                  serverId={snap.serverId}
-                  onSelect={() => onSelectSession(snap.serverId, session.id)}
-                  onOpenInSplit={onOpenInSplit}
-                  onCloseSplit={onCloseSplit}
-                  isSecondary={secondarySessionId === session.id}
-                  bell={bellOf(session.id)}
-                  onSetBell={setBell}
-                />
-              ))}
+              {groupSessions.map((session) => {
+                const item = (s: SessionSummary) => (
+                  <MobileSessionItem
+                    key={s.id}
+                    session={s}
+                    serverId={snap.serverId}
+                    onSelect={() => onSelectSession(snap.serverId, s.id)}
+                    onOpenInSplit={onOpenInSplit}
+                    onCloseSplit={onCloseSplit}
+                    isSecondary={secondarySessionId === s.id}
+                    bell={bellOf(s.id)}
+                    onSetBell={setBell}
+                  />
+                );
+                const children = threadTree.childrenOf.get(session.id);
+                if (!children) return item(session);
+                const collapsed = collapsedThreads.has(session.id);
+                return (
+                  <div key={session.id}>
+                    {item(session)}
+                    <button
+                      className="mobile-thread-toggle"
+                      onClick={() => toggleThreads(session.id)}
+                      aria-expanded={!collapsed}
+                    >
+                      {collapsed ? '\u25B6' : '\u25BC'} {children.length} child chat{children.length === 1 ? '' : 's'}
+                    </button>
+                    {!collapsed && (
+                      <div className="mobile-thread-children">
+                        {children.map(({ session: child, depth }) => (
+                          <div
+                            key={child.id}
+                            className="mobile-thread-child"
+                            style={depth > 1 ? { marginLeft: (depth - 1) * 14 } : undefined}
+                          >
+                            {item(child)}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           );
         });

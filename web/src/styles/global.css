@@ -10390,3 +10390,31 @@ button.status-line-main {
     font-size: 13.5px;
   }
 }
+
+/* Codex-app child chats nested under their parent (sidebar + mobile) */
+.sidebar-thread-count {
+  color: #9ca3af;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.sidebar-thread-pending,
+.mobile-thread-pending {
+  color: #f59e0b;
+}
+
+.mobile-thread-toggle {
+  display: block;
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 12px;
+  padding: 2px 12px 4px 28px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.mobile-thread-children {
+  margin-left: 16px;
+  border-left: 1px solid #374151;
+}
