@@ -77,6 +77,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # android-version.cjs derives versionCode from the full commit count
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -106,7 +109,7 @@ jobs:
       - name: Patch Android project (FCM, cleartext, back nav)
         run: cd desktop && bash scripts/setup-android.sh
       - name: Build APK
-        run: cd desktop && npx tauri android build --target aarch64
+        run: cd desktop && npm run android:build
       - name: Decode signing keystore
         run: echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 --decode > /tmp/companion.keystore
       - name: Sign and rename APK

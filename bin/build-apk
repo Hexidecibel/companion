@@ -28,7 +28,9 @@ if [ ! -d "$DESKTOP/src-tauri/gen/android" ]; then
 fi
 
 echo "=== Building Android APK ==="
-cd "$DESKTOP" && cargo tauri android build --target aarch64
+# Same path as CI: android:build writes the versionCode/versionName overlay
+# (1.0.<commit count>, versionCode 1000000+count) and passes it via --config.
+cd "$DESKTOP" && npm run android:build
 
 # Find the unsigned APK
 UNSIGNED=$(find "$DESKTOP/src-tauri/gen/android/app/build/outputs/apk" -name '*.apk' | head -1)
