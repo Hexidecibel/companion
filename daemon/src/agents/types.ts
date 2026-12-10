@@ -97,8 +97,19 @@ export interface AgentSubagentCapability {
 // ---------------------------------------------------------------------------
 // Terminal side
 
-/** Start-up screen of a freshly launched session. */
-export type StartupPaneState = 'ready' | 'bypass_warning' | 'trust_prompt' | 'starting';
+/**
+ * Start-up screen of a freshly launched session. `update_prompt` = the agent
+ * offers to update itself (Codex: Enter there runs a global npm install);
+ * `update_exited` = it updated itself and quit back to the shell ("Please
+ * restart Codex."), so the CLI must be launched again.
+ */
+export type StartupPaneState =
+  | 'ready'
+  | 'bypass_warning'
+  | 'trust_prompt'
+  | 'update_prompt'
+  | 'update_exited'
+  | 'starting';
 
 export interface PermissionPrompt {
   question: string;
@@ -174,6 +185,13 @@ export interface AgentTerminal<PermissionMode extends string = string> {
    * bare prompt box would be typed into it (Codex: a digit) or interrupt.
    */
   requiresLiveChoiceBox?: boolean;
+  /**
+   * After sending text, check that the prompt box let go of it (Codex can
+   * leave a pasted message sitting in its composer, e.g. while it reloads
+   * the thread); Enter is pressed once more, then the send is reported as
+   * not submitted.
+   */
+  verifySubmit?: boolean;
   /** Environment for a newly launched agent's tmux session (Codex: CODEX_HOME). */
   launchEnv?(ctx: { codexHome?: string }): Record<string, string>;
 }

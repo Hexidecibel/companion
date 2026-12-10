@@ -75,6 +75,64 @@ describe('InputInjector with a Codex pane', () => {
     expect(s).toHaveLength(3);
   });
 
+  describe('submit check (the message must leave the composer)', () => {
+    // eslint-disable-next-line no-control-regex
+    const withDraft = (t: string) => IDLE.replace(/\x1b\[2mAsk Codex to do anything\x1b\[0m/, t);
+    /** The pane before the send, then after each Enter. */
+    const sequence = (panes: string[]) => {
+      let enters = 0;
+      mockTmux.mockImplementation((args: string[]) => {
+        if (args[0] === 'send-keys' && args[3] === 'Enter') enters++;
+        if (args[0] === 'capture-pane')
+          return { status: 0, stdout: panes[Math.min(enters, panes.length - 1)] };
+        return { status: 0, stdout: '' };
+      });
+    };
+    const enters = () => sends().filter((a) => a[0] === 'send-keys' && a[3] === 'Enter').length;
+
+    it('presses Enter once more when the text is still in the composer', async () => {
+      sequence([IDLE, withDraft('please check the build'), IDLE]);
+      const r = await make().sendInputDetailed('please check the build', 'cdx');
+      expect(r.ok).toBe(true);
+      expect(enters()).toBe(2);
+    });
+
+    it('reports not submitted (not "sent") when even that does not take', async () => {
+      sequence([IDLE, withDraft('please check the build')]);
+      const after = jest.fn();
+      const inj = make();
+      inj.setAfterSend(after);
+      const r = await inj.sendInputDetailed('please check the build', 'cdx');
+      expect(r).toMatchObject({ ok: false, reason: 'draft', code: 'prompt_has_draft' });
+      expect(r.ok === false && r.message).toMatch(/still in the terminal's prompt/);
+      expect(enters()).toBe(2);
+      expect(after).not.toHaveBeenCalled();
+    });
+
+    it('a collapsed long paste counts as the message', async () => {
+      const long = 'x '.repeat(800);
+      sequence([IDLE, withDraft('[Pasted Content 1600 chars]'), IDLE]);
+      expect((await make().sendInputDetailed(long, 'cdx')).ok).toBe(true);
+      expect(enters()).toBe(2);
+    });
+
+    it('leaves an unrelated draft and an approval box alone', async () => {
+      sequence([IDLE, withDraft('something the user typed')]);
+      expect((await make().sendInputDetailed('please check the build', 'cdx')).ok).toBe(true);
+      expect(enters()).toBe(1);
+      mockTmux.mockClear();
+      sequence([IDLE, APPROVAL]);
+      expect((await make().sendInputDetailed('please check the build', 'cdx')).ok).toBe(true);
+      expect(enters()).toBe(1);
+    });
+
+    it('Claude sends are not checked', async () => {
+      sequence(['> \n']);
+      expect((await make().sendInputDetailed('hi', 'cl')).ok).toBe(true);
+      expect(calls().filter((a) => a[0] === 'capture-pane').length).toBeLessThanOrEqual(1);
+    });
+  });
+
   it('refuses when the composer holds a draft', async () => {
     // eslint-disable-next-line no-control-regex
     pane = IDLE.replace(/\x1b\[2mAsk Codex to do anything\x1b\[0m/, 'my own words');
@@ -114,6 +172,26 @@ describe('InputInjector with a Codex pane', () => {
     expect(await make().sendInputDetailed('hello', 'cl')).toMatchObject({
       ok: false,
       reason: 'trust',
+    });
+    expect(sends()).toHaveLength(0);
+  });
+
+  it('never types into the update prompt (Enter there would run "Update now")', async () => {
+    pane = fs.readFileSync(path.join(FIX, 'live-0175-update-prompt.txt'), 'utf-8');
+    const r = await make().sendInputDetailed('hello', 'cdx');
+    expect(r).toMatchObject({ ok: false, reason: 'choice', code: 'prompt_waiting' });
+    expect(r.ok === false && r.message).toMatch(/update itself/);
+    expect(sends()).toHaveLength(0);
+  });
+
+  it('codex-cli 0.175: sends to an idle composer and refuses over a draft', async () => {
+    pane = fs.readFileSync(path.join(FIX, 'live-0175-idle.txt'), 'utf-8');
+    expect((await make().sendInputDetailed('hello', 'cdx')).ok).toBe(true);
+    mockTmux.mockClear();
+    pane = fs.readFileSync(path.join(FIX, 'live-0175-draft.txt'), 'utf-8');
+    expect(await make().sendInputDetailed('hello', 'cdx')).toMatchObject({
+      ok: false,
+      reason: 'draft',
     });
     expect(sends()).toHaveLength(0);
   });

@@ -42,10 +42,11 @@ function makeCtx(screens: string[]) {
     },
     injector: {
       capturePaneContent: async () => screens[Math.min(i++, screens.length - 1)],
-      sendInput: async (text: string, name: string) => {
+      sendInputDetailed: async (text: string, name: string) => {
         inputs.push([text, name]);
-        return true;
+        return { ok: true };
       },
+      sendKeypress: async () => undefined,
     },
     watcher: {
       profiles: {

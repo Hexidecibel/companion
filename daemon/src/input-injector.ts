@@ -25,6 +25,23 @@ export const TYPING_MAX_WAIT_MS = 3000;
 const TYPING_POLL_MS = 500;
 /** Lines captured to find the prompt box (a long draft makes the box tall). */
 const GUARD_CAPTURE_LINES = 60;
+/** After a send to an agent with `verifySubmit`: wait this long, then look at its prompt box. */
+export const SUBMIT_CHECK_MS = 600;
+
+/** Codex collapses a long paste in its composer to this placeholder. */
+const PASTED_PLACEHOLDER_RE = /^\[Pasted Content \d+ chars\]/i;
+
+/**
+ * The prompt box still holds the text just sent (whitespace ignored: the
+ * composer wraps and may show only part of a tall draft).
+ */
+export function draftHoldsSentText(draft: string, sent: string): boolean {
+  const d = draft.replace(/\s+/g, '');
+  if (!d) return false;
+  if (PASTED_PLACEHOLDER_RE.test(draft.trim())) return true;
+  const s = sent.replace(/\s+/g, '');
+  return s.includes(d.slice(0, 80)) || s.includes(d.slice(-80));
+}
 
 export type SendInputResult =
   | { ok: true }
@@ -232,6 +249,17 @@ export class InputInjector {
           );
           return { ok: false, ...refusalFor(blocking, agent.displayName) };
         }
+        // Codex's start-up update prompt: the paste is dropped and Enter picks
+        // "Update now" (a global npm install, then Codex quits).
+        if (agent.terminal.classifyStartupPane(pane) === 'update_prompt') {
+          impact.count('inputCollisions');
+          console.log(`Input to '${session}' refused: the update prompt is on screen`);
+          return {
+            ok: false,
+            ...refusalFor('choice', agent.displayName),
+            message: `Not sent: ${agent.displayName} is asking whether to update itself. Pick Update now or Skip in its terminal, then send again.`,
+          };
+        }
       }
       // Dismiss any TUI overlay, then make sure the prompt box holds no draft.
       if (pane !== null && agent.terminal.detectOverlay(pane)) {
@@ -252,6 +280,18 @@ export class InputInjector {
       }
 
       const sent = await this.doSendInput(input, session, agent);
+      if (
+        sent &&
+        agent.terminal.verifySubmit &&
+        (await this.leftInPromptBox(session, agent, input))
+      ) {
+        return {
+          ok: false,
+          reason: 'draft',
+          code: 'prompt_has_draft',
+          message: `Not sent: ${agent.displayName} did not take the message, it is still in the terminal's prompt. Press Enter there, or clear it and send again.`,
+        };
+      }
       if (sent && this.afterSend) {
         try {
           this.afterSend(session);
@@ -270,6 +310,35 @@ export class InputInjector {
     } finally {
       releaseLock!();
     }
+  }
+
+  /**
+   * The text just sent is still sitting in the agent's prompt box: Enter is
+   * pressed once more, and true is returned if even that did not submit it.
+   * Fails open (false) when the pane cannot be read or shows something else
+   * (an approval box, a running turn with an empty composer).
+   */
+  private async leftInPromptBox(
+    session: string,
+    agent: AgentAdapter,
+    input: string
+  ): Promise<boolean> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await this.sleep(SUBMIT_CHECK_MS);
+      const pane = await this.captureForGuard(session);
+      if (pane === null) return false;
+      const box = agent.terminal.readPromptBox(pane);
+      if (!box.found || !draftHoldsSentText(box.draft, input)) return false;
+      if (attempt === 0) {
+        console.log(
+          `Input to '${session}' still in the prompt box after send; pressing Enter again`
+        );
+        if (!(await this.runSteps(session, [{ type: 'key', key: 'Enter' }], 'resubmit')))
+          return true;
+      }
+    }
+    console.log(`Input to '${session}' was not submitted: still in the prompt box`);
+    return true;
   }
 
   /** `capture-pane -e` of the bottom of the pane; null when it cannot be read (fail open). */

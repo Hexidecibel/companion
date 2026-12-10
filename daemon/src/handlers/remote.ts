@@ -128,21 +128,54 @@ async function uniqueSessionName(ctx: HandlerContext, base: string): Promise<str
   return candidate;
 }
 
+export type AgentReadyState =
+  | 'ready'
+  | 'trust_prompt'
+  | 'bypass_warning'
+  | 'update_prompt'
+  | 'update_exited'
+  | 'timeout';
+
+export interface AgentReadyOptions {
+  /**
+   * Automated spawns only: answer the agent's start-up update prompt with
+   * Esc (= Skip). Never Enter: that is "Update now" (a global npm install).
+   */
+  skipUpdatePrompt?: boolean;
+  /**
+   * The exact launch line (see launchLineFor): when the agent updated itself
+   * and quit to the shell, it is typed again ONCE and the wait starts over.
+   */
+  relaunchCommand?: string;
+  log?: (line: string) => void;
+  /** Tests. */
+  pollMs?: number;
+  /** Tests: wait after Esc before the update prompt may be answered again. */
+  skipRetryMs?: number;
+}
+
 /**
  * Non-Claude / profile launches: poll the pane (async, bounded captures)
  * until the agent's start-up screen classifies as ready, a trust / bypass
- * prompt (never answered here), or the timeout.
+ * prompt (never answered here), or the timeout. With `opts`, Codex's update
+ * prompt is skipped (Esc) and a self-update exit is relaunched once.
  */
 export async function waitForAgentReady(
-  ctx: HandlerContext,
+  ctx: Pick<HandlerContext, 'injector'> & { tmux: Pick<HandlerContext['tmux'], 'sendKeys'> },
   sessionName: string,
   agent: AgentId,
-  timeoutMs: number
-): Promise<'ready' | 'trust_prompt' | 'bypass_warning' | 'timeout'> {
+  timeoutMs: number,
+  opts: AgentReadyOptions = {}
+): Promise<AgentReadyState> {
   const terminal = getAgentAdapter(agent).terminal;
-  const deadline = Date.now() + timeoutMs;
+  const log = opts.log || ((l: string) => console.log(l));
+  const pollMs = opts.pollMs ?? CLAUDE_READY_POLL_INTERVAL_MS;
+  let deadline = Date.now() + timeoutMs;
+  let relaunched = false;
+  let lastSkip = 0;
+  let stillExited = false;
   while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, CLAUDE_READY_POLL_INTERVAL_MS));
+    await new Promise((r) => setTimeout(r, pollMs));
     let pane = '';
     try {
       pane = await ctx.injector.capturePaneContent(sessionName);
@@ -150,9 +183,35 @@ export async function waitForAgentReady(
       continue;
     }
     const state = terminal.classifyStartupPane(pane);
-    if (state !== 'starting') return state;
+    stillExited = false;
+    if (state === 'starting') continue;
+    if (state === 'update_prompt' && opts.skipUpdatePrompt) {
+      if (Date.now() - lastSkip >= (opts.skipRetryMs ?? 1500)) {
+        log(`[spawn] ${sessionName}: ${agent} update prompt on screen; skipping it (Esc)`);
+        await ctx.injector.sendKeypress('Escape', sessionName);
+        lastSkip = Date.now();
+      }
+      continue;
+    }
+    if (state === 'update_exited' && opts.relaunchCommand && !relaunched) {
+      relaunched = true;
+      log(`[spawn] ${sessionName}: ${agent} updated itself and exited; launching it again`);
+      const typed = await ctx.tmux.sendKeys(sessionName, opts.relaunchCommand);
+      if (!typed) return state;
+      await ctx.injector.sendKeypress('Enter', sessionName);
+      deadline = Date.now() + timeoutMs;
+      continue;
+    }
+    // Relaunched: the old "Please restart Codex." stays above until it draws.
+    if (state === 'update_exited' && relaunched) {
+      stillExited = true;
+      continue;
+    }
+    return state;
   }
-  return 'timeout';
+  // Never 'timeout' (= "send anyway") while the pane is a shell: the prompt
+  // would be typed into it as a command.
+  return stillExited ? 'update_exited' : 'timeout';
 }
 
 /** Single-quoted for /bin/sh (and fish): ' -> '\''. */
@@ -337,12 +396,22 @@ export function registerRemoteHandlers(ctx: HandlerContext): Record<string, Mess
             ctx,
             tmuxSessionName,
             agent,
-            CLAUDE_READY_TIMEOUT_MS
+            CLAUDE_READY_TIMEOUT_MS,
+            { skipUpdatePrompt: true, ...(r.launchLine ? { relaunchCommand: r.launchLine } : {}) }
           );
+          const displayName = getAgentAdapter(agent).displayName;
           if (state === 'trust_prompt' || state === 'bypass_warning') {
             // Never answered for the caller: the session stays for the user.
             sendError('agent_not_ready', {
-              detail: `${getAgentAdapter(agent).displayName} is waiting on its ${state === 'trust_prompt' ? 'trust prompt' : 'bypass warning'} in ${tmuxSessionName}; answer it in the app, then send the prompt`,
+              detail: `${displayName} is waiting on its ${state === 'trust_prompt' ? 'trust prompt' : 'bypass warning'} in ${tmuxSessionName}; answer it in the app, then send the prompt`,
+              tmuxSessionName,
+              ...extra,
+            });
+            return;
+          }
+          if (state === 'update_exited') {
+            sendError('agent_not_ready', {
+              detail: `${displayName} updated itself and exited in ${tmuxSessionName}; start it there again, then send the prompt`,
               tmuxSessionName,
               ...extra,
             });
@@ -353,7 +422,15 @@ export function registerRemoteHandlers(ctx: HandlerContext): Record<string, Mess
               `[remote_dispatch_spawn] ${agent} readiness not detected in ${tmuxSessionName} after ${CLAUDE_READY_TIMEOUT_MS}ms; attempting injection anyway`
             );
           }
-          await ctx.injector.sendInput(prompt, tmuxSessionName);
+          const sent = await ctx.injector.sendInputDetailed(prompt, tmuxSessionName);
+          if (!sent.ok) {
+            sendError('agent_not_ready', {
+              detail: `The prompt was not sent to ${tmuxSessionName}: ${sent.message}`,
+              tmuxSessionName,
+              ...extra,
+            });
+            return;
+          }
         }
 
         let sessionId: string | null = null;

@@ -1,0 +1,24 @@
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.175.0)[0m
+     [2m/home/user/project[0m
+
+[38;5;255m[48;5;238m
+[1;2m› [0m[38;5;255m[48;5;238mRun exactly this one shell command, requesting escalated permissions because
+  it writes files (do not change it): mkdir -p /home/user/project/
+  output/alpha/beta/gamma && printf 'first line of the
+  synthetic note\nsecond line\n' > /home/user/project/
+  output/alpha/beta/gamma/synthetic-note-file.txt && ls -la /home/
+  user/project/output/alpha/beta/gamma
+
+[39m[49m
+
+
+
+[2m◦[0m [2mWorking[0m [2m(1s • [0;1mesc[0;2m to interrupt)[0m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m [2mAsk Codex to do anything[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;223mGPT-6.2-Sol low[39m · [38;5;151m/home/user/project[39m · [38;5;150mRun[39m
+  [38;5;150mexactly this one shell command, requesting escalated pe…[39m
+  [1m←[0m for agents · [1m?[0m for shortcuts

@@ -1,0 +1,24 @@
+
+› Now call the save_note MCP tool with text 'a synthetic note for the approval
+  layout test'.
+
+
+• I’ll look up the save_note tool and submit the text exactly as provided.
+
+• Calling notes.save_note
+    + Show details
+
+
+  Field 1/1
+  Allow the notes MCP server to run tool "save_note"?
+
+  text: a synthetic note for the approval layout test
+
+  › 1. Allow                   Run the tool and continue                      
+    2. Allow for this session  Run the tool and remember this choice for this
+                               session
+    3. Always allow            Run the tool and remember this choice for
+                               future tool calls
+    4. Cancel                  Cancel this tool call
+  enter to submit | esc to cancel
+

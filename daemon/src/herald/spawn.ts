@@ -269,7 +269,14 @@ export class SpawnRunner {
     let state: PaneState | 'unreadable' = 'starting';
     while (!this.disposed) {
       state = await this.paneState(id, req.agent);
-      if (state === 'ready' || state === 'bypass_warning' || state === 'trust_prompt') break;
+      if (
+        state === 'ready' ||
+        state === 'bypass_warning' ||
+        state === 'trust_prompt' ||
+        state === 'update_prompt' ||
+        state === 'update_exited'
+      )
+        break;
       if (this.now() >= deadline) break;
       await sleep(this.deps.pollMs ?? 500);
     }
@@ -290,7 +297,11 @@ export class SpawnRunner {
         ? "it's waiting on Claude's bypass-permissions warning. Open it in the app and accept it yourself; I won't do that for you."
         : state === 'trust_prompt'
           ? "it's asking whether to trust this folder. Open it in the app and tap Yes, trust or No yourself."
-          : "it's still starting up.";
+          : state === 'update_prompt'
+            ? 'Codex is asking whether to update itself. Pick Update now or Skip in its terminal.'
+            : state === 'update_exited'
+              ? 'Codex updated itself and quit. Start it again in its terminal.'
+              : "it's still starting up.";
     return {
       ok: true,
       sessionId: id,

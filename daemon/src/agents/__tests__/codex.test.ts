@@ -27,8 +27,10 @@ import {
   detectCodexOverlay,
   parseCodexApprovalBox,
   classifyCodexStartupPane,
+  parseCodexUpdatePrompt,
   readCodexPromptBox,
 } from '../codex/terminal';
+import { stripAnsi as stripAnsiForTest } from '../../prompt-guard';
 import { isPermissionChoice } from '../../herald/babysit/tracker';
 import {
   CodexRolloutIndex,
@@ -491,6 +493,196 @@ describe('Codex TUI (live captures, codex-cli 0.165)', () => {
     expect(classifyCodexStartupPane(trust)).toBe('trust_prompt');
     expect(detectCodexOverlay(trust)).toBe(false);
     expect(parseCodexApprovalBox(trust)).toBeNull();
+  });
+});
+
+describe('Codex approval box layouts (codex-cli 0.166, synthetic captures)', () => {
+  const DENY = 'No, and tell Codex what to do differently';
+  const asCard = (pane: string) => detectCodexActiveChoicePrompt(pane);
+
+  it('80x24: wrapped option 2 + scroll arrow, option 3 hidden', () => {
+    const pane = read('live-0166-exec80.txt');
+    const box = parseCodexApprovalBox(pane)!;
+    expect(box).not.toBeNull();
+    expect(box.truncated).toBe(true);
+    expect(box.options).toHaveLength(3);
+    expect(box.options[0].label).toBe('Yes, proceed');
+    // the wrapped label is folded back together
+    expect(box.options[1].label).toMatch(
+      /^Yes, and don't ask again for commands that start with `mkdir -p \/srv\/client-0042\/s\//
+    );
+    expect(box.options[1].label).toContain('&& printf');
+    expect(box.options[1].label).toContain('synthetic-note-file.txt');
+    // the hidden deny is restored as option 3 (digit 3 still denies off-screen)
+    expect(box.options[2].label).toBe(DENY);
+    expect(box.hotkeys).toEqual(['y', null, 'esc']);
+    expect(box.command).toMatch(/^mkdir -p/);
+    expect(box.reason).toBe(
+      'Do you want to allow this command to create the output directory and write the synthetic note?'
+    );
+    expect(asCard(pane)!.options.map((o) => o.label)).toContain(DENY);
+    expect(readCodexPromptBox(pane).found).toBe(false);
+    expect(detectCodexOverlay(pane)).toBe(false);
+    expect(readPane(pane).prompt).toBe(true);
+  });
+
+  it('160 wide: all three options, wrapped option 2 ends with its hotkey', () => {
+    const pane = read('live-0166-exec160.txt');
+    const box = parseCodexApprovalBox(pane)!;
+    expect(box.truncated).toBe(false);
+    expect(box.hotkeys).toEqual(['y', 'p', 'esc']);
+    expect(box.options[1].label).toMatch(/gamma`$/);
+    expect(box.options[1].label).not.toMatch(/\(p\)/);
+    expect(box.options[2].label).toBe(DENY);
+  });
+
+  it('60x16: collapsed body, options cut mid-wrap without an arrow', () => {
+    const pane = read('live-0166-exec60x16.txt');
+    const box = parseCodexApprovalBox(pane)!;
+    expect(box).not.toBeNull();
+    expect(box.truncated).toBe(true);
+    expect(box.options.map((o) => o.label)[2]).toBe(DENY);
+    expect(box.reason).toBe(
+      'Do you want to allow this command to create the output directory and write the synthetic note?'
+    );
+    expect(box.command).toMatch(/^mkdir -p/);
+    expect(box.command).not.toMatch(/view all/);
+  });
+
+  it('MCP tool approval: indented options with a description column, no hotkeys', () => {
+    for (const name of ['live-0166-mcp80.txt', 'live-0166-mcp140.txt']) {
+      const pane = read(name);
+      const box = parseCodexApprovalBox(pane)!;
+      expect(box).not.toBeNull();
+      expect(box.question).toBe('Allow the notes MCP server to run tool "save_note"?');
+      expect(box.options.map((o) => o.label)).toEqual([
+        'Allow',
+        'Allow for this session',
+        'Always allow',
+        'Cancel',
+      ]);
+      expect(box.options[0].description).toBe('Run the tool and continue');
+      expect(box.options[1].description).toBe(
+        'Run the tool and remember this choice for this session'
+      );
+      expect(box.options[2].description).toBe(
+        'Run the tool and remember this choice for future tool calls'
+      );
+      expect(box.selected).toBe(0);
+      expect(box.truncated).toBe(false);
+      const card = asCard(pane)!;
+      expect(card.question).toMatch(/save_note"\?\ntext: a synthetic note/);
+      expect(card.options).toHaveLength(4);
+      expect(readCodexPromptBox(pane).found).toBe(false);
+      expect(detectCodexOverlay(pane)).toBe(false);
+    }
+  });
+
+  it('still ignores conversation lists with indented follow-up lines', () => {
+    const list = [
+      '• Two ways to go:',
+      '  1. Remove dead code (a)',
+      '     and tidy the imports',
+      '  2. Split the watcher (b)',
+      '     into two modules',
+      '',
+      '› Ask Codex to do anything',
+      '  GPT-6.1-Sol default · ~/x',
+    ].join('\n');
+    expect(parseCodexApprovalBox(list)).toBeNull();
+    const scrolled =
+      read('live-0166-exec80.txt') +
+      '\n' +
+      Array.from({ length: 8 }, (_, i) => `• l ${i}`).join('\n');
+    expect(parseCodexApprovalBox(scrolled)).toBeNull();
+  });
+});
+
+describe('Codex TUI (codex-cli 0.175: rules around the composer)', () => {
+  const idle = read('live-0175-idle.txt');
+  const draft = read('live-0175-draft.txt');
+  const working = read('live-0175-working.txt');
+  const working2 = read('live-0175-working2.txt');
+  const workingDraft = read('live-0175-working-draft.txt');
+  const update = read('live-0175-update-prompt.txt');
+  const plain = (s: string) =>
+    s
+      .split('\n')
+      .map((l) => stripAnsiForTest(l).replace(/\s+$/, ''))
+      .join('\n')
+      .trim();
+
+  it('reads the idle composer as empty (rule, status and hint lines are not a draft)', () => {
+    expect(readCodexPromptBox(idle)).toEqual({ found: true, draft: '' });
+  });
+
+  it('reads a typed draft without the rule and status lines under it', () => {
+    expect(readCodexPromptBox(draft)).toEqual({ found: true, draft: 'hello draft line' });
+  });
+
+  it('reads the composer while a turn runs (wrapped thread title, esc to interrupt)', () => {
+    expect(readCodexPromptBox(working)).toEqual({ found: true, draft: '' });
+    expect(readCodexPromptBox(working2)).toEqual({ found: true, draft: '' });
+    expect(readCodexPromptBox(workingDraft)).toEqual({ found: true, draft: 'and a title' });
+  });
+
+  it('reads a multi-line draft up to the closing rule', () => {
+    const multi = draft.replace('hello draft line', 'first line\n  second line\n  third line');
+    expect(readCodexPromptBox(multi).draft).toBe('first line\nsecond line\nthird line');
+  });
+
+  it('an old `›` message above a rule is not the composer', () => {
+    const rule = '─'.repeat(40);
+    const pane = ['› an old message in the transcript', '  some answer', rule, '  status'].join(
+      '\n'
+    );
+    expect(readCodexPromptBox(pane).found).toBe(false);
+  });
+
+  it('classifies idle, typed and plain (non -e) captures as ready', () => {
+    for (const p of [idle, draft, working, workingDraft]) {
+      expect(classifyCodexStartupPane(p)).toBe('ready');
+      expect(classifyCodexStartupPane(plain(p))).toBe('ready');
+    }
+  });
+
+  it('the approval box still parses and blocks the composer', () => {
+    const box = parseCodexApprovalBox(read('live-0175-exec80.txt'));
+    expect(box?.options).toHaveLength(3);
+    expect(box?.truncated).toBe(true);
+    expect(box?.options[2].label).toBe('No, and tell Codex what to do differently');
+    expect(readCodexPromptBox(read('live-0175-exec80.txt')).found).toBe(false);
+  });
+
+  it('recognizes the update prompt (not a composer, not an approval box)', () => {
+    expect(parseCodexUpdatePrompt(update)).toEqual({ current: '0.175.0', latest: '0.999.0' });
+    expect(classifyCodexStartupPane(update)).toBe('update_prompt');
+    expect(classifyCodexStartupPane(plain(update))).toBe('update_prompt');
+    expect(readCodexPromptBox(update).found).toBe(false);
+    expect(parseCodexApprovalBox(update)).toBeNull();
+    expect(detectCodexOverlay(update)).toBe(false);
+  });
+
+  it('an update prompt left in the scrollback above a composer is not live', () => {
+    expect(parseCodexUpdatePrompt(`${plain(update)}\n\n${plain(idle)}`)).toBeNull();
+    expect(classifyCodexStartupPane(`${plain(update)}\n\n${plain(idle)}`)).toBe('ready');
+  });
+
+  it('detects a self-update exit, but not an install still running or a relaunched Codex', () => {
+    const exited = read('live-0175-self-update-exit.txt');
+    expect(classifyCodexStartupPane(exited)).toBe('update_exited');
+    expect(classifyCodexStartupPane(read('live-0175-self-update-running.txt'))).toBe('starting');
+    // npm failed: shell prompt back without "Please restart Codex."
+    const failed = [
+      'Updating Codex via `npm install -g @openai/codex`...',
+      'npm error code EACCES',
+      'user@host:~/project$',
+    ].join('\n');
+    expect(classifyCodexStartupPane(failed)).toBe('update_exited');
+    // The relaunched Codex draws below the old lines.
+    expect(classifyCodexStartupPane(`${exited} codex\n\n${plain(idle)}`)).toBe('ready');
+    // The typed relaunch line alone: still the exit screen.
+    expect(classifyCodexStartupPane(`${exited} codex`)).toBe('update_exited');
   });
 });
 

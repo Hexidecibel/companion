@@ -3,11 +3,10 @@
  * from service.ts so the service stays unit-testable without a daemon.
  */
 import * as fs from 'fs';
-import { execSync } from 'child_process';
 import type { HandlerContext } from '../handler-context';
 import { createAgentSession, resolveSpawnProfile } from '../session-spawn';
 import { getAgentAdapter } from '../agents';
-import { isCwdAllowed, waitForAgentReady } from '../handlers/remote';
+import { isCwdAllowed, waitForAgentReady, type AgentReadyOptions } from '../handlers/remote';
 import { listPanes, resolveCallerSession } from './caller';
 import { ThreadService, type LiveSession, type SpawnOutcome, type SpawnRequest } from './service';
 import type { ThreadStore } from './store';
@@ -16,13 +15,9 @@ const POST_SPAWN_DELAY_MS = 300;
 const READY_TIMEOUT_MS = 15_000;
 
 async function spawnCodexThread(ctx: HandlerContext, req: SpawnRequest): Promise<SpawnOutcome> {
-  let bin = '';
-  try {
-    bin = execSync('which codex', { encoding: 'utf-8' }).trim();
-  } catch {
-    bin = '';
-  }
-  if (!bin) return { ok: false, error: 'codex is not installed on the daemon host' };
+  // No `which codex` here: the daemon's own PATH (systemd) often lacks nvm/npm
+  // bins. createAgentSession checks the binary in the tmux shell's PATH, which
+  // is where Codex actually runs.
 
   // The caller's profile when it is a Codex profile; otherwise the default Codex one.
   let ref = resolveSpawnProfile(ctx.watcher.profiles, 'codex', req.profileId);
@@ -46,25 +41,65 @@ async function spawnCodexThread(ctx: HandlerContext, req: SpawnRequest): Promise
   if (!r.success) return { ok: false, error: r.error || 'tmux session could not be created' };
 
   await new Promise((resolve) => setTimeout(resolve, POST_SPAWN_DELAY_MS));
-  const state = await waitForAgentReady(ctx, req.sessionName, 'codex', READY_TIMEOUT_MS);
+  return deliverStartupPrompt(ctx, req, r.launchLine);
+}
+
+/**
+ * Wait for the new Codex session, then type the startup prompt. Codex's
+ * update prompt is skipped (Esc, never Enter = "Update now"); a Codex that
+ * updated itself and quit is launched again once. A refused send (draft,
+ * prompt on screen) is reported, never claimed as sent.
+ */
+export async function deliverStartupPrompt(
+  ctx: Pick<HandlerContext, 'injector'> & { tmux: Pick<HandlerContext['tmux'], 'sendKeys'> },
+  req: Pick<SpawnRequest, 'sessionName' | 'prompt'>,
+  launchLine?: string,
+  readyOpts: Pick<AgentReadyOptions, 'pollMs' | 'skipRetryMs'> & { timeoutMs?: number } = {}
+): Promise<SpawnOutcome> {
+  const timeoutMs = readyOpts.timeoutMs ?? READY_TIMEOUT_MS;
+  const state = await waitForAgentReady(ctx, req.sessionName, 'codex', timeoutMs, {
+    skipUpdatePrompt: true,
+    ...(launchLine ? { relaunchCommand: launchLine } : {}),
+    ...(readyOpts.pollMs !== undefined ? { pollMs: readyOpts.pollMs } : {}),
+    ...(readyOpts.skipRetryMs !== undefined ? { skipRetryMs: readyOpts.skipRetryMs } : {}),
+  });
+  const name = getAgentAdapter('codex').displayName;
   if (state === 'trust_prompt' || state === 'bypass_warning') {
     // Never answered on the user's behalf: the chat exists, the prompt waits.
     const what = state === 'trust_prompt' ? 'trust prompt' : 'bypass warning';
-    console.log(
-      `[threads] ${req.sessionName}: ${getAgentAdapter('codex').displayName} shows its ${what}; startup prompt not sent`
-    );
+    console.log(`[threads] ${req.sessionName}: ${name} shows its ${what}; startup prompt not sent`);
     return {
       ok: true,
       promptSent: false,
       note: `The chat was created but Codex is waiting on its ${what} in ${req.sessionName}; the startup prompt was NOT sent. Ask the user to answer it in Companion and send the prompt. Do not create this chat again.`,
     };
   }
+  if (state === 'update_exited') {
+    console.log(
+      `[threads] ${req.sessionName}: ${name} updated itself and exited (relaunch failed or already tried); startup prompt not sent`
+    );
+    return {
+      ok: true,
+      promptSent: false,
+      note: `The chat was created but Codex updated itself and exited in ${req.sessionName}; the startup prompt was NOT sent. Ask the user to start Codex there again and send the prompt. Do not create this chat again.`,
+    };
+  }
   if (state === 'timeout') {
     console.log(
-      `[threads] ${req.sessionName}: Codex readiness not detected after ${READY_TIMEOUT_MS}ms; sending the prompt anyway`
+      `[threads] ${req.sessionName}: Codex readiness not detected after ${timeoutMs}ms; sending the prompt anyway`
     );
   }
-  await ctx.injector.sendInput(req.prompt, req.sessionName);
+  const sent = await ctx.injector.sendInputDetailed(req.prompt, req.sessionName);
+  if (!sent.ok) {
+    console.log(
+      `[threads] ${req.sessionName}: startup prompt not sent (${sent.reason}): ${sent.message}`
+    );
+    return {
+      ok: true,
+      promptSent: false,
+      note: `The chat was created but the startup prompt was NOT sent: ${sent.message} Ask the user to check ${req.sessionName} in Companion. Do not create this chat again.`,
+    };
+  }
   return { ok: true, promptSent: true };
 }
 

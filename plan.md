@@ -1345,3 +1345,17 @@ Still planned (see `plans-archive/2026-10.md`, "Packaging for friends & devs", P
 ### Subagent visibility: LLM rollup
 On-demand LLM rollup (phase 3) is still planned; see `plans-archive/2026-10.md`, "Subagent visibility".
 
+
+## Handoff: Guyde on Linux + Codex 0.175 fixes (2026-12-09)
+
+**State**
+- Codex app-compat thread tools shipped in 1.0.630; nested child chats work.
+- The Codex reliability fixes (0.166 approval layouts, verifySubmit, 0.175 composer detection, update-prompt handling) are committed and live in the daemon since the 14:32 restart.
+- Guyde chats use `CODEX_HOME=~/.codex-guyde`, whose skills dir is a symlink to `~/.codex/skills`.
+- A cush-tools Codex skill lives at `~/.codex/skills/cush-tools`.
+
+**Open items**
+- Gboard mic fix and the `bin/build-apk` versionCode fix are in progress by other agents, uncommitted.
+- Android CI release builds have the versionCode 1000000 problem, so build Android locally.
+- The next release must cover all platforms (desktop, Android, iOS).
+- App-started Codex sessions still show no card for the "Update available" screen (see todo.md).

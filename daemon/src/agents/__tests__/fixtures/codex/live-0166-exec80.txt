@@ -1,0 +1,24 @@
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Do you want to allow this command to create the output directory and
+  write the synthetic note?
+
+  $ mkdir -p
+  /srv/client-0042/s/000000000000/workspaces/cx/work/output/alpha/beta/gamma
+  && printf 'first line of the synthetic note\nsecond line\n' >
+  /srv/client-0042/s/000000000000/workspaces/cx/work/output/alpha/beta/gamma/s
+  ynthetic-note-file.txt && ls -la
+  /srv/client-0042/s/000000000000/workspaces/cx/work/output/alpha/beta/gamma
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `mkdir -p /srv/
+     client-0042/s/000000000000/workspaces/cx/work/output/alpha/beta/gamma &&
+     printf 'first line of the synthetic note\nsecond line\n' > /srv/client-
+     0042/s/000000000000/workspaces/cx/work/output/alpha/beta/gamma/synthetic-
+     note-file.txt && ls -la /srv/client-0042/s/000000000000/workspaces/cx/work/
+↓
+  Press enter to confirm or esc to cancel

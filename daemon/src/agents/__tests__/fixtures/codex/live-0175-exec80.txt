@@ -1,0 +1,24 @@
+
+  [1mWould you like to run the following command?[0m
+
+  Environment: [1mlocal
+[0m
+  Reason: [3mDo you want to allow this command to create the directory and write[0m
+  [3mthe synthetic note file?[0m
+
+  $ [38;2;137;180;250mmkdir[38;2;147;153;178m -[38;2;235;160;172mp[39m
+  [38;2;205;214;244m/home/user/project/output/alpha/beta/gamma[39m
+  [38;2;148;226;213m&&[38;2;205;214;244m [38;2;137;180;250mprintf[38;2;205;214;244m [38;2;166;227;161m'first line of the synthetic note\nsecond line\n'[38;2;205;214;244m [38;2;148;226;213m>[39m
+  [38;2;205;214;244m/home/user/project/output/alpha/beta/gamma[39m
+  [38;2;205;214;244m/synthetic-note-file.txt [38;2;148;226;213m&&[38;2;205;214;244m [38;2;137;180;250mls[38;2;147;153;178m -[38;2;235;160;172mla[39m
+  [38;2;205;214;244m/home/user/project/output/alpha/beta/gamma[39m
+
+
+[1;7m› 1. Yes, proceed (y)
+[0m  2. Yes, and don't ask again for commands that start with `mkdir -p /home/
+     user/project/output/alpha/beta/gamma && printf 'first line of the
+     synthetic note\nsecond line\n' > /home/user/project/output/alpha/beta/
+     gamma/synthetic-note-file.txt && ls -la /home/user/project/output/alpha/
+     beta/gamma`
+[38;5;75m↓[39m
+  [2mPress [0;1menter[0;2m to confirm or [0;1mesc[0;2m to cancel

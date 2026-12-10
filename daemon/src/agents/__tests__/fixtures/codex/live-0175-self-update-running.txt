@@ -1,0 +1,6 @@
+
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────
+  gpt-5 low · /home/user/project
+  ? for shortcuts
+Updating Codex via `npm install -g @openai/codex`...

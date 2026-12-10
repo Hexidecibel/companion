@@ -19,7 +19,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { TmuxManager, ClaudePermissionMode } from './tmux-manager';
+import { withEnvFile, type TmuxManager, type ClaudePermissionMode } from './tmux-manager';
 import { DEFAULT_AGENT_ID, getAgentAdapter, listAgentIds, type AgentId } from './agents';
 import { stripAnsi } from './prompt-guard';
 import type { AgentProfile, ProfileRegistry } from './profiles/registry';
@@ -62,6 +62,23 @@ export interface SessionSpawnResult {
   sessionName?: string;
   friendlyName?: string;
   error?: string;
+  /**
+   * The line typed to start the agent (startCli only): typed again when the
+   * agent updated itself and quit (waitForAgentReady relaunchCommand).
+   */
+  launchLine?: string;
+}
+
+/**
+ * The line TmuxManager.createSession types to start the agent (env-file
+ * profiles wrap it); the session's tmux env (-e) still holds the rest.
+ */
+export function launchLineFor(
+  agent: AgentId,
+  permissionMode: ClaudePermissionMode | undefined,
+  envFile?: string
+): string {
+  return withEnvFile(getAgentAdapter(agent).terminal.launchCommand(permissionMode), envFile);
 }
 
 export function dirToFriendlyName(dirPath: string): string {
@@ -246,6 +263,7 @@ export async function createAgentSession(
     success: true,
     sessionName,
     friendlyName: deps.sessionNameStore.get(sessionName) || dirToFriendlyName(req.workingDir),
+    ...(startCli ? { launchLine: launchLineFor(agent, permissionMode, launch.envFile) } : {}),
   };
 }
 
