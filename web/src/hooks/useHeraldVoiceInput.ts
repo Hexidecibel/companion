@@ -28,6 +28,7 @@ import {
 import type { BargeInDecision } from '../services/voice/bargeInMode';
 import { initNativeAudio, setPreferBuiltInMic } from '../services/voice/nativeAudio';
 import { nativePlatform } from '../utils/platform';
+import { KeyboardMicYield, TextFocusWatcher, keyboardNeedsMic } from '../services/voice/keyboardMicYield';
 import { DEFAULT_BRIEF_CHORD, DEFAULT_CHORD, formatChord, isChordRelease, matchesChordDown, parseChord, shouldStartSpacePtt } from '../services/voice/hotkeys';
 
 const PREFS_KEY = 'herald_voice_input_prefs';
@@ -547,7 +548,34 @@ export function useHeraldVoiceInput(host: VoiceInputHost): HeraldVoiceInput {
       }
     };
   }, [wantHandsFree, host.connected, hostId]);
-  const handsFreeActive = wantHandsFree && owner;
+  // Typing on the phone: the soft keyboard's voice typing needs the mic to
+  // itself (keyboardMicYield.ts). Wake word, talk-over and the follow-up window
+  // pause and the mic closes; a capture already running finishes first. The hub
+  // keeps this device as the hands-free one: it is a short pause.
+  const [typingPaused, setTypingPaused] = useState(false);
+  const typingPausedRef = useRef(false);
+  typingPausedRef.current = typingPaused;
+  useEffect(() => {
+    if (!keyboardNeedsMic()) return;
+    const yielder = new KeyboardMicYield(setTypingPaused);
+    const busy = () => controller.state.phase !== 'idle';
+    yielder.setCapturing(busy());
+    const offState = controller.subscribe(() => yielder.setCapturing(busy()));
+    const watcher = new TextFocusWatcher({ onChange: (typing) => yielder.setTyping(typing) });
+    const offWatch = watcher.start();
+    return () => {
+      offWatch();
+      offState();
+      setTypingPaused(false);
+    };
+  }, [controller]);
+  useEffect(() => {
+    getMicCapture().setYieldToKeyboard(typingPaused);
+    if (typingPaused) automation.cancelFollowUp();
+  }, [typingPaused, automation]);
+  useEffect(() => () => getMicCapture().setYieldToKeyboard(false), []);
+
+  const handsFreeActive = wantHandsFree && owner && !typingPaused;
 
   // Per-client daemon events -> automation; revocation turns hands-free off here.
   useEffect(() => {
@@ -569,13 +597,13 @@ export function useHeraldVoiceInput(host: VoiceInputHost): HeraldVoiceInput {
     automation.update({
       available,
       micGranted,
-      interrupt,
+      interrupt: interrupt && !typingPaused,
       sensitivity: prefs.sensitivity,
       speaking: host.speaking,
       handsFree: handsFreeActive,
       bargeIn: bargeIn.mode,
     });
-  }, [automation, available, micGranted, interrupt, prefs.sensitivity, host.speaking, handsFreeActive, bargeIn.mode]);
+  }, [automation, available, micGranted, interrupt, typingPaused, prefs.sensitivity, host.speaking, handsFreeActive, bargeIn.mode]);
 
   // Follow-up window: explicit choice (profiles set it), else on with headphones,
   // never by itself in Gaming (Discord voices) or Desk speakers (a profile chosen
@@ -586,7 +614,7 @@ export function useHeraldVoiceInput(host: VoiceInputHost): HeraldVoiceInput {
   followUpRef.current = { on: followUpOn, ms: prefs.followUpMs, micGranted, echoPaused };
   const openFollowUp = useCallback((): boolean => {
     const f = followUpRef.current;
-    if (!f.on || !availableRef.current || !f.micGranted || f.echoPaused) return false;
+    if (!f.on || !availableRef.current || !f.micGranted || f.echoPaused || typingPausedRef.current) return false;
     return automation.followUp(f.ms);
   }, [automation]);
   const cancelFollowUp = useCallback(() => automation.cancelFollowUp(), [automation]);
@@ -602,6 +630,7 @@ export function useHeraldVoiceInput(host: VoiceInputHost): HeraldVoiceInput {
   let handsFreeNote: string | null = null;
   if (prefs.handsFree && !handsFreeActive) {
     if (pausedBy) handsFreeNote = `Paused: ${pausedBy} has control`;
+    else if (typingPaused && wantHandsFree) handsFreeNote = 'Paused while typing (the keyboard has the mic)';
     else if (!handsFreeAvailable) handsFreeNote = unavailableReason ?? 'Wake word not loaded on the hub';
     else if (!visible && !prefs.handsFreeInBackground) handsFreeNote = voiceCopy().pausedHidden;
     else handsFreeNote = 'Starting…';
@@ -619,6 +648,7 @@ export function useHeraldVoiceInput(host: VoiceInputHost): HeraldVoiceInput {
     keepListeningWhenHidden: prefs.handsFreeInBackground,
     keepListeningWhenHiddenOrigin: prefs.handsFreeInBackgroundOrigin,
     pausedBy,
+    pausedForTyping: typingPaused,
     wakeReadyOnHub: !!host.serverStatus?.wake.ready,
     voiceInputAvailable: available,
     unavailableReason,

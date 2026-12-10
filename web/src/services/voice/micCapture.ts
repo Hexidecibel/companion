@@ -22,7 +22,9 @@
  * default and switches right after, once the devices can be seen.
  *
  * The mic is released after a short idle so the "mic in use" indicator does not
- * stay lit when nothing is listening.
+ * stay lit when nothing is listening. While yielding to the soft keyboard
+ * (`setYieldToKeyboard`, see keyboardMicYield.ts) it is released at once
+ * instead, and re-opened afterwards for long-lived users that still want it.
  */
 import { diag } from '../diagnostics';
 import captureWorkletUrl from './captureWorklet?worker&url';
@@ -161,6 +163,10 @@ export class MicCapture {
   private rawNode: AudioWorkletNode | null = null;
   private rawRing: RawRing | null = null;
   private rawStarting: Promise<void> | null = null;
+  /** The soft keyboard has the mic (a text field is focused on the phone). */
+  private yielding = false;
+  /** start() calls between ensureOpen and the capture node existing. */
+  private starts = 0;
   permission: MicPermission = 'unknown';
 
   constructor(private graph: HeraldAudioGraph = getAudioGraph()) {}
@@ -207,6 +213,32 @@ export class MicCapture {
   }
 
   // ---- state ----------------------------------------------------------------
+
+  /**
+   * Give the mic to the soft keyboard (its voice typing) while on: close it
+   * now, unless a capture is running (that one finishes, then the mic closes
+   * right away instead of after the idle delay). Deliberate captures still
+   * open it meanwhile and close it as soon as they end. Off: re-open it if a
+   * long-lived user (the VAD) still holds it.
+   */
+  setYieldToKeyboard(on: boolean): void {
+    if (this.yielding === on) return;
+    this.yielding = on;
+    if (on) {
+      this.scheduleIdle();
+      return;
+    }
+    this.cancelIdle();
+    if (this.users > 0 && !this.opened) {
+      void this.ensureOpen().catch((err: unknown) => console.warn('Herald audio: could not re-open the microphone after typing:', err));
+    } else {
+      this.scheduleIdle();
+    }
+  }
+
+  get yieldingToKeyboard(): boolean {
+    return this.yielding;
+  }
 
   get isOpen(): boolean {
     return this.opened !== null;
@@ -271,6 +303,8 @@ export class MicCapture {
       .then((st) => {
         this.install(st);
         this.emit({ type: 'opened', label: st.label, kind: st.kind, mode: st.mode, choice: st.choice });
+        // Opened for someone who left meanwhile while the keyboard has the mic: close again.
+        if (this.yielding && this.users === 0) setTimeout(() => this.scheduleIdle(), 0);
         // First open without labels: now that they are visible, check the choice
         // (after `opening` clears, or the check would see an open in progress).
         if (!st.choice || st.choice.reason === 'no-labels') setTimeout(() => void this.reevaluate('avoid-bluetooth'), 0);
@@ -513,14 +547,20 @@ export class MicCapture {
 
   /** Start streaming 16 kHz PCM16 frames (echo-cancelled) to `onFrame` until stop(). */
   async start(onFrame: (f: MicFrame) => void): Promise<void> {
-    await this.ensureOpen();
-    const ctx = this.graph.context()!;
-    if (this.workletCtx !== ctx) {
-      this.workletCtx = ctx;
-      this.workletReady = loadCaptureWorklet(ctx);
+    this.starts++;
+    let ctx: AudioContext;
+    try {
+      await this.ensureOpen();
+      ctx = this.graph.context()!;
+      if (this.workletCtx !== ctx) {
+        this.workletCtx = ctx;
+        this.workletReady = loadCaptureWorklet(ctx);
+      }
+      await this.workletReady;
+      if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+    } finally {
+      this.starts--;
     }
-    await this.workletReady;
-    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     this.stopNode();
     const node = new AudioWorkletNode(ctx, 'herald-capture', { numberOfInputs: 1, numberOfOutputs: 0 });
     node.port.onmessage = (e: MessageEvent<MicFrame>) => {
@@ -538,12 +578,17 @@ export class MicCapture {
       // Let the flushed partial frame arrive, then detach.
       setTimeout(() => {
         if (this.node === node) this.stopNode();
+        if (this.yielding) this.scheduleIdle();
       }, 30);
     }
     this.scheduleIdle();
   }
 
-  /** Close the microphone now (the shared graph stays: Herald still talks through it). */
+  /**
+   * Close the microphone now (the shared graph stays: Herald still talks
+   * through it). Long-lived users keep their claim (`retain`): a later open
+   * (e.g. after the keyboard yield ends) serves them again.
+   */
   release(): void {
     this.cancelIdle();
     this.stopNode();
@@ -581,11 +626,17 @@ export class MicCapture {
 
   private scheduleIdle(): void {
     this.cancelIdle();
+    if (this.yielding) {
+      // Keyboard has the mic: close it as soon as no capture runs, whoever else holds it.
+      if (!this.node && !this.starts && !this.opening) this.release();
+      return;
+    }
     if (this.users > 0) return;
     this.idleTimer = setTimeout(() => {
       if (this.users === 0 && !this.node) this.release();
     }, IDLE_RELEASE_MS);
   }
+
 
   private emit(e: MicEvent): void {
     for (const l of [...this.listeners]) {
