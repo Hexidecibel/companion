@@ -1,4 +1,6 @@
 import { Server, ConnectionState, WebSocketMessage, WebSocketResponse } from '../types';
+import type { ClientReconnectReason } from '../types/connection';
+import { clientInfo } from './clientInfo';
 
 type MessageHandler = (message: WebSocketResponse) => void;
 type StateChangeHandler = (state: ConnectionState) => void;
@@ -7,12 +9,24 @@ type ReconnectHandler = () => void;
 const MAX_RECONNECT_ATTEMPTS = Infinity;
 const INITIAL_RECONNECT_DELAY = 1000;
 const MAX_RECONNECT_DELAY = 30000;
-const PING_INTERVAL = 25000;
-// Aligned with the daemon's 90s dead-connection tolerance. We tolerate
-// MAX_MISSED_PONGS silent windows before declaring the socket dead, so the
-// effective grace before a forced reconnect is PONG_TIMEOUT * MAX_MISSED_PONGS.
-const PONG_TIMEOUT = 60000;
+// Liveness. ANY inbound message is proof of life (pong, broadcast, response).
+// A socket is declared dead when nothing has arrived for DEAD_SILENCE AND the
+// latest ping has gone unanswered for at least PONG_TIMEOUT: the second rule
+// keeps throttled / frozen timers (hidden desktop tab, suspended app) from
+// killing a healthy socket just because no ping went out for a while.
+// Detection: 40-45 s after the link went silent (was up to 120 s).
+export const PING_INTERVAL = 15000;
+export const PONG_TIMEOUT = 20000;
 const MAX_MISSED_PONGS = 2;
+export const DEAD_SILENCE = PONG_TIMEOUT * MAX_MISSED_PONGS;
+const LIVENESS_TICK = 5000;
+/**
+ * After a previously-live connection drops (or the app resumes) the UI keeps
+ * showing it as connected this long (ConnectionState.quietUntil): most
+ * reconnects finish well within it, so "Reconnecting" only shows when the
+ * connection is really not coming back right away.
+ */
+export const QUIET_RECONNECT_MS = 2000;
 const CONNECTION_TIMEOUT = 10000;
 // Minimum continuous uptime before the reconnect backoff counter is reset to 0.
 // A link that flaps faster than this keeps its accumulated attempts so the
@@ -45,16 +59,25 @@ export class ServerConnection {
   private pendingRequests: Map<string, { resolve: (r: WebSocketResponse) => void; reject: (e: Error) => void }> = new Map();
 
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private pingTimer: ReturnType<typeof setInterval> | null = null;
-  private pongTimer: ReturnType<typeof setTimeout> | null = null;
+  private livenessTimer: ReturnType<typeof setInterval> | null = null;
+  private quietTimer: ReturnType<typeof setTimeout> | null = null;
   private connectionTimer: ReturnType<typeof setTimeout> | null = null;
   private stableTimer: ReturnType<typeof setTimeout> | null = null;
   private requestCounter = 0;
   private lastSessionId: string | undefined;
 
   // Liveness / zombie-socket tracking.
-  private lastPongAt = 0;
-  private missedPongs = 0;
+  /** Last message of any kind on the live socket (Date.now()). */
+  private lastInboundAt = 0;
+  /** Last ping sent on the live socket (Date.now()), 0 = none yet. */
+  private lastPingSentAt = 0;
+  /** When the oldest still-unanswered ping went out, 0 = none outstanding. */
+  private pingOutstandingSince = 0;
+  /**
+   * Why the last live socket went away, reported once to the daemon
+   * (client_reconnect_reason) after the next successful re-auth.
+   */
+  private pendingReason: (ClientReconnectReason & { at: number }) | null = null;
   // Latch so a single drop only runs handleDisconnect() once (the connect-timeout
   // path closes the socket AND calls handleDisconnect, and the later onclose would
   // otherwise fire it a second time, double-incrementing reconnectAttempts).
@@ -97,6 +120,7 @@ export class ServerConnection {
     this.clearTimers();
     // New connection attempt: re-arm the once-per-drop latch.
     this.isDisconnecting = false;
+    if (this.pendingReason) this.pendingReason.attempts = (this.pendingReason.attempts ?? 0) + 1;
 
     this.updateState({
       status: this.connectionState.reconnectAttempts > 0 ? 'reconnecting' : 'connecting',
@@ -171,7 +195,7 @@ export class ServerConnection {
           resolve: (r) => { clearTimeout(timeout); resolve(r); },
           reject: (e) => { clearTimeout(timeout); reject(e); },
         });
-        this.send({ type: 'authenticate', token, requestId }).catch(reject);
+        this.send({ type: 'authenticate', token, requestId, payload: { clientInfo: clientInfo() } }).catch(reject);
       });
       // The socket was replaced while we waited: this handshake is moot.
       if (ws !== this.ws) return;
@@ -192,22 +216,21 @@ export class ServerConnection {
           this.lastSessionId = (subResponse as unknown as { sessionId?: string }).sessionId;
         }
 
-        // Reset liveness trackers before we start pinging.
-        this.missedPongs = 0;
-        this.lastPongAt = Date.now();
-
+        this.clearQuiet();
         this.updateState({
           status: 'connected',
           error: undefined,
+          quietUntil: undefined,
           lastConnected: Date.now(),
           // NOTE: reconnectAttempts is intentionally NOT reset here — that only
           // happens after STABLE_UPTIME of continuous connection (armStableTimer),
           // so a flapping link keeps widening its backoff.
         });
-        this.startPingInterval();
+        this.startLiveness();
         this.armStableTimer();
         // Deliver anything the user composed while the socket was down.
         this.flushOutboundQueue();
+        this.sendReconnectReason();
 
         // Fire reconnect event only on subsequent connections (not the first).
         // Subscribers (e.g. useConversation) use this to refetch state that may
@@ -241,14 +264,11 @@ export class ServerConnection {
 
   private handleMessage(event: MessageEvent): void {
     try {
+      // Anything at all from the daemon proves the socket is alive.
+      this.lastInboundAt = Date.now();
       const message: WebSocketResponse = JSON.parse(event.data as string);
 
-      if (message.type === 'pong') {
-        this.clearPongTimer();
-        this.missedPongs = 0;
-        this.lastPongAt = Date.now();
-        return;
-      }
+      if (message.type === 'pong') return;
 
       if (
         message.type === 'token_invalidated' &&
@@ -277,8 +297,64 @@ export class ServerConnection {
   }
 
   private handleClose(event: CloseEvent): void {
+    this.noteDrop({
+      trigger: 'onclose',
+      closeCode: typeof event.code === 'number' ? event.code : undefined,
+      wasClean: typeof event.wasClean === 'boolean' ? event.wasClean : undefined,
+      detail: event.reason || undefined,
+    });
     this.clearTimers();
     this.handleDisconnect(event.reason || 'Connection closed');
+  }
+
+  /** ms since anything arrived on the live socket. */
+  private silentMs(): number {
+    return this.lastInboundAt > 0 ? Date.now() - this.lastInboundAt : 0;
+  }
+
+  /**
+   * Remember why a LIVE (connected) socket went away, for the daemon log.
+   * Failed connect attempts after that keep the first reason (and count up).
+   */
+  private noteDrop(r: ClientReconnectReason): void {
+    if (this.connectionState.status !== 'connected' || this.pendingReason) return;
+    const reason: ClientReconnectReason & { at: number } = { ...r, at: Date.now() };
+    if (reason.silentMs === undefined) reason.silentMs = this.silentMs();
+    for (const k of Object.keys(reason) as Array<keyof typeof reason>) {
+      if (reason[k] === undefined) delete reason[k];
+    }
+    this.pendingReason = reason;
+  }
+
+  private sendReconnectReason(): void {
+    const r = this.pendingReason;
+    this.pendingReason = null;
+    if (!r || !this.hasConnectedBefore) return;
+    const { at, ...rest } = r;
+    const payload: ClientReconnectReason = { ...rest, downMs: Date.now() - at };
+    // A request (not fire-and-forget) so an older daemon's "Unknown message
+    // type" answer resolves it instead of reaching the broadcast handlers.
+    this.sendRequest('client_reconnect_reason', payload, 5000).catch(() => {});
+  }
+
+  /** Open the quiet window (see QUIET_RECONNECT_MS); only for a connection that was live before. */
+  private armQuiet(): void {
+    if (!this.hasConnectedBefore) return;
+    this.clearQuiet();
+    // Set without notifying: the caller's next updateState carries it, so the
+    // UI never sees a "reconnecting" render without it.
+    this.connectionState = { ...this.connectionState, quietUntil: Date.now() + QUIET_RECONNECT_MS };
+    this.quietTimer = setTimeout(() => {
+      this.quietTimer = null;
+      if (this.connectionState.quietUntil !== undefined) this.updateState({ quietUntil: undefined });
+    }, QUIET_RECONNECT_MS);
+  }
+
+  private clearQuiet(): void {
+    if (this.quietTimer) {
+      clearTimeout(this.quietTimer);
+      this.quietTimer = null;
+    }
   }
 
   private handleDisconnect(reason: string): void {
@@ -286,6 +362,9 @@ export class ServerConnection {
     // the resulting onclose would otherwise re-enter and double-count attempts.
     if (this.isDisconnecting) return;
     this.isDisconnecting = true;
+    // A live connection just went away: give the retry a moment before the UI
+    // says so. (A failing retry is not live, so the window is not re-opened.)
+    if (this.connectionState.status === 'connected') this.armQuiet();
 
     // Close the old socket and detach its handlers: a socket that is merely
     // forgotten keeps dispatching messages (browsers auto-pong the daemon's
@@ -333,6 +412,8 @@ export class ServerConnection {
 
   disconnect(): void {
     this.clearTimers();
+    this.clearQuiet();
+    this.pendingReason = null;
 
     if (this.ws) {
       const old = this.ws;
@@ -349,6 +430,7 @@ export class ServerConnection {
     this.updateState({
       status: 'disconnected',
       error: undefined,
+      quietUntil: undefined,
       reconnectAttempts: 0,
     });
   }
@@ -356,8 +438,7 @@ export class ServerConnection {
   private clearTimers(): void {
     this.clearConnectionTimer();
     this.clearReconnectTimer();
-    this.clearPingInterval();
-    this.clearPongTimer();
+    this.clearLiveness();
     this.clearStableTimer();
   }
 
@@ -392,54 +473,47 @@ export class ServerConnection {
     }
   }
 
-  private clearPingInterval(): void {
-    if (this.pingTimer) {
-      clearInterval(this.pingTimer);
-      this.pingTimer = null;
+  private clearLiveness(): void {
+    if (this.livenessTimer) {
+      clearInterval(this.livenessTimer);
+      this.livenessTimer = null;
     }
   }
 
-  private clearPongTimer(): void {
-    if (this.pongTimer) {
-      clearTimeout(this.pongTimer);
-      this.pongTimer = null;
-    }
+  private startLiveness(): void {
+    this.clearLiveness();
+    // Fresh baseline so the new socket is not judged by the old one's silence.
+    this.lastInboundAt = Date.now();
+    this.lastPingSentAt = 0;
+    this.pingOutstandingSince = 0;
+    this.livenessTimer = setInterval(() => this.livenessTick(), LIVENESS_TICK);
   }
 
-  private startPingInterval(): void {
-    this.clearPingInterval();
-    // Arm the liveness baseline so checkAlive() doesn't false-positive before the
-    // first pong lands.
-    this.lastPongAt = Date.now();
-    this.pingTimer = setInterval(() => this.sendPing(), PING_INTERVAL);
+  private livenessTick(): void {
+    if (!this.isConnected()) return;
+    const now = Date.now();
+    const silent = now - this.lastInboundAt;
+    const unansweredFor = this.pingOutstandingSince > this.lastInboundAt ? now - this.pingOutstandingSince : 0;
+    if (silent >= DEAD_SILENCE && unansweredFor >= PONG_TIMEOUT) {
+      console.warn(
+        `[${this.serverId}] Nothing heard for ${Math.round(silent / 1000)}s (ping unanswered ${Math.round(unansweredFor / 1000)}s) — connection dead, reconnecting`,
+      );
+      this.noteDrop({ trigger: 'pong-timeout', silentMs: silent });
+      // A dead link may take minutes to report onclose: drop it now.
+      this.handleDisconnect('Pong timeout');
+      return;
+    }
+    if (now - this.lastPingSentAt >= PING_INTERVAL) this.sendPing();
   }
 
   private sendPing(): void {
     if (!this.isConnected()) return;
+    // Only an unanswered ping restarts the clock: a probe while one is already
+    // outstanding must not postpone the dead-socket verdict.
+    const now = Date.now();
+    if (!(this.pingOutstandingSince > this.lastInboundAt)) this.pingOutstandingSince = now;
+    this.lastPingSentAt = now;
     this.send({ type: 'ping' }).catch(() => {});
-    // Arm a SINGLE watchdog. Subsequent pings must NOT clear/re-arm it, because
-    // PONG_TIMEOUT (60s) exceeds PING_INTERVAL (25s) — the watchdog is cleared
-    // only when a pong actually arrives (see handleMessage).
-    if (!this.pongTimer) {
-      this.pongTimer = setTimeout(() => this.handlePongTimeout(), PONG_TIMEOUT);
-    }
-  }
-
-  private handlePongTimeout(): void {
-    this.pongTimer = null;
-    this.missedPongs++;
-    if (this.missedPongs >= MAX_MISSED_PONGS) {
-      console.warn(
-        `[${this.serverId}] Pong timeout (${this.missedPongs} consecutive) — connection dead, reconnecting`,
-      );
-      // A dead link may take minutes to report onclose: drop it now.
-      this.handleDisconnect('Pong timeout');
-    } else {
-      console.warn(
-        `[${this.serverId}] Missed pong (${this.missedPongs}/${MAX_MISSED_PONGS}) — tolerating, arming another window`,
-      );
-      this.pongTimer = setTimeout(() => this.handlePongTimeout(), PONG_TIMEOUT);
-    }
   }
 
   private updateState(updates: Partial<ConnectionState>): void {
@@ -536,11 +610,12 @@ export class ServerConnection {
    */
   checkAlive(): void {
     if (this.connectionState.status !== 'connected') return;
-    const silent = this.lastPongAt > 0 ? Date.now() - this.lastPongAt : 0;
+    const silent = this.silentMs();
     if (silent > PING_INTERVAL + PONG_TIMEOUT) {
       console.warn(
         `[${this.serverId}] Socket stale on resume (${Math.round(silent / 1000)}s silent) — forcing reconnect`,
       );
+      this.noteDrop({ trigger: 'resume-stale', silentMs: silent });
       this.handleDisconnect('stale on resume');
       return;
     }
@@ -650,6 +725,44 @@ export class ServerConnection {
     if (age < MIN_KICK_GAP) return;
     this.clearReconnectTimer();
     this.doConnect();
+  }
+
+  /**
+   * The app comes back after being hidden for `hiddenMs` (the caller decides
+   * that was long enough to matter: Android cuts a backgrounded app's network
+   * within seconds, so the socket is most likely dead even though it reads
+   * OPEN). A live socket is replaced right away instead of being probed (which
+   * could take up to DEAD_SILENCE to fail); a connect attempt that began before
+   * the app was hidden is restarted. Quietly: the UI keeps showing the
+   * connection as up for QUIET_RECONNECT_MS.
+   */
+  resumeAfterHidden(hiddenMs: number): void {
+    if (this.server.enabled === false || this.revoked) return;
+    if (this.connectionState.status === 'connected') {
+      const silent = this.silentMs();
+      console.info(
+        `[${this.serverId}] Resumed after ${Math.round(hiddenMs / 1000)}s hidden (${Math.round(silent / 1000)}s silent) — fresh reconnect`,
+      );
+      this.noteDrop({ trigger: 'resume-stale', silentMs: silent, hiddenMs });
+      this.armQuiet();
+      const old = this.ws;
+      this.ws = null;
+      if (old) ServerConnection.detachSocket(old);
+      this.attemptStartedAt = 0;
+      this.clearTimers();
+      this.pendingRequests.forEach(({ reject }) => reject(new Error('Connection lost')));
+      this.pendingRequests.clear();
+      this.doConnect();
+      return;
+    }
+    const startedBeforeHide = this.attemptStartedAt > 0 && Date.now() - this.attemptStartedAt >= hiddenMs;
+    const inFlight = !!this.ws && (this.ws.readyState === WebSocket.CONNECTING || this.ws.readyState === WebSocket.OPEN);
+    if (inFlight && startedBeforeHide) {
+      this.clearReconnectTimer();
+      this.doConnect();
+      return;
+    }
+    this.kick();
   }
 
   reconnect(): void {

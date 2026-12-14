@@ -24,6 +24,13 @@ export interface ConnectionState {
   error?: string;
   lastConnected?: number;
   reconnectAttempts: number;
+  /**
+   * Set (epoch ms) right after a previously-live connection dropped or the app
+   * resumed: until then the UI keeps showing it as connected (no "Reconnecting"
+   * flash for a reconnect that finishes within a second or two). Cleared, with
+   * a state notification, when it expires or the connection is back.
+   */
+  quietUntil?: number;
 }
 
 export interface WebSocketMessage {

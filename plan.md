@@ -100,13 +100,15 @@ Watch and drive OpenAI Codex CLI sessions next to Claude Code ones. Claude Code 
 - Not done: review chips under Codex tool cards in the chat (web: `EDIT_CHIP_TOOLS` lacks apply_patch and Codex edit ids are `<call>#<i>`; needs a web change + APK); edit approvals read as waiting only while Herald runs (pane captures); a pane -> thread mapping when two Codex TUIs share a folder.
 
 ## Item: Connection resilience
-**Status:** phase 1 done 2026-10-18 (web only; follow-up fix: no stale status across a session switch, event-driven summary re-poll); phases 2-3 designed, not started
+**Status:** phase 1 done 2026-10-18 (web only; follow-up fix: no stale status across a session switch, event-driven summary re-poll); phase 1b (reconnect speed + diagnostics) done 2026-12-14; phases 2-3 designed, not started
 
 Stop the app freezing on flaky connections and never blank / flash sessions during interruptions.
 
 **Phase 1 (done, web only):** zombie-socket fix (per-socket handlers, close + detach on every drop), kick never interrupts a fresh connect / resets backoff, queued sends flush only after auth, re-render churn cut (health throttle, memoized context, push re-register on server-set change, summary identity + in-flight guard + out-of-order discard, conversation merge by id + tail-only polls), composer never disabled + "May not have sent" Retry / Discard notice, IndexedDB offline cache (summaries + last 50 messages x 30 sessions, LRU ~5 MB, schema-versioned, memory fallback) with stale-while-revalidate UI ("Reconnecting · updated Xm ago", sessions clickable, cached conversation readable offline). Harness `bin/e2e-flaky-net`. MessageList virtualization skipped (scroll-to-question / flash in `sessionFocus.ts` and the time grouping in `messageTime.ts` make it risky; revisit separately).
 
 **Phase 2 (designed):** durable outbox: queued messages persisted (IndexedDB) with a `clientMsgId`; the daemon dedupes on `clientMsgId` so a retry after an uncertain send never types twice; a message queued for more than 10 min needs a confirm before it is sent; an undo window exists but is off by default.
+
+**Phase 1b (done 2026-12-14):** fast reconnect on resume (3 s mobile, 60 s desktop), 2 s grace before the "Reconnecting" UI, ~40 s client dead-socket detection (any inbound message counts as liveness), daemon PONG_TIMEOUT_MS 60 s with a 15 s check, connection diagnostics (optional `clientInfo` on authenticate, `client_reconnect_reason`, richer disconnect logs; protocol `daemon/src/connection/protocol.ts` mirrored to `web/src/types/connection.ts`), `bin/conn-report`, polling trimmed (summary 15 s, tasks/work groups 30 s, none while hidden).
 
 **Phase 3 (designed):** attachments in the outbox (later).
 

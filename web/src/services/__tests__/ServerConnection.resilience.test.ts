@@ -231,7 +231,8 @@ describe('ServerConnection resilience', () => {
     expect(seen.map((m) => m.type)).toEqual(['status_change']);
 
     // iPad resume after a long suspend: the silent socket is stale and replaced.
-    await vi.advanceTimersByTimeAsync(25_000 + 60_000 + 1000);
+    // Suspended = timers frozen, so only the wall clock moves.
+    vi.setSystemTime(Date.now() + 25_000 + 60_000 + 1000);
     conn.checkAlive();
     expect(conn.getState().status).toBe('reconnecting');
     await vi.advanceTimersByTimeAsync(2100); // first backoff (1 s + jitter)

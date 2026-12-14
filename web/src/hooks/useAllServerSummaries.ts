@@ -9,8 +9,15 @@ import {
   onOfflineCacheLoaded,
   forgetServer,
 } from '../services/offlineCache';
+import { isPageVisible, onPageVisible } from '../utils/pageVisibility';
 
-const POLL_INTERVAL = 5000;
+/**
+ * Background refresh. Status changes arrive as broadcasts (STATUS_EVENTS) and
+ * re-poll within EVENT_REPOLL_DELAY, so the interval only catches fields that
+ * change without one. Skipped while the page is hidden; showing the page polls
+ * at once. (Was 5 s, always.)
+ */
+export const POLL_INTERVAL = 15000;
 /** A session status event re-polls that server after this (coalesces bursts). */
 const EVENT_REPOLL_DELAY = 250;
 /** Broadcasts that mean some session's status changed on that server. */
@@ -65,7 +72,8 @@ function seedFromCache(): Map<string, ServerSummary> {
 }
 
 /**
- * Polls `get_server_summary` on every connected server every 5 s and returns a
+ * Polls `get_server_summary` on every connected server every 15 s (while the
+ * page is visible) and returns a
  * Map<serverId, ServerSummary>, stale-while-revalidate:
  *  - starts from the offline cache (last good summary per server), so the
  *    session list renders before (or without) a connection;
@@ -169,7 +177,8 @@ export function useAllServerSummaries(): Map<string, ServerSummary> {
         cur?.unsub();
         const serverId = snap.serverId;
         const unsub = conn.onMessage((msg) => {
-          if (STATUS_EVENTS.has(msg.type)) schedulePoll(serverId);
+          // Hidden: nothing is shown; the poll on show catches up.
+          if (STATUS_EVENTS.has(msg.type) && isPageVisible()) schedulePoll(serverId);
         });
         messageSubs.set(serverId, { conn, unsub });
       }
@@ -179,6 +188,7 @@ export function useAllServerSummaries(): Map<string, ServerSummary> {
     }
 
     function pollAll() {
+      if (!isPageVisible()) return;
       for (const snap of connectionManager.getSnapshots()) {
         if (snap.state.status === 'connected') void pollServer(snap.serverId);
       }
@@ -205,6 +215,7 @@ export function useAllServerSummaries(): Map<string, ServerSummary> {
     syncMessageSubs();
     pollAll();
     const timer = setInterval(pollAll, POLL_INTERVAL);
+    const unsubVisible = onPageVisible(pollAll);
 
     // Re-poll a server only when it transitions to connected; prune servers
     // that were removed from the app.
@@ -224,6 +235,7 @@ export function useAllServerSummaries(): Map<string, ServerSummary> {
     return () => {
       cancelled = true;
       clearInterval(timer);
+      unsubVisible();
       unsub();
       unsubCache();
       for (const t of eventTimers.values()) clearTimeout(t);

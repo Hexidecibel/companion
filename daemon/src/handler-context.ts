@@ -17,6 +17,7 @@ import type { HeraldTriggerService } from './herald/trigger';
 import type { ReviewService } from './review/service';
 import type { StuckDetector } from './stuck/detector';
 import { DaemonConfig, OriginCredential, TmuxSessionConfig, WebSocketResponse } from './types';
+import type { ClientInfo } from './connection/protocol';
 
 export interface AuthenticatedClient {
   id: string;
@@ -32,7 +33,16 @@ export interface AuthenticatedClient {
   presence?: { sessionIds: string[]; visible: boolean; at: number };
   listenerPort?: number;
   isLocal: boolean;
+  /** Last native pong or app-level ping (liveness). */
   lastPongTime: number;
+  /** When the socket was accepted (epoch ms). */
+  connectedAt?: number;
+  /** Last inbound message of any type (epoch ms); also proof of life. */
+  lastMessageAt?: number;
+  /** authenticate payload.clientInfo (sanitized): platform / app version / device label. */
+  clientInfo?: ClientInfo;
+  /** User-Agent of the upgrade request. */
+  userAgent?: string;
   origin: string | null;
   /**
    * 'trigger': authenticated with the Herald trigger token; may only send

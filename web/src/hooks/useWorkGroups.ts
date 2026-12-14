@@ -1,8 +1,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { WorkGroup } from '../types';
 import { connectionManager } from '../services/ConnectionManager';
+import { isPageVisible, onPageVisible } from '../utils/pageVisibility';
 
-const POLL_INTERVAL = 5000;
+/**
+ * Fallback refresh: group changes arrive as work_group_update broadcasts, so
+ * the interval only backs those up. Skipped while the page is hidden; showing
+ * the page refetches. (Was 5 s, always.)
+ */
+export const POLL_INTERVAL = 30000;
 
 interface UseWorkGroupsReturn {
   groups: WorkGroup[];
@@ -57,7 +63,10 @@ export function useWorkGroups(serverId: string | null): UseWorkGroupsReturn {
     }
 
     fetchGroups();
-    const timer = setInterval(fetchGroups, POLL_INTERVAL);
+    const timer = setInterval(() => {
+      if (isPageVisible()) void fetchGroups();
+    }, POLL_INTERVAL);
+    const unsubVisible = onPageVisible(() => void fetchGroups());
 
     // Also listen for broadcast updates
     const conn = connectionManager.getConnection(serverId);
@@ -79,6 +88,7 @@ export function useWorkGroups(serverId: string | null): UseWorkGroupsReturn {
     return () => {
       mountedRef.current = false;
       clearInterval(timer);
+      unsubVisible();
       unsubscribe?.();
     };
   }, [serverId]);

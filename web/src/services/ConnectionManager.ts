@@ -1,5 +1,30 @@
 import { Server, ConnectionState } from '../types';
 import { ServerConnection } from './ServerConnection';
+import { nativePlatform } from '../utils/platform';
+
+/**
+ * How long the app must have been hidden before a resume replaces live
+ * sockets outright instead of probing them. Mobile OSes cut a backgrounded
+ * app's network within seconds, so there 3 s is enough to assume the socket is
+ * dead. A desktop browser keeps background sockets alive (it still answers the
+ * daemon's native pings), so a plain tab switch must not cost a reconnect plus
+ * refetch: there only a long absence (likely sleep) forces it.
+ */
+export const RESUME_STALE_MOBILE_MS = 3000;
+export const RESUME_STALE_DESKTOP_MS = 60_000;
+
+export function resumeStaleAfterMs(): number {
+  let platform: string = 'browser';
+  try {
+    platform = nativePlatform();
+  } catch {
+    // ignore
+  }
+  if (platform === 'android' || platform === 'ios') return RESUME_STALE_MOBILE_MS;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (platform === 'browser' && /android|iphone|ipad|ipod/i.test(ua)) return RESUME_STALE_MOBILE_MS;
+  return RESUME_STALE_DESKTOP_MS;
+}
 
 export interface ConnectionSnapshot {
   serverId: string;
@@ -30,6 +55,8 @@ export class ConnectionManager {
   private changeHandlers: Set<ChangeHandler> = new Set();
   private cleanupFns: Map<string, () => void> = new Map();
   private lastKick = 0;
+  /** When the page/app was last hidden (Date.now()), null while visible. */
+  private hiddenAt: number | null = null;
 
   constructor() {
     // Reconnect dropped connections when app returns from background.
@@ -37,19 +64,22 @@ export class ConnectionManager {
     // resume from suspension, so wire up multiple resume signals.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        this.kickReconnects();
+        this.onResume();
+      } else {
+        this.markHidden();
       }
     });
 
     // pageshow fires on iOS BFCache restore even when visibilitychange doesn't.
     window.addEventListener('pageshow', (e: PageTransitionEvent) => {
       if (e.persisted || document.visibilityState === 'visible') {
-        this.kickReconnects();
+        this.onResume();
       }
     });
+    window.addEventListener('pagehide', () => this.markHidden());
 
     // Backup signals: window focus and network restoration.
-    window.addEventListener('focus', () => this.kickReconnects());
+    window.addEventListener('focus', () => this.onResume());
     window.addEventListener('online', () => this.kickReconnects());
 
     // Tauri 2 mobile resume hook (best-effort, no-op outside Tauri).
@@ -58,12 +88,38 @@ export class ConnectionManager {
     try {
       import('@tauri-apps/api/event')
         .then(({ listen }) => {
-          listen('tauri://resume', () => this.kickReconnects()).catch(() => {});
-          listen('tauri://app-resume', () => this.kickReconnects()).catch(() => {});
+          listen('tauri://resume', () => this.onResume()).catch(() => {});
+          listen('tauri://app-resume', () => this.onResume()).catch(() => {});
         })
         .catch(() => {});
     } catch {
       // ignore — non-Tauri environment
+    }
+  }
+
+  private markHidden(): void {
+    if (this.hiddenAt === null) this.hiddenAt = Date.now();
+  }
+
+  /**
+   * The app is visible again. After a long enough absence (resumeStaleAfterMs)
+   * every live socket is replaced right away (a backgrounded mobile app's
+   * socket is almost always dead even though it reads OPEN, and probing it
+   * would take up to the dead-socket timeout); after a short blip, just probe
+   * (kickReconnects). Only the first resume signal of a burst sees hiddenAt.
+   */
+  private onResume(): void {
+    const hiddenAt = this.hiddenAt;
+    this.hiddenAt = null;
+    const hiddenMs = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+    if (hiddenMs < resumeStaleAfterMs()) {
+      this.kickReconnects();
+      return;
+    }
+    this.lastKick = Date.now();
+    for (const conn of this.connections.values()) {
+      if (conn.getServer().enabled === false) continue;
+      conn.resumeAfterHidden(hiddenMs);
     }
   }
 

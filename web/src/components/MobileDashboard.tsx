@@ -27,6 +27,7 @@ import { BabysitBadge } from './babysit/BabysitBadge';
 import { ProfileBadge } from './ProfilePicker';
 import { MissionControl } from './mission/MissionControl';
 import { nestChildSessions, sessionTitle } from '../utils/threadTree';
+import { shownStatus } from '../services/connectionDisplay';
 
 export type MobileViewMode = 'list' | 'overview';
 export const MOBILE_VIEW_KEY = 'companion_mobile_view';
@@ -553,8 +554,10 @@ export { ServerCard };
 export type { ServerCardProps };
 
 function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete, onEdit, isEnabled, onNewSession, onNewProject, onTmuxSessions, onRemoteCapabilities, onConcierge, onOpenInSplit, onCloseSplit, secondarySessionId, newSessionOpen }: ServerCardProps) {
-  const isConnected = snap.state.status === 'connected';
-  const isConnecting = snap.state.status === 'connecting' || snap.state.status === 'reconnecting';
+  // Displayed status: a reconnect that finishes within QUIET_RECONNECT_MS never flashes.
+  const status = shownStatus(snap.state);
+  const isConnected = status === 'connected';
+  const isConnecting = status === 'connecting' || status === 'reconnecting';
   const sessions = summary ? sortSessions(summary.sessions) : [];
   const waitingCount = summary?.waitingCount ?? 0;
   const { bellFor: bellOf, setBell } = useSessionBell(snap.serverId);
@@ -580,7 +583,7 @@ function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete,
       <div className="mobile-server-header">
         <span className={`status-dot ${dotClass}`} />
         <span className="mobile-server-name">{snap.serverName}</span>
-        {summary && <ServerFreshness serverId={snap.serverId} status={snap.state.status} />}
+        {summary && <ServerFreshness serverId={snap.serverId} status={status} />}
         {waitingCount > 0 && (
           <span className="mobile-attention-dot" />
         )}

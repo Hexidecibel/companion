@@ -29,3 +29,4 @@ Quick capture for ideas and tasks. Run `/plan` to process into detailed plans.
 - Herald "<session> needs you" announcement for sessions not on screen + waiting-count badge on the app icon
 - Mission Control: if tiles miss prompts while Herald is off, consider a defended capture of waiting panes (in-flight dedupe, timeout/SIGKILL, waiting sessions only)
 - Flaky web test: `aecCore.test.ts` CPU-budget test fails under full-gate load
+- Per-session model + effort chooser in the app: switch model (Opus/Sonnet/Haiku/Fable) and thinking/effort level for a running session (Claude: `/model`, effort via `/model` picker or settings; Codex: its own `/model` + reasoning effort); show the current model/effort on the session header; also optional at New Session launch (`--model`)

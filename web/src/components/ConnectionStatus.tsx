@@ -1,4 +1,5 @@
 import { ConnectionState } from '../types';
+import { shownStatus } from '../services/connectionDisplay';
 
 interface ConnectionStatusProps {
   state: ConnectionState;
@@ -13,7 +14,8 @@ const statusConfig: Record<ConnectionState['status'], { label: string; className
 };
 
 export function ConnectionStatus({ state }: ConnectionStatusProps) {
-  const config = statusConfig[state.status];
+  // Brief reconnects (QUIET_RECONNECT_MS) keep showing as connected.
+  const config = statusConfig[shownStatus(state)];
   return (
     <span className={`connection-badge ${config.className}`}>
       {config.label}

@@ -40,7 +40,7 @@ const summary = (...sessions: ReturnType<typeof sess>[]) =>
   ({ sessions, totalSessions: sessions.length, waitingCount: 0, workingCount: 0 }) as unknown as ServerSummary;
 const cachedSummary = summary(sess('cached'));
 
-import { useAllServerSummaries, mergeSummary } from '../useAllServerSummaries';
+import { useAllServerSummaries, mergeSummary, POLL_INTERVAL } from '../useAllServerSummaries';
 
 const answer = async (i: number, payload: ServerSummary | null, ok = true) => {
   await act(async () => {
@@ -69,10 +69,10 @@ describe('useAllServerSummaries', () => {
   it('keeps one request in flight per server', async () => {
     renderHook(() => useAllServerSummaries());
     expect(conn.sendRequest).toHaveBeenCalledTimes(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000 * 3); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL * 3); });
     expect(conn.sendRequest).toHaveBeenCalledTimes(1); // still waiting on the first
     await answer(0, summary(sess('x')));
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL); });
     expect(conn.sendRequest).toHaveBeenCalledTimes(2);
   });
 
@@ -94,12 +94,12 @@ describe('useAllServerSummaries', () => {
   it('keeps the last good summary when a refresh fails or the server drops', async () => {
     const { result } = renderHook(() => useAllServerSummaries());
     await answer(0, summary(sess('good')));
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL); });
     await act(async () => { pending[1].reject(new Error('Request timeout')); });
     expect(result.current.get('a')?.sessions[0].id).toBe('good');
     status = 'reconnecting';
     act(() => changeHandlers.forEach((h) => h(snapshot())));
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL); });
     expect(result.current.get('a')?.sessions[0].id).toBe('good');
   });
 
@@ -108,10 +108,10 @@ describe('useAllServerSummaries', () => {
     await answer(0, summary(sess('x'), sess('y')));
     const map1 = result.current;
     const y1 = map1.get('a')!.sessions[1];
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL); });
     await answer(1, summary(sess('x'), sess('y')));
     expect(result.current).toBe(map1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL); });
     await answer(2, summary(sess('x', { status: 'working' }), sess('y')));
     expect(result.current).not.toBe(map1);
     expect(result.current.get('a')!.sessions[1]).toBe(y1);
@@ -143,12 +143,12 @@ describe('useAllServerSummaries: live status (regressions)', () => {
     const { result } = renderHook(() => useAllServerSummaries());
     await answer(0, summary(sess('s1', { status: 'waiting' })));
     expect(result.current.get('a')?.sessions[0].status).toBe('waiting');
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL); });
     expect(conn.sendRequest).toHaveBeenCalledTimes(2);
     await answer(1, summary(sess('s1', { status: 'working', currentActivity: 'Processing...' })));
     expect(result.current.get('a')?.sessions[0].status).toBe('working');
     // ... and back, with background work: still applied on the next poll.
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL); });
     await answer(2, summary(sess('s1', { status: 'working', backgroundWork: { agents: 2, shells: 0 } })));
     expect(result.current.get('a')?.sessions[0]).toMatchObject({ backgroundWork: { agents: 2, shells: 0 } });
   });
@@ -192,6 +192,25 @@ describe('useAllServerSummaries: live status (regressions)', () => {
     expect(result.current.get('a')?.sessions[0].id).toBe('fresh');
     expect(result.current.get('a')?.sessions[0].status).toBe('working');
     expect(saved[saved.length - 1].sessions[0].id).toBe('fresh');
+  });
+
+  it('does not poll while the page is hidden and catches up when it is shown', async () => {
+    const vis = vi.spyOn(document, 'visibilityState', 'get');
+    try {
+      renderHook(() => useAllServerSummaries());
+      await answer(0, summary(sess('x')));
+      vis.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL * 4); });
+      act(() => messageHandlers.forEach((h) => h({ type: 'status_change' })));
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(conn.sendRequest).toHaveBeenCalledTimes(1);
+      vis.mockReturnValue('visible');
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(conn.sendRequest).toHaveBeenCalledTimes(2);
+    } finally {
+      vis.mockRestore();
+    }
   });
 });
 

@@ -31,6 +31,7 @@ import { useConnectionHealth, ServerHealth } from '../hooks/useConnectionHealth'
 import { ProfileBadge } from './ProfilePicker';
 import { SessionRecap } from './SessionRecap';
 import { nestChildSessions, sessionTitle } from '../utils/threadTree';
+import { shownStatus } from '../services/connectionDisplay';
 
 interface SessionSidebarProps {
   summaries: Map<string, ServerSummary>;
@@ -545,7 +546,9 @@ export function SessionSidebar({
 
         {snapshots.map((snap) => {
           const summary = summaries.get(snap.serverId);
-          const isConnected = snap.state.status === 'connected';
+          // Displayed status: a reconnect that finishes within QUIET_RECONNECT_MS never flashes.
+          const status = shownStatus(snap.state);
+          const isConnected = status === 'connected';
           const allSessions = summary
             ? filterSessions(sortSessions(summary.sessions), statusFilter)
             : [];
@@ -572,11 +575,11 @@ export function SessionSidebar({
                 onContextMenu={(e) => handleServerContextMenu(e, snap.serverId)}
               >
                 <span
-                  className={`status-dot ${isConnected ? 'status-dot-green' : snap.state.status === 'error' ? 'status-dot-red' : snap.state.status === 'reconnecting' || snap.state.status === 'connecting' ? 'status-dot-blue status-dot-pulse' : 'status-dot-gray'}`}
+                  className={`status-dot ${isConnected ? 'status-dot-green' : status === 'error' ? 'status-dot-red' : status === 'reconnecting' || status === 'connecting' ? 'status-dot-blue status-dot-pulse' : 'status-dot-gray'}`}
                   title={healthTooltip}
                 />
                 <span>{snap.serverName}</span>
-                {summary && !isConnected && <ServerFreshness serverId={snap.serverId} status={snap.state.status} />}
+                {summary && !isConnected && <ServerFreshness serverId={snap.serverId} status={status} />}
                 {summary && summary.sessions.length > 0 && (
                   <span className="sidebar-session-count">{summary.sessions.length}</span>
                 )}
@@ -645,7 +648,7 @@ export function SessionSidebar({
                 />
               )}
 
-              {!isConnected && (snap.state.status === 'connecting' || snap.state.status === 'reconnecting') && !summary && (
+              {!isConnected && (status === 'connecting' || status === 'reconnecting') && !summary && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 0' }}>
                   <SkeletonSessionCard />
                   <SkeletonSessionCard />
@@ -653,7 +656,7 @@ export function SessionSidebar({
                 </div>
               )}
 
-              {!isConnected && snap.state.status !== 'connecting' && snap.state.status !== 'reconnecting' && (
+              {!isConnected && status !== 'connecting' && status !== 'reconnecting' && (
                 <div
                   className="sidebar-server-offline sidebar-reconnect-btn"
                   onClick={() => {

@@ -9,6 +9,7 @@ import {
 import { beginSwitch, isValid } from '../services/SessionGuard';
 import { loadConversation, saveConversation } from '../services/offlineCache';
 import { isMobileViewport } from '../utils/platform';
+import { shownStatus } from '../services/connectionDisplay';
 
 const POLL_INTERVAL = 30000;
 const PAGE_SIZE = isMobileViewport() ? 20 : 50;
@@ -452,7 +453,8 @@ export function useConversation(
     unsubState = conn.onStateChange((state) => {
       if (cancelled || !isValid(serverId!, sessionId!, guardEpoch)) return;
 
-      setConnected(state.status === 'connected');
+      // Displayed state: a reconnect inside the quiet window does not flash "Offline".
+      setConnected(shownStatus(state) === 'connected');
       if (state.status === 'connected') {
         if (!activatedForConnection) {
           activatedForConnection = true;

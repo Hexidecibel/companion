@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Summarise the daemon's WebSocket connect/disconnect log (read-only).
+
+Usage:
+  bin/conn-report [--since "24 hours ago"] [--until TIME] [--unit companion]
+                  [--file LOG]   # parse a saved journal (short-iso) instead
+
+Reads `journalctl --user -u companion` and reports, per client (device /
+platform / auth kind): connects, disconnects, close codes, session-duration
+buckets, dead-connection reaps, and the client-reported reconnect reasons
+(`client_reconnect_reason`). Older daemons only log connect/auth/disconnect;
+durations are then computed from the timestamps.
+"""
+import argparse
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime
+
+ID = r'\(([0-9a-f-]{8,})\)'
+RE_TS = re.compile(r'^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[^ ]*)')
+RE_CONNECTED = re.compile(r'WebSocket: Client connected ' + ID)
+RE_AUTH = re.compile(r'WebSocket: Client authenticated ' + ID + r' (.*)$')
+RE_INFO = re.compile(r'WebSocket: Client info ' + ID + r' (.*)$')
+RE_DISC = re.compile(r'WebSocket: Client disconnected ' + ID + r' (.*)$')
+RE_DEAD = re.compile(r'WebSocket: Closing dead connection ' + ID)
+RE_REASON = re.compile(r'WebSocket: Client reconnect reason ' + ID + r' (.*)$')
+RE_KV = re.compile(r'(\w+)=("([^"]*)"|\S+)')
+
+BUCKETS = [(10, '<10s'), (60, '10s-1m'), (300, '1-5m'), (1800, '5-30m'), (7200, '30m-2h'), (None, '>2h')]
+
+
+def kv(text):
+    out = {}
+    for m in RE_KV.finditer(text):
+        out[m.group(1)] = m.group(3) if m.group(3) is not None else m.group(2)
+    return out
+
+
+def secs(v):
+    """'125s' / '1.5s' / '-' -> float or None."""
+    if not v or v == '-':
+        return None
+    try:
+        return float(v.rstrip('s'))
+    except ValueError:
+        return None
+
+
+def parse_ts(line):
+    m = RE_TS.match(line)
+    if not m:
+        return None
+    try:
+        return datetime.fromisoformat(m.group(1))
+    except ValueError:
+        return None
+
+
+def auth_label(rest):
+    m = re.match(r'as device "([^"]*)"', rest)
+    if m:
+        return 'device:' + m.group(1)
+    m = re.match(r'with trigger token "([^"]*)"', rest)
+    if m:
+        return 'trigger:' + m.group(1)
+    m = re.match(r'on port (\d+).*isLocal=(\w+)', rest)
+    if m:
+        return 'port%s%s' % (m.group(1), '/local' if m.group(2) == 'true' else '/remote')
+    m = re.match(r'on port (\d+) via per-origin', rest)
+    if m:
+        return 'port%s/origin' % m.group(1)
+    return 'token'
+
+
+def bucket(d):
+    for limit, name in BUCKETS:
+        if limit is None or d < limit:
+            return name
+    return BUCKETS[-1][1]
+
+
+def read_lines(args):
+    if args.file:
+        with open(args.file, encoding='utf-8', errors='replace') as f:
+            return f.read().splitlines()
+    cmd = ['journalctl', '--user', '-u', args.unit, '--no-pager', '-o', 'short-iso', '--since', args.since]
+    if args.until:
+        cmd += ['--until', args.until]
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        sys.exit('journalctl not found (use --file)')
+    if res.returncode != 0 and not res.stdout:
+        sys.exit(res.stderr.strip() or 'journalctl failed')
+    return res.stdout.splitlines()
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Summarise companion WebSocket connections from the journal.')
+    ap.add_argument('--since', default='24 hours ago')
+    ap.add_argument('--until')
+    ap.add_argument('--unit', default='companion')
+    ap.add_argument('--file', help='saved journal output (short-iso) instead of journalctl')
+    args = ap.parse_args()
+
+    clients = {}  # id -> dict(label, platform, connected_at)
+    groups = defaultdict(lambda: {
+        'connects': 0, 'disconnects': 0, 'codes': Counter(), 'buckets': Counter(),
+        'dead': 0, 'reasons': Counter(), 'presence': Counter(), 'durations': [], 'lastmsg': [],
+    })
+    reasons_all = Counter()
+    codes_all = Counter()
+    first_ts = last_ts = None
+
+    def c_authed(cid):
+        return bool((clients.get(cid) or {}).get('authed'))
+
+    def group_of(cid):
+        c = clients.get(cid) or {}
+        label = c.get('label') or ('unauthenticated' if cid in clients else 'connected before window')
+        if c.get('platform'):
+            label += ' [%s%s]' % (c['platform'], (' ' + c['app']) if c.get('app') else '')
+        return label
+
+    for line in read_lines(args):
+        if 'WebSocket: C' not in line:
+            continue
+        ts = parse_ts(line)
+        if ts:
+            first_ts = first_ts or ts
+            last_ts = ts
+        m = RE_CONNECTED.search(line)
+        if m:
+            clients[m.group(1)] = {'connected_at': ts}
+            continue
+        m = RE_AUTH.search(line)
+        if m:
+            c = clients.setdefault(m.group(1), {})
+            c['label'] = auth_label(m.group(2))
+            c['authed'] = True  # counted at close (or end of log), once the label is final
+            continue
+        m = RE_INFO.search(line)
+        if m:
+            c = clients.setdefault(m.group(1), {})
+            f = kv(m.group(2))
+            if f.get('device') and f['device'] != '-':
+                if not (c.get('label') or '').startswith('device:'):
+                    c['label'] = 'device:' + f['device']
+            if f.get('platform') and f['platform'] != '-':
+                c['platform'] = f['platform']
+            if f.get('app') and f['app'] != '-':
+                c['app'] = f['app']
+            continue
+        m = RE_DEAD.search(line)
+        if m:
+            groups[group_of(m.group(1))]['dead'] += 1
+            continue
+        m = RE_REASON.search(line)
+        if m:
+            f = kv(m.group(2))
+            key = f.get('trigger', '?')
+            if f.get('code'):
+                key += ' code=' + f['code']
+            groups[group_of(m.group(1))]['reasons'][key] += 1
+            reasons_all[key] += 1
+            continue
+        m = RE_DISC.search(line)
+        if m:
+            cid = m.group(1)
+            f = kv(m.group(2))
+            g = groups[group_of(cid)]
+            c = clients.get(cid) or {}
+            g['disconnects'] += 1
+            if c_authed(cid):
+                g['connects'] += 1
+            code = f.get('code', '?')
+            g['codes'][code] += 1
+            codes_all[code] += 1
+            dur = secs(f.get('dur'))
+            if dur is None and ts and c.get('connected_at'):
+                dur = (ts - c['connected_at']).total_seconds()
+            if dur is not None:
+                g['buckets'][bucket(dur)] += 1
+                g['durations'].append(dur)
+            lm = secs(f.get('lastMsg'))
+            if lm is not None:
+                g['lastmsg'].append(lm)
+            pres = f.get('presence')
+            if pres and pres != '-':
+                g['presence'][pres.split('@')[0]] += 1
+            clients.pop(cid, None)
+
+    for cid, c in clients.items():
+        if c.get('authed'):
+            groups[group_of(cid)]['connects'] += 1  # still open at the end of the window
+
+    span = ''
+    if first_ts and last_ts:
+        span = ' (%s .. %s)' % (first_ts.strftime('%m-%d %H:%M'), last_ts.strftime('%m-%d %H:%M'))
+    print('Companion WebSocket connections since "%s"%s' % (args.since, span))
+    if not groups:
+        print('  no connection lines found')
+        return
+    total_c = sum(g['connects'] for g in groups.values())
+    total_d = sum(g['disconnects'] for g in groups.values())
+    total_dead = sum(g['dead'] for g in groups.values())
+    print('  authenticated connects: %d   disconnects: %d   dead-connection reaps: %d' % (total_c, total_d, total_dead))
+    print('  close codes: ' + (', '.join('%s x%d' % kvp for kvp in codes_all.most_common()) or '-'))
+    if reasons_all:
+        print('  client reconnect reasons: ' + ', '.join('%s x%d' % kvp for kvp in reasons_all.most_common()))
+    print()
+    for label, g in sorted(groups.items(), key=lambda kv_: -(kv_[1]['connects'] + kv_[1]['disconnects'])):
+        print('%s' % label)
+        print('  connects %d, disconnects %d, dead reaps %d' % (g['connects'], g['disconnects'], g['dead']))
+        if g['codes']:
+            print('  codes: ' + ', '.join('%s x%d' % kvp for kvp in g['codes'].most_common()))
+        if g['buckets']:
+            order = [name for _, name in BUCKETS]
+            print('  session length: ' + ', '.join('%s %d' % (n, g['buckets'][n]) for n in order if g['buckets'][n]))
+            d = sorted(g['durations'])
+            print('  median session: %ds' % d[len(d) // 2])
+        if g['lastmsg']:
+            lm = sorted(g['lastmsg'])
+            print('  silent before close (median/max): %ds / %ds' % (lm[len(lm) // 2], lm[-1]))
+        if g['presence']:
+            print('  last presence at close: ' + ', '.join('%s x%d' % kvp for kvp in g['presence'].most_common()))
+        if g['reasons']:
+            print('  reconnect reasons: ' + ', '.join('%s x%d' % kvp for kvp in g['reasons'].most_common()))
+        print()
+
+
+if __name__ == '__main__':
+    main()

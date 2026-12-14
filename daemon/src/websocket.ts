@@ -74,6 +74,12 @@ import { updatesDir } from './update-feed';
 import { lanAddresses } from './mdns';
 import { resolveVoiceUrl } from './herald/config';
 import { BackgroundWorkMonitor, PANE_APPROVAL_ACTIVITY } from './background-work';
+import {
+  formatClientInfoLine,
+  formatDisconnectLine,
+  isClientDead,
+  sanitizeClientInfo,
+} from './connection/log';
 
 const normalizePlatformSafe = (p: unknown) => normalizePlatform(p);
 
@@ -162,8 +168,13 @@ export class WebSocketHandler {
   /** Socket close code sent to a revoked device. */
   static readonly CLOSE_DEVICE_REVOKED = 4401;
   private deadConnectionInterval: ReturnType<typeof setInterval>;
-  private static readonly PONG_TIMEOUT_MS = 90_000;
-  private static readonly DEAD_CHECK_INTERVAL_MS = 60_000;
+  // Reaper: a client heard from (native pong, app ping or any message) less
+  // than this long ago is alive. Two missed SERVER_PING_INTERVAL_MS rounds
+  // plus slack; clients also ping every 15 s, so a healthy socket refreshes
+  // at least every ~15-30 s. Checked every DEAD_CHECK_INTERVAL_MS, so a dead
+  // socket is closed 60-75 s after it went silent.
+  private static readonly PONG_TIMEOUT_MS = 60_000;
+  private static readonly DEAD_CHECK_INTERVAL_MS = 15_000;
   // Server-initiated liveness ping. Native ws ping frames are auto-answered by
   // the browser with a pong frame, so client liveness no longer depends solely
   // on the client managing to ping into a momentarily busy event loop.
@@ -531,9 +542,10 @@ export class WebSocketHandler {
     this.deadConnectionInterval = setInterval(() => {
       const now = Date.now();
       for (const [id, client] of this.clients) {
-        if (now - client.lastPongTime > WebSocketHandler.PONG_TIMEOUT_MS) {
+        if (isClientDead(client, now, WebSocketHandler.PONG_TIMEOUT_MS)) {
+          const heard = Math.max(client.lastPongTime, client.lastMessageAt || 0);
           console.log(
-            `WebSocket: Closing dead connection (${id}) — no ping for ${Math.round((now - client.lastPongTime) / 1000)}s`
+            `WebSocket: Closing dead connection (${id}) — nothing heard for ${Math.round((now - heard) / 1000)}s`
           );
           try {
             client.ws.close(1000, 'Ping timeout');
@@ -920,6 +932,7 @@ export class WebSocketHandler {
       listenerPort,
       isLocal,
       lastPongTime: Date.now(),
+      connectedAt: Date.now(),
       origin: null,
       remoteAddress,
     };
@@ -927,6 +940,8 @@ export class WebSocketHandler {
     if (xff) client.forwardedFor = Array.isArray(xff) ? xff.join(', ') : xff;
     const h = req.headers || {};
     const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+    const ua = one(h['user-agent']);
+    if (ua) client.userAgent = ua;
     client.upgrade = {
       peer: remoteAddress,
       proxied: !!(
@@ -976,9 +991,7 @@ export class WebSocketHandler {
       this.heraldVoice?.clientGone(clientId);
       this.review?.dropClient(clientId);
       this.subAgentWatcher?.hubInstance?.dropClient(clientId);
-      console.log(
-        `WebSocket: Client disconnected (${clientId}) code=${code} reason=${reason?.toString() || 'none'}`
-      );
+      console.log(formatDisconnectLine(client, code, reason?.toString() || '', Date.now()));
     });
 
     ws.on('error', (err) => {
@@ -1001,6 +1014,7 @@ export class WebSocketHandler {
 
   private handleMessage(client: AuthenticatedClient, message: WebSocketMessage): void {
     const { type, token, payload, requestId } = message;
+    client.lastMessageAt = Date.now();
     // Audio chunks arrive ~10/s while someone talks, speaking heartbeats ~1/s
     // while Herald plays: never log them.
     if (type !== 'ping' && type !== 'herald_voice_audio' && type !== 'herald_speaking') {
@@ -1016,7 +1030,9 @@ export class WebSocketHandler {
         ? this.tokenMap.get(client.listenerPort)
         : undefined;
 
-      const authPayload = (payload as { deviceId?: string; origin?: string }) || {};
+      const authPayload =
+        (payload as { deviceId?: string; origin?: string; clientInfo?: unknown }) || {};
+      client.clientInfo = sanitizeClientInfo(authPayload.clientInfo);
       const topLevelOrigin = (message as { origin?: unknown }).origin;
       const providedOrigin =
         typeof topLevelOrigin === 'string' && topLevelOrigin
@@ -1070,6 +1086,7 @@ export class WebSocketHandler {
         console.log(
           `WebSocket: Client authenticated (${client.id}) as device "${device.name}" (${device.id})`
         );
+        console.log(formatClientInfoLine(client));
         return;
       }
 
@@ -1096,6 +1113,7 @@ export class WebSocketHandler {
           console.log(
             `WebSocket: Client authenticated (${client.id}) on port ${client.listenerPort} via per-origin credential origin=${providedOrigin ?? 'none'}`
           );
+          console.log(formatClientInfoLine(client));
           return;
         }
         // No matching per-origin credential — fall through to the listener-token
@@ -1123,6 +1141,7 @@ export class WebSocketHandler {
         console.log(
           `WebSocket: Client authenticated (${client.id}) with trigger token "${triggerCred.name}"`
         );
+        console.log(formatClientInfoLine(client));
         return;
       }
 
@@ -1162,6 +1181,7 @@ export class WebSocketHandler {
         console.log(
           `WebSocket: Client authenticated (${client.id}) on port ${client.listenerPort} isLocal=${client.isLocal} origin=${providedOrigin ?? 'none'}`
         );
+        console.log(formatClientInfoLine(client));
       } else {
         this.send(client.ws, {
           type: 'authenticated',

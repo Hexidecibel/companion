@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ConnectionManager } from '../ConnectionManager';
+import { ConnectionManager, resumeStaleAfterMs } from '../ConnectionManager';
 import type { Server } from '../../types';
 
 // ---------------------------------------------------------------------------
@@ -194,5 +194,43 @@ describe('ConnectionManager', () => {
 
   it('handles disconnect of non-existent server gracefully', () => {
     expect(() => manager.disconnectServer('nonexistent')).not.toThrow();
+  });
+
+  describe('resume after being hidden', () => {
+    const doc = document as unknown as { visibilityState: string };
+    const fire = (ev: string) => (listeners[ev] || []).forEach((h) => h());
+
+    afterEach(() => {
+      doc.visibilityState = 'visible';
+      vi.useRealTimers();
+    });
+
+    it('a long absence replaces live sockets right away; a short one only probes', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(1_000_000);
+      manager.connectServer(makeServer('s1'));
+      const conn = manager.getConnection('s1')!;
+      const resume = vi.spyOn(conn, 'resumeAfterHidden').mockImplementation(() => {});
+      const kick = vi.spyOn(conn, 'kick').mockImplementation(() => {});
+
+      doc.visibilityState = 'hidden';
+      fire('visibilitychange');
+      vi.setSystemTime(1_000_000 + resumeStaleAfterMs() + 5000);
+      doc.visibilityState = 'visible';
+      fire('visibilitychange');
+      expect(resume).toHaveBeenCalledTimes(1);
+      expect(resume.mock.calls[0][0]).toBe(resumeStaleAfterMs() + 5000);
+      expect(kick).not.toHaveBeenCalled();
+
+      // Short blip: probe only.
+      vi.setSystemTime(2_000_000);
+      doc.visibilityState = 'hidden';
+      fire('visibilitychange');
+      vi.setSystemTime(2_000_000 + 1000);
+      doc.visibilityState = 'visible';
+      fire('visibilitychange');
+      expect(resume).toHaveBeenCalledTimes(1);
+      expect(kick).toHaveBeenCalledTimes(1);
+    });
   });
 });

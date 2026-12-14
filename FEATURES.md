@@ -782,3 +782,11 @@ A main Codex CLI chat can spawn child Codex chats, the way the Codex desktop app
 - Daemon thread store `~/.companion/session-threads.json` (parent links, titles, projects) and `threads_*` requests
 - Web: child chats nest under their parent in the sidebar and the mobile dashboard (collapsible)
 - Docs: `docs/codex-app-compat.md`
+
+## Connection reliability: fast resume + diagnostics (2026-12-14)
+The apps notice dead connections sooner and come back faster after the phone or laptop wakes.
+
+- Fast reconnect on resume (3 s on mobile, 60 s on desktop) and a 2 s grace period before the "Reconnecting" UI shows, so brief blips no longer flash
+- Client dead-socket detection in ~40 s, where any inbound message counts as liveness; daemon pong timeout 60 s with a 15 s check
+- Diagnostics: clients send optional `clientInfo` on authenticate and a `client_reconnect_reason` message; richer daemon disconnect logs; `bin/conn-report` summarises them from the journal
+- Less polling: server summary every 15 s, tasks and work groups every 30 s, and none while the page is hidden
