@@ -157,9 +157,19 @@ export interface ChoiceRequest {
   trustLayout?: TrustLayout;
 }
 
+/**
+ * Model / effort chosen at launch (per session). Values are validated against
+ * model/catalog.ts (MODEL_ID_RE / ALLOWED_EFFORTS); launchCommand drops
+ * anything else, so no free text reaches the shell.
+ */
+export interface LaunchModelOpts {
+  model?: string;
+  effort?: string;
+}
+
 export interface AgentTerminal<PermissionMode extends string = string> {
   /** Shell line typed into a new tmux session to start the agent. */
-  launchCommand(permissionMode?: PermissionMode): string;
+  launchCommand(permissionMode?: PermissionMode, opts?: LaunchModelOpts): string;
   /** The rule-bounded input box at the bottom of the pane, and any typed draft. */
   readPromptBox(capture: string): PromptBoxState;
   /** An overlay (task list / details) is up instead of the prompt box. */

@@ -29,6 +29,15 @@ Daily cron (runs only when Claude Code was updated):
 0 6 * * * cd /home/hexi/local/src/companion && bin/test-cc-contract --if-changed >> ~/.companion/cc-contract/cron.log 2>&1
 ```
 
+## 3. Model / effort switch (`/model`, `/effort`)
+
+Companion switches a running Claude session's model and effort by typing `/model <id>` and `/effort <level>` into the pane (`daemon/src/model/service.ts`, idle-only, queued until idle with a 30 min expiry). Claude Code saves both into the profile's `settings.json` (top-level `model`, `modelSettings.<id>.effortLevel`); the daemon snapshots that file before the switch and restores only those keys afterwards (`daemon/src/model/settings-guard.ts`), so the choice stays per chat.
+
+- Fixtures: `model-cc2.1.347-*` (fresh, confirm box, after confirm, declined, full-id box) and `effort-cc2.1.347-*` (fresh, mid, errors) in `fixtures/cc-contract/`, checked by `model-switch-contract-fixtures.test.ts` (`parseClaudeSwitchConfirm`, `readClaudeSwitchResult` in `daemon/src/agents/claude/model-switch.ts`).
+- Live scenarios (`daemon/scripts/cc-contract-model.ts`): `model_switch` (haiku -> sonnet, answers the "Switch model?" box, next turn runs on sonnet), `effort_switch` (next turn carries the new effort), `effort_error` (`/effort bogus` is read as a failure). Each checks that `settings.json` is unchanged afterwards. Select with `--only model` (all three) or by name; the AUQ session is not started when only model scenarios are asked for.
+- They run in a throwaway `CLAUDE_CONFIG_DIR` (`$TMPDIR/ccm-*`, deleted afterwards): the login is copied in (refused if the token expires within 20 min, never printed), `.claude.json` is trimmed to a trusted work dir, `settings.json` is `{theme: dark}`. Claude runs as `env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_EFFORT_LEVEL`. The user's real `~/.claude/settings.json` is never touched.
+- Found on 2.1.347: the "Switch model?" box shows only on a warm conversation (not on a fresh one); `/effort` never asked for confirmation; autocomplete does not swallow `/model sonnet`; editing `settings.json` from outside does not affect a running session (so restoring it is safe).
+
 ## Known limits
 
 - Preview panels are not shown in the chat (only the labels; the card says the preview is in the terminal). Claude Code draws no option descriptions in preview boxes.

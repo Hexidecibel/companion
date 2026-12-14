@@ -1,4 +1,6 @@
 import * as fs from 'fs';
+import type { SessionModelState } from './model/protocol';
+import type { TranscriptModelState } from './model/transcript-state';
 import {
   SessionIdentity,
   identityChanged,
@@ -1053,6 +1055,38 @@ export class SessionWatcher extends EventEmitter {
       this.codexIndexes.set(profile.id, idx);
     }
     return idx;
+  }
+
+  /**
+   * Model + effort per session for the summary (set by the model service,
+   * model/service.ts); absent = no model field.
+   */
+  modelStateFor?: (sessionId: string) => SessionModelState | null;
+
+  /** Model + effort recorded in the session's transcript (model/transcript-state.ts). */
+  transcriptModelStateFor(sessionId: string): TranscriptModelState | null {
+    const conv = this.resolveConversationForSession(sessionId)?.conv;
+    if (!conv) return null;
+    return transcriptCache.getSync(conv.path)?.modelState() ?? null;
+  }
+
+  /**
+   * The session is mid-turn (same rule as the summary's 'working'): not
+   * waiting (transcript / background-work overlay / pane box / startup
+   * prompt) and an activity is detected. False when nothing is known.
+   */
+  isSessionWorking(sessionId: string): boolean {
+    if (this.startupPrompts.has(sessionId)) return false;
+    const conv = this.resolveConversationForSession(sessionId)?.conv;
+    if (!conv) return false;
+    const messages = conv.cachedMessages;
+    const agent = this.agentForFile(conv.path);
+    const activity = messages ? agent.transcript.detectCurrentActivity(messages) : undefined;
+    const overlay = this.bgWork
+      ? this.bgWork.overlay(sessionId, conv.isWaitingForInput, messages, activity)
+      : { waiting: conv.isWaitingForInput };
+    if (overlay.waiting || this.freshPaneChoice(sessionId, conv.lastModified)) return false;
+    return !!(overlay.currentActivity || activity);
   }
 
   /** The account profile a tmux session runs under (default of its agent when unknown). */
@@ -3797,6 +3831,8 @@ export class SessionWatcher extends EventEmitter {
       latestRecap?: { text: string; timestamp: string };
       /** Only while waiting: needs_you (prompt / question) or done (reported back). */
       attention?: SummaryAttention;
+      /** Current model + effort (model/protocol.ts). */
+      model?: SessionModelState;
     }>;
     totalSessions: number;
     waitingCount: number;
@@ -3835,6 +3871,8 @@ export class SessionWatcher extends EventEmitter {
       latestRecap?: { text: string; timestamp: string };
       /** Only while waiting: needs_you (prompt / question) or done (reported back). */
       attention?: SummaryAttention;
+      /** Current model + effort (model/protocol.ts). */
+      model?: SessionModelState;
     }> = [];
 
     let waitingCount = 0;
@@ -3961,6 +3999,10 @@ export class SessionWatcher extends EventEmitter {
           ? { agent: this.agentFor(ts.name).id }
           : {}),
         ...this.profileFields(ts.name),
+        ...(() => {
+          const model = this.modelStateFor?.(ts.name);
+          return model ? { model } : {};
+        })(),
       });
     }
 

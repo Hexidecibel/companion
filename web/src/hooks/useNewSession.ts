@@ -50,11 +50,14 @@ export interface UseNewSessionResult {
 /**
  * `agent`: which coding agent a new session starts (default Claude Code).
  * `profileId`: a non-default account profile (the daemon checks it matches the agent).
+ * `modelChoice`: model / effort the session starts with (absent = the account default).
  */
 export function useNewSession(
   serverId: string,
   agent: CodingAgent = 'claude',
   profileId?: string,
+  /** Launch model / effort (`--model` / `--effort`; Codex `-m` / reasoning effort). */
+  modelChoice?: { model?: string; effort?: string },
 ): UseNewSessionResult {
   const [recents, setRecents] = useState<RecentDirectory[]>([]);
   const [recentsLoading, setRecentsLoading] = useState(true);
@@ -190,6 +193,8 @@ export function useNewSession(
         // Older daemons ignore the field and start Claude.
         ...(agent !== 'claude' ? { agent } : {}),
         ...(profileId ? { profileId } : {}),
+        ...(modelChoice?.model ? { model: modelChoice.model } : {}),
+        ...(modelChoice?.effort ? { effort: modelChoice.effort } : {}),
       });
 
       if (resp.success) {
@@ -209,7 +214,7 @@ export function useNewSession(
       setCreatingPath(null);
       return false;
     }
-  }, [serverId, agent, profileId]);
+  }, [serverId, agent, profileId, modelChoice?.model, modelChoice?.effort]);
 
   const applyFavoriteResult = useCallback(
     async (op: typeof addFavoriteDir, path: string): Promise<boolean> => {

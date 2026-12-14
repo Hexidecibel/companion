@@ -1,0 +1,9 @@
+{
+  "command": "/model haiku",
+  "confirm": {
+    "kind": "model",
+    "confirmKey": "1",
+    "yesLabel": "Yes, switch to Haiku 5.5"
+  },
+  "result": null
+}

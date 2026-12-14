@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { isValidEffort, isValidModelId } from '../model/catalog';
 import { HandlerContext, MessageHandler } from '../handler-context';
 import { DEFAULT_TOOL_CONFIG } from '../tool-config';
 import {
@@ -178,6 +179,9 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
             profileId?: string;
             /** Optional: 'default' = the agent's own approval prompts instead of bypass. */
             permissionMode?: string;
+            /** Optional launch model (alias / id / slug) and effort (model/protocol.ts). */
+            model?: string;
+            effort?: string;
           }
         | undefined;
       if (!createPayload?.workingDir) {
@@ -204,6 +208,22 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
         return;
       }
       const agent = spawnRef.agent;
+      const badModel =
+        (createPayload.model !== undefined &&
+          createPayload.model !== '' &&
+          !isValidModelId(createPayload.model)) ||
+        (createPayload.effort !== undefined &&
+          createPayload.effort !== '' &&
+          !isValidEffort(createPayload.effort));
+      if (badModel) {
+        ctx.send(client.ws, {
+          type: 'tmux_session_created',
+          success: false,
+          error: 'Invalid model or effort',
+          requestId,
+        });
+        return;
+      }
 
       const result = await createAgentSession(
         {
@@ -221,6 +241,8 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
           ...(createPayload.permissionMode === 'default'
             ? { permissionMode: 'default' as const }
             : {}),
+          ...(createPayload.model ? { model: createPayload.model } : {}),
+          ...(createPayload.effort ? { effort: createPayload.effort } : {}),
         }
       );
 
@@ -526,6 +548,13 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
                   : undefined;
             return keep ? { profileId: keep } : {};
           })(),
+          // Keep the model/effort the session runs with (same agent only).
+          ...(same && (prev.agent || 'claude') === (agentToKeep || 'claude')
+            ? {
+                ...(prev.model ? { model: prev.model } : {}),
+                ...(prev.effort ? { effort: prev.effort } : {}),
+              }
+            : {}),
         });
 
         const convSessions = ctx.watcher.getSessions();
@@ -625,6 +654,9 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
           permissionMode: savedConfig.permissionMode,
           ...(savedAgent ? { agent: savedAgent } : {}),
           ...launch,
+          ...(savedConfig.model || savedConfig.effort
+            ? { modelOpts: { model: savedConfig.model, effort: savedConfig.effort } }
+            : {}),
         }
       );
 
@@ -633,6 +665,8 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
           permissionMode: savedConfig.permissionMode,
           ...(savedAgent ? { agent: savedAgent } : {}),
           ...(savedProfile ? { profileId: savedProfile.id } : {}),
+          ...(savedConfig.model ? { model: savedConfig.model } : {}),
+          ...(savedConfig.effort ? { effort: savedConfig.effort } : {}),
         });
         if (savedAgent && savedConfig.startCli)
           ctx.watcher.noteSessionAgent(savedConfig.name, savedAgent);

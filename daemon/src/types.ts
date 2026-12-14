@@ -1,3 +1,4 @@
+import type { SessionModelState } from './model/protocol';
 import type { HeraldConfigBlock } from './herald/config';
 import type { SubagentStatus, SubagentSummary } from './subagents/protocol';
 export interface OriginCredential {
@@ -350,6 +351,9 @@ export interface TmuxSessionConfig {
   agent?: 'claude' | 'codex';
   /** Account profile when not the agent's default (recreate launches under it). */
   profileId?: string;
+  /** Model / effort the session runs with (launch choice, updated by a confirmed switch; recreate keeps it). */
+  model?: string;
+  effort?: string;
   // Git worktree metadata (set when session was created via worktree)
   isWorktree?: boolean;
   mainRepoDir?: string;
@@ -378,6 +382,8 @@ export interface SessionSummary {
    * ends by asking the user a question; 'done' = it just finished and reported.
    */
   attention?: SummaryAttention;
+  /** Current model + effort (model/protocol.ts); absent when unknown. */
+  model?: SessionModelState;
 }
 
 export type SummaryAttention = 'needs_you' | 'done';

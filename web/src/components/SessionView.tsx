@@ -50,6 +50,8 @@ import { ReviewShell } from './review/ReviewShell';
 import { ReviewHeaderButton } from './review/ReviewHeaderButton';
 import { useReviewSummary } from '../hooks/useReviewSummary';
 import { ProfileBadge } from './ProfilePicker';
+import { ModelChip } from './ModelChip';
+import type { SessionModelState } from '../types/model';
 
 const FileViewerModal = lazy(() => import('./FileViewerModal').then(m => ({ default: m.FileViewerModal })));
 
@@ -70,6 +72,8 @@ interface SessionViewProps {
   agent?: CodingAgent;
   /** Account profile label when not the default login (from the summary). */
   profileLabel?: string;
+  /** Model + effort from the summary (newer daemons): header chip. */
+  model?: SessionModelState;
   onToggleSidebar?: () => void;
   /** Extra header control next to Back (Mission Control "N need you" chip). */
   headerChip?: React.ReactNode;
@@ -91,6 +95,7 @@ export function SessionView({
   projectPath,
   agent,
   profileLabel,
+  model,
   onToggleSidebar,
   headerChip,
   style,
@@ -824,6 +829,7 @@ export function SessionView({
           </span>
         )}
         <ProfileBadge label={profileLabel} className="session-header-agent" />
+        <ModelChip serverId={serverId} sessionId={tmuxSessionName || sessionId} model={model} />
         {mobile ? mobileActionButtons : actionButtons}
       </div>
 

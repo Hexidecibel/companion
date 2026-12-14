@@ -790,3 +790,12 @@ The apps notice dead connections sooner and come back faster after the phone or 
 - Client dead-socket detection in ~40 s, where any inbound message counts as liveness; daemon pong timeout 60 s with a 15 s check
 - Diagnostics: clients send optional `clientInfo` on authenticate and a `client_reconnect_reason` message; richer daemon disconnect logs; `bin/conn-report` summarises them from the journal
 - Less polling: server summary every 15 s, tasks and work groups every 30 s, and none while the page is hidden
+
+## Per-session model + effort chooser (2026-12-14)
+Each chat shows its model and effort and can use its own, so different chats can run at different levels.
+
+- Model/effort chip in the session header; tap for a sheet with the available models and effort levels
+- Claude chats switch mid-session: `/model` and `/effort` are typed only when idle (queued when busy), the confirmation box is answered, the result is verified from the transcript, and the profile's settings.json `model`/`effortLevel` keys are restored so the switch stays per-chat
+- New Session panel picks model/effort at launch for Claude and Codex; saved with the session so recreate keeps them
+- Codex is read-only mid-session (shows state, applies to new sessions)
+- Live contract scenarios `model_switch` / `effort_switch` in `bin/test-cc-contract` with captured fixtures

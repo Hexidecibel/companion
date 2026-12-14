@@ -1,0 +1,9 @@
+{
+  "command": "/effort high",
+  "confirm": null,
+  "result": {
+    "ok": true,
+    "effort": "high",
+    "text": "Set effort level to high (saved as your default for new sessions): Comprehensive implementation with extensive testing and documentation"
+  }
+}

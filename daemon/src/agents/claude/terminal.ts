@@ -26,17 +26,28 @@ import type {
   ChoiceKeyPlan,
   ChoiceRequest,
   KeyStep,
+  LaunchModelOpts,
   StartupPaneState,
 } from '../types';
+import { isValidModelId } from '../../model/catalog';
 
 /** Permission modes the app may start Claude with (`claude --permission-mode`). */
 export type ClaudePermissionMode = 'bypassPermissions';
 
 /** The shell line typed into a new session to start Claude. */
-export function claudeCommand(permissionMode?: ClaudePermissionMode): string {
-  return permissionMode === 'bypassPermissions'
-    ? 'claude --permission-mode bypassPermissions'
-    : 'claude';
+/** Efforts `claude --effort` accepts ('auto' = no flag). */
+const CLAUDE_LAUNCH_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+export function claudeCommand(
+  permissionMode?: ClaudePermissionMode,
+  opts?: LaunchModelOpts
+): string {
+  const parts = ['claude'];
+  if (permissionMode === 'bypassPermissions') parts.push('--permission-mode bypassPermissions');
+  if (opts?.model && isValidModelId(opts.model)) parts.push(`--model ${opts.model}`);
+  if (opts?.effort && CLAUDE_LAUNCH_EFFORTS.includes(opts.effort))
+    parts.push(`--effort ${opts.effort}`);
+  return parts.join(' ');
 }
 
 /**

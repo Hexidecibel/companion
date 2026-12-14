@@ -17,6 +17,7 @@ import { registerProfileHandlers } from './profiles';
 import { registerProjectDirHandlers } from './project-dirs';
 import { registerThreadHandlers } from './threads';
 import { registerConnectionHandlers } from './connection';
+import { registerModelHandlers } from './model';
 import { wrapInteractionHandlers } from './interaction';
 
 export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHandler> {
@@ -40,6 +41,7 @@ export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHan
     registerProjectDirHandlers(ctx),
     registerThreadHandlers(ctx),
     registerConnectionHandlers(ctx),
+    registerModelHandlers(ctx),
   ];
   for (const mod of modules) {
     for (const [type, handler] of Object.entries(mod)) {

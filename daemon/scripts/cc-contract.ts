@@ -35,6 +35,7 @@ import {
 } from '../src/agents/claude/auq-contract';
 import { defaultAgent } from '../src/agents';
 import { stripAnsi } from '../src/prompt-guard';
+import { MODEL_SCENARIOS, runModelScenarios } from './cc-contract-model';
 
 // ---------------------------------------------------------------- spec ----
 
@@ -735,7 +736,10 @@ async function main(): Promise<void> {
   const injector = new InputInjector(SESSION);
   let ok = false;
   try {
-    if (!(await start(injector))) {
+    const auqWanted = !only || SCENARIOS.some((s) => only.some((o) => s.name.includes(o)));
+    if (!auqWanted) {
+      /* model scenarios only */
+    } else if (!(await start(injector))) {
       fail('start', 'Claude prompt ready', stripAnsi(capture()));
     } else {
       for (const s of SCENARIOS) {
@@ -747,6 +751,16 @@ async function main(): Promise<void> {
         }
       }
     }
+    // Model / effort switching: own throwaway CLAUDE_CONFIG_DIR (cc-contract-model.ts).
+    await runModelScenarios({
+      log,
+      fail,
+      outDir,
+      ver,
+      wanted: (name) =>
+        !only ||
+        only.some((o) => name.includes(o) || (o === 'model' && MODEL_SCENARIOS.includes(name))),
+    });
     log(`away_summary: ${checkAwaySummary(ver)}`);
     ok = failures.length === 0;
   } finally {

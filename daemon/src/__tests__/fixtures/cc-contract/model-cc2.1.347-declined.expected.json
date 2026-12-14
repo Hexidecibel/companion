@@ -1,0 +1,8 @@
+{
+  "command": "/model sonnet",
+  "confirm": null,
+  "result": {
+    "ok": false,
+    "text": "Kept model as Haiku 5.5"
+  }
+}

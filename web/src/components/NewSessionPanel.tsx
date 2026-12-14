@@ -4,6 +4,7 @@ import { isMobileViewport } from '../utils/platform';
 import type { CodingAgent } from '../types';
 import { AgentPicker, readStoredAgent, writeStoredAgent } from './AgentPicker';
 import { ProfilePicker, pickProfile, readStoredProfile, writeStoredProfile } from './ProfilePicker';
+import { LaunchModelPicker, readStoredLaunchModel, writeStoredLaunchModel, type LaunchModelChoice } from './LaunchModelPicker';
 import { useProfiles } from '../hooks/useProfiles';
 import type { AccountProfileInfo } from '../types/profiles';
 
@@ -78,6 +79,14 @@ export function NewSessionPanel({
     writeStoredProfile(serverId, p.id);
     pickAgent(p.agent);
   };
+  // Model / effort for new sessions, remembered per agent.
+  const [launchModels, setLaunchModels] = useState<Partial<Record<CodingAgent, LaunchModelChoice>>>({});
+  const launchModel = launchModels[effectiveAgent] ?? readStoredLaunchModel(serverId, effectiveAgent);
+  const pickLaunchModel = (v: LaunchModelChoice) => {
+    setLaunchModels((prev) => ({ ...prev, [effectiveAgent]: v }));
+    writeStoredLaunchModel(serverId, effectiveAgent, v);
+  };
+  const launchProfileId = profile && !profile.isDefault ? profile.id : undefined;
   const {
     recents,
     recentsLoading,
@@ -98,7 +107,7 @@ export function NewSessionPanel({
     createFromRecent,
     navigateToInput,
     reset,
-  } = useNewSession(serverId, effectiveAgent, profile && !profile.isDefault ? profile.id : undefined);
+  } = useNewSession(serverId, effectiveAgent, launchProfileId, launchModel);
 
   const mobile = isMobileViewport();
 
@@ -455,6 +464,14 @@ export function NewSessionPanel({
       ) : (
         <AgentPicker value={agent} onChange={pickAgent} disabled={creating} />
       )}
+      <LaunchModelPicker
+        serverId={serverId}
+        agent={effectiveAgent}
+        profileId={launchProfileId}
+        value={launchModel}
+        onChange={pickLaunchModel}
+        disabled={creating}
+      />
 
       {error && <div className="new-session-error">{error}</div>}
 

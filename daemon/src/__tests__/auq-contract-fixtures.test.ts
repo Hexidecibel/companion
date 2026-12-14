@@ -13,7 +13,7 @@ import { KNOWN_AUQ_FOOTERS, auqContractView, contractJson } from '../agents/clau
 const DIR = path.join(__dirname, 'fixtures', 'cc-contract');
 const cases = fs
   .readdirSync(DIR)
-  .filter((f) => f.endsWith('.txt'))
+  .filter((f) => f.startsWith('auq-') && f.endsWith('.txt'))
   .sort();
 
 describe('Claude Code AskUserQuestion contract fixtures', () => {

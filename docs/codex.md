@@ -14,3 +14,7 @@ env -u TMUX -u TMUX_PANE node daemon/scripts/codex-parity-probe.js --tmux-tmpdir
 env -u TMUX -u TMUX_PANE node daemon/scripts/codex-control-probe.js --tmux-tmpdir $T [--trust-only]   # control + isolation / trust / first message
 bin/herald-sandbox --instance probe stop; rm -rf $T $W
 ```
+
+### Model / effort per session
+
+The New Session panel can pick a model and reasoning effort for Codex; it launches with `-m <model> -c model_reasoning_effort=<effort>` and the choice is kept in the session's TmuxSessionConfig (recreate keeps it). Current state comes from the rollout `turn_context` and the pane footer (`daemon/src/agents/codex/model-footer.ts`). Switching a running Codex session is not supported (`canSwitch: false`, "applies to new Codex sessions"); the Claude switch flow is in `daemon/src/model/service.ts` and docs/cc-contract-tests.md section 3.

@@ -1,4 +1,5 @@
 import { impact } from './impact/state';
+import { ClaudeModelTracker, type TranscriptModelState } from './model/transcript-state';
 import * as fs from 'fs';
 import {
   ConversationMessage,
@@ -2244,7 +2245,13 @@ export class ConversationAccumulator {
   private dependents = new Map<string, number[]>();
   private assembled: ConversationMessage[] | null = null;
   private taskAcc = new TaskAccumulator();
+  private modelTracker = new ClaudeModelTracker();
   private compactions: CompactionMark[] = [];
+
+  /** Model + effort of the last turn and any /model or /effort since. */
+  modelState(): TranscriptModelState | null {
+    return this.modelTracker.state();
+  }
 
   /** Non-blank lines seen (== detectCompaction's `lastLine`). */
   get lineCount(): number {
@@ -2271,6 +2278,7 @@ export class ConversationAccumulator {
       }
       if (!entry) continue;
       this.taskAcc.add(entry);
+      this.modelTracker.add(entry);
       try {
         const timestamp = entry.timestamp ? new Date(entry.timestamp).getTime() : Date.now();
         if (entry.message?.content && Array.isArray(entry.message.content)) {

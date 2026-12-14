@@ -6,6 +6,7 @@ import * as path from 'path';
 import { startTmuxSession } from './tmux-server';
 import { getAgentAdapter, type AgentId } from './agents';
 import type { ClaudePermissionMode } from './agents/claude/terminal';
+import type { LaunchModelOpts } from './agents/types';
 import { isShellSafePath } from './profiles/registry';
 
 // Launch line + permission modes live in the agent adapter (agents/claude/terminal.ts).
@@ -148,6 +149,8 @@ export class TmuxManager {
        * environment or argv. Must pass `isShellSafePath`.
        */
       envFile?: string;
+      /** Launch-time model / effort (agents/types.ts LaunchModelOpts). */
+      modelOpts?: LaunchModelOpts;
       /** Typed instead of the agent's launch command (e.g. a login command). */
       command?: string;
       /** false: no COMPANION_APP tag, so the watcher never treats it as a coding session. */
@@ -191,7 +194,11 @@ export class TmuxManager {
           '-t',
           safeName,
           withEnvFile(
-            opts.command ?? getAgentAdapter(opts.agent).terminal.launchCommand(opts.permissionMode),
+            opts.command ??
+              getAgentAdapter(opts.agent).terminal.launchCommand(
+                opts.permissionMode,
+                opts.modelOpts
+              ),
             opts.envFile
           ),
           'Enter',

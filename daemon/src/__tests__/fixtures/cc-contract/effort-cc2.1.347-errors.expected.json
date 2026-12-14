@@ -1,0 +1,8 @@
+{
+  "command": "/effort bogus",
+  "confirm": null,
+  "result": {
+    "ok": false,
+    "text": "Unknown option: bogus. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]"
+  }
+}

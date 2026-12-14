@@ -16,6 +16,7 @@ import type { HeraldVoiceService } from './herald/voice/service';
 import type { HeraldTriggerService } from './herald/trigger';
 import type { ReviewService } from './review/service';
 import type { StuckDetector } from './stuck/detector';
+import type { ModelService } from './model/service';
 import { DaemonConfig, OriginCredential, TmuxSessionConfig, WebSocketResponse } from './types';
 import type { ClientInfo } from './connection/protocol';
 
@@ -101,6 +102,8 @@ export interface HandlerContext {
   heraldTrigger: HeraldTriggerService | null;
   review: ReviewService | null;
   stuck: StuckDetector | null;
+  /** Per-session model / effort (model/service.ts); absent in tests. */
+  model?: ModelService | null;
   /** Codex-app thread tools (docs/codex-app-compat.md); absent in tests. */
   threads?: ThreadService | null;
 
@@ -130,7 +133,13 @@ export interface HandlerContext {
     name: string,
     workingDir: string,
     startCli?: boolean,
-    opts?: { permissionMode?: 'bypassPermissions'; agent?: 'claude' | 'codex'; profileId?: string }
+    opts?: {
+      permissionMode?: 'bypassPermissions';
+      agent?: 'claude' | 'codex';
+      profileId?: string;
+      model?: string;
+      effort?: string;
+    }
   ) => void;
   saveTmuxSessionConfigs: () => void;
   getProjectRoot: (sessionId?: string) => string | null;

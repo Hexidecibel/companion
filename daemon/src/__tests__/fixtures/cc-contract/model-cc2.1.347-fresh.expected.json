@@ -1,0 +1,9 @@
+{
+  "command": "/model sonnet",
+  "confirm": null,
+  "result": {
+    "ok": true,
+    "modelLabel": "Sonnet 5.5",
+    "text": "Set model to Sonnet 5.5 and saved as your default for new sessions"
+  }
+}

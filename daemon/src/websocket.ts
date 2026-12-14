@@ -1,3 +1,4 @@
+import { isValidEffort, isValidModelId } from './model/catalog';
 import { logRecv, logSend } from './ws-log';
 import { WebSocket, WebSocketServer } from 'ws';
 import { IncomingMessage, Server, ServerResponse } from 'http';
@@ -73,6 +74,9 @@ import { registerSetupHandlers } from './handlers/setup';
 import { updatesDir } from './update-feed';
 import { lanAddresses } from './mdns';
 import { resolveVoiceUrl } from './herald/config';
+import { ModelService } from './model/service';
+import { parseCodexStatusLine } from './agents/codex/model-footer';
+import { SESSION_MODEL_EVENT } from './model/protocol';
 import { BackgroundWorkMonitor, PANE_APPROVAL_ACTIVITY } from './background-work';
 import {
   formatClientInfoLine,
@@ -149,6 +153,7 @@ export class WebSocketHandler {
   private heraldTrigger: HeraldTriggerService;
   private review: ReviewService | null = null;
   private stuck: StuckDetector | null = null;
+  private model: ModelService | null = null;
   private subagentAlerts: SubagentAlerts | null = null;
   private identity: DaemonIdentity;
   private devices: DeviceRegistry;
@@ -271,6 +276,7 @@ export class WebSocketHandler {
       this.herald.setReview({ digest: (id, scope) => review.digest(id, scope) });
     }
 
+    this.model = this.createModelService();
     this.stuck = this.createStuck();
     if (this.stuck && this.subAgentWatcher?.tracker) {
       const stuck = this.stuck;
@@ -436,6 +442,15 @@ export class WebSocketHandler {
         else this.deferredIdle.delete(raw.sessionId);
       }
       this.handleStatusChange(data);
+      // Model chip: a pending switch runs on the idle edge; else refresh the state.
+      if (raw.sessionId && this.model) {
+        try {
+          if (data.isWaitingForInput) void this.model.onIdle(raw.sessionId).catch(() => undefined);
+          else this.model.refresh(raw.sessionId);
+        } catch (err) {
+          console.error('[model] state refresh failed:', err);
+        }
+      }
     });
 
     // A pane-only AskUserQuestion box appeared (nothing reaches the transcript).
@@ -582,6 +597,7 @@ export class WebSocketHandler {
       heraldTrigger: this.heraldTrigger,
       review: this.review,
       stuck: this.stuck,
+      model: this.model,
 
       send: (ws, response) => this.send(ws, response),
       broadcast: (type, payload, sessionId) => this.broadcast(type, payload, sessionId),
@@ -617,7 +633,7 @@ export class WebSocketHandler {
         n: string,
         d: string,
         c?: boolean,
-        o?: { permissionMode?: 'bypassPermissions'; agent?: 'claude' | 'codex' }
+        o?: Parameters<WebSocketHandler['storeTmuxSessionConfig']>[3]
       ) => this.storeTmuxSessionConfig(n, d, c, o),
       sessionNameStore: this.sessionNameStore,
       watcher: this.watcher,
@@ -890,6 +906,37 @@ export class WebSocketHandler {
     }
   }
 
+  /** Per-session model / effort chooser (model/service.ts). */
+  private createModelService(): ModelService {
+    const svc = new ModelService({
+      agentOf: (id) => (this.watcher.agentFor?.(id)?.id === 'codex' ? 'codex' : 'claude'),
+      configDirOf: (id) => this.watcher.profileFor?.(id)?.home,
+      transcriptState: (id) => this.watcher.transcriptModelStateFor?.(id),
+      launchConfig: (id) => {
+        const c = this.tmuxSessionConfigs.get(id);
+        return c ? { model: c.model, effort: c.effort } : undefined;
+      },
+      saveConfig: (id, v) => {
+        const c = this.tmuxSessionConfigs.get(id);
+        if (!c) return;
+        if (isValidModelId(v.model)) c.model = v.model;
+        if (isValidEffort(v.effort)) c.effort = v.effort;
+        this.saveTmuxSessionConfigs();
+      },
+      isWorking: (id) => this.watcher.isSessionWorking?.(id) ?? false,
+      sessionExists: (id) => this.injector.checkSessionExists(id),
+      send: (id, text) => this.injector.sendInputDetailed(text, id),
+      capture: (id, lines) => this.injector.captureTmuxPane(id, lines, { ansi: true }),
+      pressKey: (id, key) => this.injector.sendKeypress(key, id),
+      hasChoiceBox: (id, pane) =>
+        !!this.watcher.agentFor?.(id)?.terminal.detectActiveChoicePrompt(pane),
+      codexFooter: (pane) => parseCodexStatusLine(pane),
+      broadcast: (sessionId, state) => this.broadcast(SESSION_MODEL_EVENT, { sessionId, state }),
+    });
+    this.watcher.modelStateFor = (id) => svc.stateFor(id);
+    return svc;
+  }
+
   private storeTmuxSessionConfig(
     name: string,
     workingDir: string,
@@ -898,6 +945,8 @@ export class WebSocketHandler {
       permissionMode?: 'bypassPermissions';
       agent?: 'claude' | 'codex';
       profileId?: string;
+      model?: string;
+      effort?: string;
     } = {}
   ): void {
     this.tmuxSessionConfigs.set(name, {
@@ -910,6 +959,8 @@ export class WebSocketHandler {
       ...(opts.profileId && !this.watcher.profiles?.get(opts.profileId)?.isDefault
         ? { profileId: opts.profileId }
         : {}),
+      ...(isValidModelId(opts.model) ? { model: opts.model } : {}),
+      ...(isValidEffort(opts.effort) ? { effort: opts.effort } : {}),
     });
     this.saveTmuxSessionConfigs();
     console.log(`WebSocket: Stored tmux session config for "${name}" (${workingDir})`);
@@ -1881,5 +1932,6 @@ export class WebSocketHandler {
     this.review?.shutdown();
     this.stuck?.shutdown();
     this.subagentAlerts?.dispose();
+    this.model?.dispose();
   }
 }

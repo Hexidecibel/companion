@@ -22,6 +22,7 @@
  * valid. A pending approval is NOT in the file: the rollout just ends with a
  * call that has no output, which is reported as `running`.
  */
+import { CodexModelTracker, type TranscriptModelState } from '../../model/transcript-state';
 import * as fs from 'fs';
 import type { CompactionEvent, ConversationMessage, TaskItem, ToolCall } from '../../types';
 
@@ -375,6 +376,12 @@ export class CodexAccumulator {
   private turnStart = 0;
   private seq = 0;
   meta: CodexSessionMeta | null = null;
+  private modelTracker = new CodexModelTracker();
+
+  /** Model + effort of the last turn_context / thread settings. */
+  modelState(): TranscriptModelState | null {
+    return this.modelTracker.state();
+  }
 
   get lineCount(): number {
     return this.lines;
@@ -390,6 +397,7 @@ export class CodexAccumulator {
       this.lines++;
       if (!e || typeof e !== 'object') continue;
       try {
+        this.modelTracker.add(e);
         this.add(e as Rec);
       } catch {
         // one odd record never breaks the transcript

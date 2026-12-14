@@ -23,6 +23,8 @@ import { withEnvFile, type TmuxManager, type ClaudePermissionMode } from './tmux
 import { DEFAULT_AGENT_ID, getAgentAdapter, listAgentIds, type AgentId } from './agents';
 import { stripAnsi } from './prompt-guard';
 import type { AgentProfile, ProfileRegistry } from './profiles/registry';
+import type { LaunchModelOpts } from './agents/types';
+import { isValidEffort, isValidModelId } from './model/catalog';
 
 /** The permission mode app-spawned sessions run in. */
 export const SPAWN_PERMISSION_MODE: ClaudePermissionMode = 'bypassPermissions';
@@ -35,7 +37,13 @@ export interface SessionSpawnDeps {
     name: string,
     workingDir: string,
     startCli?: boolean,
-    opts?: { permissionMode?: ClaudePermissionMode; agent?: AgentId; profileId?: string }
+    opts?: {
+      permissionMode?: ClaudePermissionMode;
+      agent?: AgentId;
+      profileId?: string;
+      model?: string;
+      effort?: string;
+    }
   ) => void;
   sessionNameStore: {
     get(name: string): string | undefined;
@@ -76,9 +84,10 @@ export interface SessionSpawnResult {
 export function launchLineFor(
   agent: AgentId,
   permissionMode: ClaudePermissionMode | undefined,
-  envFile?: string
+  envFile?: string,
+  model?: LaunchModelOpts
 ): string {
-  return withEnvFile(getAgentAdapter(agent).terminal.launchCommand(permissionMode), envFile);
+  return withEnvFile(getAgentAdapter(agent).terminal.launchCommand(permissionMode, model), envFile);
 }
 
 export function dirToFriendlyName(dirPath: string): string {
@@ -208,6 +217,9 @@ export async function createAgentSession(
     profile?: AgentProfile;
     /** 'default' = the agent's own approval prompts (no bypass). */
     permissionMode?: 'default' | ClaudePermissionMode;
+    /** Launch-time model / effort (validated: model/catalog.ts). */
+    model?: string;
+    effort?: string;
   },
   opts: { sleep?: (ms: number) => Promise<void> } = {}
 ): Promise<SessionSpawnResult> {
@@ -227,10 +239,15 @@ export async function createAgentSession(
   const permissionMode =
     startCli && req.permissionMode !== 'default' ? SPAWN_PERMISSION_MODE : undefined;
   const launch = await agentLaunchOpts(agent, req.profile, deps.watcher);
+  const modelOpts: LaunchModelOpts = {
+    ...(isValidModelId(req.model) ? { model: req.model } : {}),
+    ...(isValidEffort(req.effort) ? { effort: req.effort } : {}),
+  };
   const result = await deps.tmux.createSession(sessionName, req.workingDir, startCli, {
     permissionMode,
     ...(agent !== DEFAULT_AGENT_ID ? { agent } : {}),
     ...launch,
+    ...(modelOpts.model || modelOpts.effort ? { modelOpts } : {}),
   });
   if (!result.success) return { success: false, error: result.error };
   // Tell the watcher at once (before the launch check's few seconds): a
@@ -253,6 +270,7 @@ export async function createAgentSession(
     permissionMode,
     ...(agent !== DEFAULT_AGENT_ID ? { agent } : {}),
     ...(profile ? { profileId: profile.id } : {}),
+    ...modelOpts,
   });
   if (!deps.sessionNameStore.get(sessionName)) {
     deps.sessionNameStore.set(sessionName, dirToFriendlyName(req.workingDir));
@@ -263,7 +281,9 @@ export async function createAgentSession(
     success: true,
     sessionName,
     friendlyName: deps.sessionNameStore.get(sessionName) || dirToFriendlyName(req.workingDir),
-    ...(startCli ? { launchLine: launchLineFor(agent, permissionMode, launch.envFile) } : {}),
+    ...(startCli
+      ? { launchLine: launchLineFor(agent, permissionMode, launch.envFile, modelOpts) }
+      : {}),
   };
 }
 

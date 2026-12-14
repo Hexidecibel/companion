@@ -61,10 +61,12 @@ import type {
   ChoiceKeyPlan,
   ChoiceRequest,
   KeyStep,
+  LaunchModelOpts,
   PermissionPrompt,
   StartupPaneState,
   TextChoicePrompt,
 } from '../types';
+import { isValidEffort, isValidModelId } from '../../model/catalog';
 
 /**
  * The app's spawn mode. Companion starts Claude with
@@ -78,10 +80,16 @@ import type {
  */
 export type CodexPermissionMode = 'bypassPermissions';
 
-export function codexCommand(permissionMode?: CodexPermissionMode): string {
-  return permissionMode === 'bypassPermissions'
-    ? 'codex --dangerously-bypass-approvals-and-sandbox'
-    : 'codex';
+export function codexCommand(permissionMode?: CodexPermissionMode, opts?: LaunchModelOpts): string {
+  const parts = ['codex'];
+  if (permissionMode === 'bypassPermissions')
+    parts.push('--dangerously-bypass-approvals-and-sandbox');
+  if (opts?.model && isValidModelId(opts.model)) parts.push(`-m ${opts.model}`);
+  // No effort flag in 0.175; `-c` is deprecated but still the only launch-time way.
+  if (opts?.effort && isValidEffort(opts.effort) && opts.effort !== 'auto') {
+    parts.push(`-c model_reasoning_effort=${opts.effort}`);
+  }
+  return parts.join(' ');
 }
 
 const QUESTION_RE = /^(Would you like to .+\?|Do you want to .+\?|Allow .+\?|Approve .+\?)\s*$/i;
