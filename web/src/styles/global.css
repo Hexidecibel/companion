@@ -9836,6 +9836,88 @@ button.status-line-main {
   }
 }
 
+/* Mobile session header: every control keeps a >= 40px touch target. On
+   phones Back shrinks to its arrow, the needs-you chip to its count and the
+   profile badge ellipsizes, so the row fits at 360px with a long profile. */
+.session-header-mobile {
+  gap: 6px;
+}
+.session-header-mobile .mobile-back-btn {
+  min-width: 40px;
+  min-height: 40px;
+  justify-content: center;
+}
+.session-header-mobile .session-header-btn,
+.session-header-mobile .needs-you-chip {
+  min-height: 40px;
+}
+.session-header-mobile .session-header-gear {
+  min-width: 40px;
+  min-height: 40px;
+}
+.session-header-mobile .session-agent-label {
+  flex-shrink: 0;
+}
+/* Content-sized basis (not 0) so the profile badge, not the actions, gives way. */
+.session-header-mobile > .session-header-actions {
+  flex: 1 1 auto;
+}
+.session-header-mobile .session-profile-badge {
+  /* Gives way long before the action cluster (which would scroll). */
+  flex: 0 100 auto;
+  min-width: 2.5em;
+  margin-left: 0;
+}
+@media (max-width: 480px) {
+  .session-header-mobile .mobile-back-btn {
+    padding: 0;
+  }
+  .session-header-mobile .mobile-back-label,
+  .session-header-mobile .needs-you-chip__label {
+    display: none;
+  }
+  .session-header-mobile .needs-you-chip {
+    padding: 0 8px;
+  }
+}
+
+/* Mobile status row: status line on the left, model chip + Tools on the right.
+   Shown even with no status so the two controls are always reachable. */
+.session-subbar-mobile {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex-shrink: 0;
+  padding-right: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+.session-subbar-status {
+  flex: 1;
+  min-width: 0;
+}
+.session-subbar-status .waiting-banner {
+  min-height: 44px;
+  border-bottom: none;
+}
+.session-subbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 0;
+}
+.session-subbar-controls .session-header-btn {
+  min-height: 40px;
+}
+.session-subbar-controls .session-model-chip {
+  min-height: 40px;
+  margin-left: 0;
+  padding: 0 10px;
+  font-size: 12px;
+  max-width: 11em;
+}
+
 /* ========================================
    Settings Modal (session-level toggles)
    ======================================== */
@@ -10441,6 +10523,12 @@ button.status-line-main {
   vertical-align: middle;
   flex-shrink: 1;
   min-width: 0;
+}
+.session-model-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .session-model-chip:hover {
   color: #f3f4f6;

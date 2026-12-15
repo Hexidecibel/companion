@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface OverflowMenuItem {
@@ -10,6 +10,52 @@ export interface OverflowMenuItem {
   /** Highlight as active (e.g. an open/toggled view) */
   active?: boolean;
   disabled?: boolean;
+}
+
+export interface MenuPlacement {
+  top: number;
+  left: number;
+  /** Set when the menu is taller than the room it has (it then scrolls). */
+  maxHeight?: number;
+}
+
+interface Box { top: number; bottom: number; left: number; right: number }
+
+const GAP = 4;
+const MARGIN = 8;
+
+/**
+ * Where to put a dropdown of `menu` size for a trigger at `trigger`, inside a
+ * viewport of `vp` (the visual viewport: it shrinks when the keyboard is up).
+ * Right-aligned under the trigger by default, nudged in from either edge; it
+ * opens upward when there is more room above, and gets a max height (scroll)
+ * when it fits neither way.
+ */
+export function placeMenu(
+  trigger: Box,
+  menu: { width: number; height: number },
+  vp: { width: number; height: number; top?: number },
+): MenuPlacement {
+  const vTop = vp.top ?? 0;
+  const vBottom = vTop + vp.height;
+  const maxLeft = vp.width - MARGIN - menu.width;
+  const left = Math.max(MARGIN, Math.min(trigger.right - menu.width, maxLeft));
+  const below = vBottom - MARGIN - (trigger.bottom + GAP);
+  const above = trigger.top - GAP - (vTop + MARGIN);
+  if (menu.height <= below) return { top: trigger.bottom + GAP, left };
+  if (menu.height <= above) return { top: trigger.top - GAP - menu.height, left };
+  if (above > below) {
+    const h = Math.max(0, above);
+    return { top: trigger.top - GAP - h, left, maxHeight: h };
+  }
+  return { top: trigger.bottom + GAP, left, maxHeight: Math.max(0, below) };
+}
+
+function visualViewportBox(): { width: number; height: number; top: number } {
+  const vv = window.visualViewport;
+  return vv
+    ? { width: Math.min(vv.width, window.innerWidth), height: vv.height, top: vv.offsetTop }
+    : { width: window.innerWidth, height: window.innerHeight, top: 0 };
 }
 
 interface HeaderOverflowMenuProps {
@@ -34,21 +80,43 @@ interface HeaderOverflowMenuProps {
  */
 export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [pos, setPos] = useState<MenuPlacement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Anchor the menu to the trigger: top-right aligned under the button.
+  // Anchor the menu to the trigger, kept fully inside the visible viewport.
+  // The menu first renders hidden so its real size can be measured.
+  const place = useCallback(() => {
+    const el = triggerRef.current;
+    const menu = menuRef.current;
+    if (!el || !menu) return;
+    const r = el.getBoundingClientRect();
+    setPos(placeMenu(
+      { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+      { width: menu.offsetWidth, height: menu.scrollHeight },
+      visualViewportBox(),
+    ));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    place();
+  }, [open, place]);
+
+  // The keyboard opening/closing resizes the visual viewport: re-place.
   useEffect(() => {
     if (!open) return;
-    const el = triggerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    setPos({
-      top: rect.bottom + 4,
-      right: Math.max(window.innerWidth - rect.right, 8),
-    });
-  }, [open]);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', place);
+    window.addEventListener('resize', place);
+    return () => {
+      vv?.removeEventListener('resize', place);
+      window.removeEventListener('resize', place);
+    };
+  }, [open, place]);
 
   // Outside tap / scroll / Escape close handling (matches ContextMenu).
   useEffect(() => {
@@ -62,7 +130,11 @@ export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    const handleScroll = () => setOpen(false);
+    const handleScroll = (e: Event) => {
+      // Scrolling the menu itself (when it has a max height) keeps it open.
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
 
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('touchstart', handlePointerDown);
@@ -100,13 +172,15 @@ export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
           '⋮'
         )}
       </button>
-      {open && pos &&
+      {open &&
         createPortal(
           <div
             ref={menuRef}
-            className="context-menu"
+            className="context-menu header-overflow-menu"
             role="menu"
-            style={{ top: pos.top, right: pos.right }}
+            style={pos
+              ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight, overflowY: pos.maxHeight != null ? 'auto' : undefined }
+              : { top: 0, left: 0, visibility: 'hidden' }}
           >
             {items.map((item) => (
               <button

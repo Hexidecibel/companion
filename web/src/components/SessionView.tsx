@@ -718,8 +718,9 @@ export function SessionView({
     </div>
   );
 
-  // Mobile: a single compact top-header row holds the action cluster, in order:
-  //   Back · Terminal · Plan · Bookmarks · [Tools ▾] · ⚙(Settings)
+  // Mobile: a compact top-header row holds, in order:
+  //   Back · needs-you · Codex · profile · Terminal · Plan · Bookmarks · ⚙(Settings)
+  // and the status row below it ends with [model chip] [Tools ▾].
   // Terminal/Plan/Bookmarks render
   // only under their existing conditions. The "Tools" control reuses the
   // HeaderOverflowMenu as a labeled dropdown holding the lower-frequency
@@ -774,16 +775,78 @@ export function SessionView({
   ];
 
   // Mobile top-row action cluster (right of Back). Single compact row that must
-  // never overflow off-screen; the gear stays pinned visible at the end.
+  // never overflow off-screen; the gear stays pinned visible at the end. The
+  // Tools dropdown and the model chip live in the status row below
+  // (.session-subbar-mobile) so every control here keeps a full touch target.
   const mobileActionButtons = (
     <div className="session-header-actions">
       {transientButtons}
       {mobilePlanButton}
       {mobileBookmarksButton}
-      <HeaderOverflowMenu items={mobileToolsItems} label="Tools" />
       {gearButton}
     </div>
   );
+
+  const modelChip = (
+    <ModelChip serverId={serverId} sessionId={tmuxSessionName || sessionId} model={model} />
+  );
+
+  // Activity row: WaitingIndicator + WorkGroupBar (null when neither shows).
+  const statusBars = (() => {
+    // Background agents only: the dispatch bar / header chip already says "N running"
+    // (and opens the panel), so don't repeat it in the status bar.
+    const agentsOnlyBackground = !!status?.backgroundWork &&
+      status.backgroundWork.agents > 0 && status.backgroundWork.shells === 0 &&
+      !status.isWaitingForInput && !status.feedbackPrompt && totalAgents > 0;
+    const hasWaiting = !!status && !agentsOnlyBackground && (
+      !!status.feedbackPrompt ||
+      status.isWaitingForInput ||
+      !!status.currentActivity
+    );
+    const hasWorkGroup = !!workGroup && (
+      workGroup.status === 'active' ||
+      workGroup.status === 'merging' ||
+      workGroup.status === 'completed' ||
+      workGroup.status === 'failed'
+    );
+
+    const waitingCell = hasWaiting ? (
+      <div className="session-bars-cell">
+        <WaitingIndicator
+          status={status}
+          serverId={serverId}
+          sessionId={sessionId}
+          tmuxSessionName={tmuxSessionName}
+          highlights={highlights}
+          turn={turn}
+          runningAgents={runningCount}
+          projectPath={projectPath}
+          canCancel={!!(status?.isRunning && !status?.isWaitingForInput && tmuxSessionName)}
+          onCancel={handleCancel}
+        />
+      </div>
+    ) : null;
+
+    const workGroupCell = (hasWorkGroup && workGroup) ? (
+      <div className="session-bars-cell">
+        <WorkGroupBar
+          group={workGroup}
+          onClick={() => setShowWorkGroupPanel(true)}
+        />
+      </div>
+    ) : null;
+
+    // Activity row: only when there's an active status or work group to show.
+    // Desktop renders it above the messages; mobile inside .session-subbar-mobile,
+    // next to the model chip and the Tools dropdown.
+    if (!hasWaiting && !hasWorkGroup) return null;
+    return (
+      <div className="session-bars-row">
+        {waitingCell}
+        {workGroupCell}
+      </div>
+    );
+  })();
 
   return (
     <ReviewProvider
@@ -806,7 +869,8 @@ export function SessionView({
               title="Back"
               aria-label="Back"
             >
-              <span className="back-arrow">{'\u2190'}</span> Back
+              <span className="back-arrow" aria-hidden="true">{'\u2190'}</span>
+              <span className="mobile-back-label">Back</span>
             </button>
           ) : (
             <button
@@ -829,11 +893,25 @@ export function SessionView({
           </span>
         )}
         <ProfileBadge label={profileLabel} className="session-header-agent" />
-        <ModelChip serverId={serverId} sessionId={tmuxSessionName || sessionId} model={model} />
+        {!mobile && modelChip}
         {mobile ? mobileActionButtons : actionButtons}
       </div>
 
       <ChangeStrip />
+
+      {/* Mobile: the status line shares its row with the model chip and the
+          Tools dropdown, which no longer fit in the top row on a phone. */}
+      {mobile && (
+        <div className="session-subbar-mobile">
+          <div className="session-subbar-status">
+            {!showTerminal && !showWorkGroupPanel && statusBars}
+          </div>
+          <div className="session-subbar-controls">
+            {modelChip}
+            <HeaderOverflowMenu items={mobileToolsItems} label="Tools" />
+          </div>
+        </div>
+      )}
 
       {showTerminal && tmuxSessionName && serverId && (
         <TerminalPanel
@@ -863,63 +941,7 @@ export function SessionView({
 
       <div className="session-conversation" onClick={handleConversationClick} style={{ display: showTerminal || showWorkGroupPanel ? 'none' : undefined }}>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
-            {(() => {
-              // Background agents only: the dispatch bar / header chip already says "N running"
-              // (and opens the panel), so don't repeat it in the status bar.
-              const agentsOnlyBackground = !!status?.backgroundWork &&
-                status.backgroundWork.agents > 0 && status.backgroundWork.shells === 0 &&
-                !status.isWaitingForInput && !status.feedbackPrompt && totalAgents > 0;
-              const hasWaiting = !!status && !agentsOnlyBackground && (
-                !!status.feedbackPrompt ||
-                status.isWaitingForInput ||
-                !!status.currentActivity
-              );
-              const hasWorkGroup = !!workGroup && (
-                workGroup.status === 'active' ||
-                workGroup.status === 'merging' ||
-                workGroup.status === 'completed' ||
-                workGroup.status === 'failed'
-              );
-
-              const waitingCell = hasWaiting ? (
-                <div className="session-bars-cell">
-                  <WaitingIndicator
-                    status={status}
-                    serverId={serverId}
-                    sessionId={sessionId}
-                    tmuxSessionName={tmuxSessionName}
-                    highlights={highlights}
-                    turn={turn}
-                    runningAgents={runningCount}
-                    projectPath={projectPath}
-                    canCancel={!!(status?.isRunning && !status?.isWaitingForInput && tmuxSessionName)}
-                    onCancel={handleCancel}
-                  />
-                </div>
-              ) : null;
-
-              const workGroupCell = (hasWorkGroup && workGroup) ? (
-                <div className="session-bars-cell">
-                  <WorkGroupBar
-                    group={workGroup}
-                    onClick={() => setShowWorkGroupPanel(true)}
-                  />
-                </div>
-              ) : null;
-
-              // Activity row (both platforms): only render when there's an
-              // active status or work group to show. The action cluster lives
-              // in the top header, not here, so this row is purely the
-              // WaitingIndicator + WorkGroupBar — conditional on both desktop
-              // and mobile.
-              if (!hasWaiting && !hasWorkGroup) return null;
-              return (
-                <div className="session-bars-row">
-                  {waitingCell}
-                  {workGroupCell}
-                </div>
-              );
-            })()}
+            {!mobile && statusBars}
 
             {serverId && sessionId && <StuckBanner serverId={serverId} sessionId={sessionId} />}
             {serverId && sessionId && <BabysitBar serverId={serverId} sessionId={sessionId} onEdit={openBabysitDialog} />}

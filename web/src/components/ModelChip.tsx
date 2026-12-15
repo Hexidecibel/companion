@@ -40,7 +40,7 @@ export function ModelChip({ serverId, sessionId, model, className }: ModelChipPr
           void m.loadOptions();
         }}
       >
-        {modelChipText(m.state)}
+        <span className="session-model-chip-text">{modelChipText(m.state)}</span>
         {pending && <span className="session-model-chip-dot" aria-hidden="true" />}
       </button>
       {open && (
