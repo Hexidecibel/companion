@@ -91,11 +91,29 @@ describe('ModelSheet', () => {
     expect(onCancelPending).toHaveBeenCalled();
   });
 
-  it('Codex: read-only with the note', () => {
-    setup({ ...claude, agent: 'codex', canSwitch: false, note: 'applies to new Codex sessions', extraEfforts: undefined });
+  it('read-only with the note when the daemon cannot switch', () => {
+    setup({ ...claude, canSwitch: false, note: 'cannot switch here', extraEfforts: undefined });
     expect(screen.queryByRole('button', { name: 'Apply to this chat' })).toBeNull();
-    expect(screen.getByText(/applies to new Codex sessions/)).toBeTruthy();
+    expect(screen.getByText(/cannot switch here/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Sonnet 5.5/ })).toBeDisabled();
+  });
+
+  it('Codex: switches model and effort', async () => {
+    const codex: ModelOptionsResponse = {
+      agent: 'codex',
+      models: [
+        { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high'], section: 'main' },
+        { id: 'gpt-6-luna', label: 'GPT-6-Luna', efforts: ['low', 'medium', 'high', 'max'], section: 'main' },
+      ],
+      current: { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', effort: 'low', source: 'transcript' },
+      canSwitch: true,
+      note: 'Switches this chat only',
+    };
+    const { onApply } = setup(codex, codex.current);
+    fireEvent.click(screen.getByRole('button', { name: /GPT-6-Luna/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'max' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Apply to this chat' })));
+    expect(onApply).toHaveBeenCalledWith({ model: 'gpt-6-luna', effort: 'max' });
   });
 
   it('loading state', () => {

@@ -105,18 +105,17 @@ describe('ModelService', () => {
     });
   });
 
-  it('options: Claude can switch, Codex cannot', async () => {
+  it('options: Claude and Codex can switch', async () => {
     h = harness();
     const o = await h.svc.options('s');
     expect(o.canSwitch).toBe(true);
     expect(o.models.length).toBeGreaterThan(0);
     h.svc.dispose();
     fs.rmSync(h.dir, { recursive: true, force: true });
-    h = harness('codex');
+    h = codexHarness();
     const c = await h.svc.options('s');
-    expect(c.canSwitch).toBe(false);
-    expect(c.note).toMatch(/new Codex sessions/);
-    expect((await h.svc.request({ sessionId: 's', model: 'gpt-x' })).reason).toBe('unsupported');
+    expect(c.canSwitch).toBe(true);
+    expect(c.note).toMatch(/this chat only/);
   });
 
   it('rejects invalid / unknown values without typing anything', async () => {
@@ -259,5 +258,180 @@ describe('ModelService', () => {
     await h.svc.request({ sessionId: 's', model: 'sonnet' });
     h.set({ transcript: { model: 'claude-haiku-5-5', at: h.clock.t + 5000 } });
     expect(h.svc.stateFor('s')).toMatchObject({ id: 'claude-haiku-5-5', source: 'transcript' });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Codex
+
+const CODEX_IDLE = fs.readFileSync(
+  path.join(
+    __dirname,
+    '../../agents/__tests__/fixtures/codex/live-0177-model-picker-inline-paste.txt'
+  ),
+  'utf-8'
+);
+const CODEX_MENU = fs.readFileSync(
+  path.join(__dirname, '../../agents/__tests__/fixtures/codex/live-0175-model-picker-models.txt'),
+  'utf-8'
+);
+const lvl = (...e: string[]) => e.map((effort) => ({ effort }));
+
+function codexHarness(): Harness {
+  const h = harness('codex');
+  fs.writeFileSync(
+    path.join(h.dir, 'models_cache.json'),
+    JSON.stringify({
+      models: [
+        {
+          slug: 'gpt-6.2-sol',
+          display_name: 'GPT-6.2-Sol',
+          priority: 1,
+          default_reasoning_level: 'medium',
+          supported_reasoning_levels: lvl('low', 'medium', 'high', 'xhigh', 'max'),
+        },
+        {
+          slug: 'gpt-6-luna',
+          display_name: 'GPT-6-Luna',
+          priority: 2,
+          default_reasoning_level: 'low',
+          supported_reasoning_levels: lvl('low', 'medium', 'high', 'xhigh', 'max'),
+        },
+        {
+          slug: 'gpt-6-mini',
+          display_name: 'GPT-6-Mini',
+          priority: 3,
+          default_reasoning_level: 'low',
+          supported_reasoning_levels: lvl('low', 'medium'),
+        },
+      ],
+    })
+  );
+  h.set({
+    panes: [CODEX_IDLE],
+    transcript: { model: 'gpt-6-luna', effort: 'high', at: 1 },
+  });
+  return h;
+}
+
+const changedPane = (line: string) => `${CODEX_IDLE}\n${line}\n`;
+
+describe('ModelService (Codex)', () => {
+  let h: Harness;
+  afterEach(() => {
+    h.svc.dispose();
+    fs.rmSync(h.dir, { recursive: true, force: true });
+  });
+
+  it('switches model + effort with one inline command', async () => {
+    h = codexHarness();
+    h.set({
+      onSend: () =>
+        h.set({
+          panes: [changedPane('• Model changed to gpt-6.2-sol max for this session only')],
+        }),
+    });
+    const r = await h.svc.request({ sessionId: 's', model: 'gpt-6.2-sol', effort: 'max' });
+    expect(h.sent).toEqual(['/model gpt-6.2-sol --reasoning=max']);
+    expect(r.outcome).toBe('applied');
+    expect(r.state).toMatchObject({ id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', effort: 'max' });
+    expect(h.saved).toEqual([{ model: 'gpt-6.2-sol', effort: 'max' }]);
+    expect(h.events[h.events.length - 1]).toMatchObject({ id: 'gpt-6.2-sol', effort: 'max' });
+  });
+
+  it('a model-only switch keeps the current effort when the model has it', async () => {
+    h = codexHarness();
+    h.set({
+      onSend: () =>
+        h.set({
+          panes: [changedPane('• Model changed to gpt-6.2-sol high for this session only')],
+        }),
+    });
+    expect((await h.svc.request({ sessionId: 's', model: 'gpt-6.2-sol' })).outcome).toBe('applied');
+    expect(h.sent).toEqual(['/model gpt-6.2-sol --reasoning=high']);
+  });
+
+  it('a model-only switch to a model without that effort takes its default', async () => {
+    h = codexHarness();
+    h.set({
+      onSend: () =>
+        h.set({ panes: [changedPane('• Model changed to gpt-6-mini low for this session only')] }),
+    });
+    const r = await h.svc.request({ sessionId: 's', model: 'gpt-6-mini' });
+    expect(h.sent).toEqual(['/model gpt-6-mini']);
+    expect(r.outcome).toBe('applied');
+    expect(r.state).toMatchObject({ id: 'gpt-6-mini', effort: 'low' });
+  });
+
+  it("not_applied carries Codex's own text", async () => {
+    h = codexHarness();
+    const text =
+      "Reasoning level 'max' is unavailable for gpt-6-luna. Available: low, medium, high, xhigh.";
+    h.set({ onSend: () => h.set({ panes: [changedPane(`■ ${text}`)] }) });
+    const r = await h.svc.request({ sessionId: 's', effort: 'max' });
+    expect(r).toMatchObject({ outcome: 'not_applied', reason: 'not_verified', message: text });
+    expect(h.saved).toEqual([]);
+  });
+
+  it('confirms from the rollout (thread_settings_applied)', async () => {
+    h = codexHarness();
+    h.set({
+      onSend: () => h.set({ transcript: { model: 'gpt-6-luna', effort: 'low', at: h.clock.t } }),
+    });
+    const r = await h.svc.request({ sessionId: 's', effort: 'low' });
+    expect(r.outcome).toBe('applied');
+    expect(h.sent).toEqual(['/model --reasoning=low']);
+  });
+
+  it('refuses while busy, queues with whenIdle and applies on idle', async () => {
+    h = codexHarness();
+    h.set({ working: true });
+    expect((await h.svc.request({ sessionId: 's', effort: 'low' })).reason).toBe('busy');
+    expect((await h.svc.request({ sessionId: 's', effort: 'low', whenIdle: true })).outcome).toBe(
+      'queued'
+    );
+    expect(h.sent).toEqual([]);
+    h.set({
+      working: false,
+      onSend: () =>
+        h.set({ panes: [changedPane('• Model changed to gpt-6-luna low for this session only')] }),
+    });
+    await h.svc.onIdle('s');
+    expect(h.sent).toEqual(['/model --reasoning=low']);
+    expect(h.svc.stateFor('s')).toMatchObject({ effort: 'low', source: 'switch' });
+  });
+
+  it('refuses while the /model menu is open in the terminal', async () => {
+    h = codexHarness();
+    h.set({ panes: [CODEX_MENU] });
+    const r = await h.svc.request({ sessionId: 's', effort: 'low' });
+    expect(r).toMatchObject({ outcome: 'refused', reason: 'prompt' });
+    expect(h.sent).toEqual([]);
+  });
+
+  it('puts back config.toml model keys written during the switch', async () => {
+    h = codexHarness();
+    const file = path.join(h.dir, 'config.toml');
+    const before = 'approval_policy = "never"\n\n[projects."/x"]\ntrust_level = "trusted"\n';
+    fs.writeFileSync(file, before);
+    h.set({
+      onSend: () => {
+        fs.writeFileSync(file, `model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\n${before}`);
+        h.set({ panes: [changedPane('• Model changed to gpt-6-luna low for this session only')] });
+      },
+    });
+    expect((await h.svc.request({ sessionId: 's', effort: 'low' })).outcome).toBe('applied');
+    expect(fs.readFileSync(file, 'utf-8')).toBe(before);
+  });
+
+  it('reads the id from the footer label before the first turn', () => {
+    h = codexHarness();
+    h.set({ transcript: null });
+    expect(h.svc.stateFor('s', { footer: { label: 'GPT-6-Luna', effort: 'high' } })).toMatchObject({
+      id: 'gpt-6-luna',
+      label: 'GPT-6-Luna',
+      effort: 'high',
+      source: 'pane',
+    });
   });
 });

@@ -39,8 +39,9 @@ function effortsFor(opt: ModelOption | undefined, options: ModelOptionsResponse)
 }
 
 /**
- * Per-chat model / effort chooser. Claude: switches this session only
- * (the daemon keeps the account default unchanged). Codex: read-only.
+ * Per-chat model / effort chooser for Claude and Codex: switches this session
+ * only (the daemon keeps the account default unchanged). Read-only when the
+ * daemon says it cannot switch (canSwitch false).
  */
 export function ModelSheet({ state, options, onApply, onCancelPending, onClose }: ModelSheetProps) {
   const [model, setModel] = useState<string | undefined>(state?.id);

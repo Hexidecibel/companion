@@ -25,6 +25,8 @@ export function parseCodexStatusLine(pane: string): CodexFooterModel | null {
     const line = lines[i].replace(/\s+$/, '');
     if (!line) continue;
     seen++;
+    // The /model menu's key hints ("enter default · s session · esc back").
+    if (/^\s*enter \S+ · .*\besc back$/.test(line)) continue;
     const m = FOOTER_RE.exec(line);
     if (!m) continue;
     const effort = m[2];

@@ -33,6 +33,13 @@
  *   trust: no  a second folder (plain `codex`): "No" via send_choice -> Codex exits (an
  *              untrusted folder gets no working Codex session), config.toml untouched
  *
+ *   model      (--model-only) set_session_model on an idle Codex chat: another model + a
+ *              low effort -> applied, the footer and get_model_options show it, the next
+ *              turn's turn_context keeps it (source 'transcript'); an effort the model
+ *              lacks is refused before anything is typed; a switch while working is
+ *              refused 'busy', queued with whenIdle and applied when the turn ends;
+ *              config.toml is unchanged (the inline /model is session-only)
+ *
  * ~/.codex/config.toml is snapshotted before the trust phase and restored byte for
  * byte afterwards (and on any exit); the fake Claude transcript dir is removed.
  *
@@ -73,6 +80,7 @@ function parseArgs(argv) {
     else if (a === '--verbose') out.verbose = true;
     else if (a === '--keep') out.keep = true;
     else if (a === '--trust-only') out.trustOnly = true;
+    else if (a === '--model-only') out.modelOnly = true;
     else {
       console.error(`unknown argument: ${a}`);
       process.exit(2);
@@ -355,6 +363,11 @@ async function run(report) {
   tmux(['new-session', '-d', '-s', ANCHOR, '-c', PROJECT]);
   const iso = await assertIsolated([ANCHOR]);
   record('isolation: the probe daemon sees only the private tmux server', true, `pid ${iso.pid}`);
+
+  if (args.modelOnly) {
+    await modelPhase(report);
+    return;
+  }
 
   if (args.trustOnly) {
     // Only phase 8 (the spawned/control sessions are not created).
@@ -710,6 +723,130 @@ async function trustPhase(report) {
   );
   await request('kill_tmux_session', { sessionName: TRUST2 });
   await until('trust 2 session gone', async () => (!tmuxNames(SOCK).includes(TRUST2) ? true : null), 20_000);
+}
+
+// ----------------------------------------------------------------- model / effort switch
+
+const MODEL_SESSION = 'cdx-model';
+async function modelOptions() {
+  const r = await request('get_model_options', { sessionId: SESSION });
+  return r.payload || null;
+}
+async function setModel(p) {
+  const r = await request('set_session_model', { sessionId: SESSION, ...p }, 40_000);
+  return r.payload || { error: r.error };
+}
+/** turn_context entries ({model, effort}) of the newest rollout whose cwd is PROJECT. */
+function rolloutTurnContexts() {
+  const d = new Date();
+  const dirs = [0, 1].map((back) => {
+    const x = new Date(d.getTime() - back * 86_400_000);
+    return path.join(CODEX_HOME, 'sessions', String(x.getFullYear()), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0'));
+  });
+  const files = dirs
+    .flatMap((dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => path.join(dir, f)) : []))
+    .filter((f) => f.endsWith('.jsonl') && fs.statSync(f).mtimeMs > t0)
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  for (const f of files) {
+    const lines = fs.readFileSync(f, 'utf-8').split('\n').filter(Boolean).map((l) => {
+      try {
+        return JSON.parse(l);
+      } catch {
+        return null;
+      }
+    });
+    const meta = lines.find((r) => r && r.type === 'session_meta');
+    if (!meta || path.resolve(meta.payload?.cwd || '') !== PROJECT) continue;
+    return lines
+      .filter((r) => r && r.type === 'turn_context')
+      .map((r) => ({
+        model: r.payload.model,
+        effort: r.payload.effort ?? r.payload.collaboration_mode?.settings?.reasoning_effort,
+      }));
+  }
+  return [];
+}
+const FOOTER_RE = /^ {1,4}([A-Za-z0-9][A-Za-z0-9.\- ]{0,40}?) ([a-z]+) · \S/m;
+
+async function modelPhase(report) {
+  snapshotCodexConfig();
+  SESSION = MODEL_SESSION;
+  const created = await request('create_tmux_session', {
+    workingDir: PROJECT,
+    name: SESSION,
+    startCli: true,
+    agent: 'codex',
+    permissionMode: 'default',
+  });
+  record('model: spawn a Codex session', created.success === true, created.error || '');
+  if (!created.success) throw new Abort('spawn failed');
+  await assertIsolated([ANCHOR, SESSION]);
+  const ready = await until('Codex ready', async () => (/Ask Codex to do anything|\? for shortcuts/.test(screen()) ? true : null), 60_000);
+  if (!ready) throw new Abort('Codex did not become ready');
+  await until('listed as codex', async () => ((await summary())?.agent === 'codex' ? true : null), 30_000);
+
+  const opts = await modelOptions();
+  record('model: options say Codex can switch', !!opts && opts.canSwitch === true, opts ? opts.note : '');
+  if (!opts || !opts.models.length) throw new Abort('no Codex models (models_cache.json missing?)');
+  const curId = opts.current && opts.current.id;
+  const target = opts.models.find((m) => m.id !== curId && m.efforts.includes('low')) || opts.models[0];
+  const effort = target.efforts.includes('low') ? 'low' : target.efforts[0];
+  log(`current ${curId || opts.current?.label || '?'} -> ${target.id} / ${effort}`);
+
+  const res = await setModel({ model: target.id, effort });
+  record('model: set_session_model applied', res.outcome === 'applied', JSON.stringify(res));
+  const footer = FOOTER_RE.exec(screen());
+  record(
+    'model: the footer shows the new model + effort',
+    !!footer && footer[1].toLowerCase() === target.label.toLowerCase() && footer[2] === effort,
+    footer ? `${footer[1]} ${footer[2]}` : tail(screen(), 4)
+  );
+  const after = await modelOptions();
+  record(
+    'model: get_model_options reports it',
+    after?.current?.id === target.id && after?.current?.effort === effort,
+    JSON.stringify(after?.current)
+  );
+
+  const missing = ['minimal', 'none', 'ultra', 'persistent', 'max', 'xhigh'].find((e) => !target.efforts.includes(e));
+  if (missing) {
+    const bad = await setModel({ effort: missing });
+    record(`model: an effort ${target.id} lacks (${missing}) is refused before typing`, bad.outcome === 'refused' && bad.reason === 'invalid', JSON.stringify(bad));
+  }
+
+  // Next turn: turn_context carries the switched model.
+  const sent = await sendInput('Reply with the single word OK.');
+  record('model: a turn after the switch is sent', sent.success === true, sent.error || '');
+  await until('turn starts', async () => ((await status()) === 'working' ? true : null), 30_000);
+  // While it works: refused busy, then queued with whenIdle.
+  const back = opts.models.find((m) => m.id === curId && m.id !== target.id) || opts.models.find((m) => m.id !== target.id) || target;
+  const backEffort = back.efforts.includes('medium') ? 'medium' : back.efforts[0];
+  if ((await status()) === 'working') {
+    const busy = await setModel({ model: back.id, effort: backEffort });
+    record('model: refused while the turn runs', busy.outcome === 'refused' && busy.reason === 'busy', JSON.stringify(busy));
+    const q = await setModel({ model: back.id, effort: backEffort, whenIdle: true });
+    record('model: queued with whenIdle', q.outcome === 'queued', JSON.stringify(q));
+  }
+  await until('turn ends', async () => ((await status()) !== 'working' ? true : null), 120_000);
+  const tc = rolloutTurnContexts();
+  const firstTurn = tc[tc.length - 1];
+  record(
+    'model: the next turn_context carries the switched model + effort',
+    !!firstTurn && firstTurn.model === target.id && firstTurn.effort === effort,
+    JSON.stringify(firstTurn || null)
+  );
+  const turn = await until('the queued switch', async () => {
+    const o = await modelOptions();
+    return o && o.current && !o.current.pending && o.current.id === back.id && o.current.effort === backEffort ? o : null;
+  }, 30_000);
+  record(
+    'model: the queued switch ran when the turn ended',
+    !!turn && turn.current.id === back.id && turn.current.effort === backEffort,
+    JSON.stringify(turn && turn.current)
+  );
+  record('model: config.toml unchanged', !codexConfigChanged(), '');
+  await request('kill_tmux_session', { sessionName: SESSION });
+  report.timeline = timeline;
 }
 
 let cleaned = false;

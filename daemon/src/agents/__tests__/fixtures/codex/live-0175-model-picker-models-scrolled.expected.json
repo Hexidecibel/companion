@@ -1,0 +1,45 @@
+{
+  "picker": {
+    "screen": "model",
+    "rows": [
+      {
+        "number": 2,
+        "label": "GPT-6.2-Sol"
+      },
+      {
+        "number": 3,
+        "label": "GPT-6.2-Astra"
+      },
+      {
+        "number": 4,
+        "label": "GPT-6.1 Terra"
+      },
+      {
+        "number": 5,
+        "label": "GPT-6.1-Sol"
+      },
+      {
+        "number": 6,
+        "label": "GPT-6-Astra"
+      },
+      {
+        "number": 7,
+        "label": "GPT-6-Sol"
+      },
+      {
+        "number": 8,
+        "label": "GPT-6-Luna"
+      },
+      {
+        "number": 9,
+        "label": "GPT-5.6-Luna"
+      }
+    ],
+    "cursor": 9,
+    "scrolledAbove": true,
+    "scrolledBelow": false,
+    "sessionKey": false
+  },
+  "results": [],
+  "footer": null
+}

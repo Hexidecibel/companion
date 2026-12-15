@@ -1,0 +1,70 @@
+{
+  "picker": {
+    "screen": "reasoning",
+    "forModel": "GPT-6.3-Astra",
+    "rows": [
+      {
+        "number": 1,
+        "label": "Low",
+        "current": true,
+        "isDefault": true
+      },
+      {
+        "number": 2,
+        "label": "Medium"
+      },
+      {
+        "number": 3,
+        "label": "High"
+      },
+      {
+        "number": 4,
+        "label": "Extra high"
+      },
+      {
+        "number": 5,
+        "label": "Persistent"
+      },
+      {
+        "number": 6,
+        "label": "More reasoning…",
+        "more": true
+      }
+    ],
+    "cursor": 1,
+    "scrolledAbove": false,
+    "scrolledBelow": false,
+    "sessionKey": true
+  },
+  "results": [
+    {
+      "kind": "changed",
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6-luna low for this session only"
+    },
+    {
+      "kind": "changed",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6.2-sol medium for this session only"
+    },
+    {
+      "kind": "changed",
+      "model": "gpt-6.3-astra",
+      "effort": "persistent",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6.3-astra persistent for this session only"
+    },
+    {
+      "kind": "changed",
+      "model": "gpt-6.3-astra",
+      "effort": "low",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6.3-astra low for this session only"
+    }
+  ],
+  "footer": null
+}

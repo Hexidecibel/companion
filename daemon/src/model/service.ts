@@ -1,6 +1,6 @@
 /**
- * Per-session model + effort: current state, options, and the Claude Code
- * mid-session switch (Codex: launch-time only for now).
+ * Per-session model + effort: current state, options, and the mid-session
+ * switch for Claude Code and Codex.
  *
  * State = newest of: a confirmed switch (in memory, until a newer turn is in
  * the transcript), the transcript (last turn + any /model or /effort since),
@@ -15,10 +15,19 @@
  * the app). The profile's settings.json keys the CLI saves as the new global
  * default are put back afterwards (settings-guard.ts), so the switch stays
  * in this chat.
+ *
+ * Switch (Codex): same idle-only rule and queue; one inline
+ * `/model <slug> --reasoning=<level>` (agents/codex/model-picker.ts), verified
+ * from Codex's "Model changed to ..." line, the rollout
+ * (thread_settings_applied) or the footer. That command is session-only;
+ * config.toml is still snapshotted and its top-level model keys put back
+ * (codex-config-guard.ts) in case a Codex build saves them.
  */
 import path from 'path';
 import type { SendInputResult } from '../input-injector';
 import { parseClaudeSwitchConfirm, readClaudeSwitchResult } from '../agents/claude/model-switch';
+import { switchCodexModel } from '../agents/codex/model-picker';
+import { restoreCodexConfig, snapshotCodexConfig } from './codex-config-guard';
 import {
   isValidEffort,
   isValidModelId,
@@ -48,7 +57,7 @@ const SWEEP_MS = 20_000;
 const CAPTURE_LINES = 80;
 
 export const CODEX_NOTE =
-  'Switching mid-session is not supported for Codex yet; your choice applies to new Codex sessions.';
+  'Switches this chat only; new Codex sessions keep your default. Higher effort uses limits faster.';
 export const CLAUDE_NOTE =
   'Switching mid-conversation re-reads the whole history (slower, more tokens). Higher effort uses limits faster.';
 
@@ -143,6 +152,7 @@ export class ModelService {
       source = 'transcript';
     } else if (opts.footer) {
       label = opts.footer.label;
+      id = cat.models.find((m) => m.label.toLowerCase() === opts.footer!.label.toLowerCase())?.id;
       effort = opts.footer.effort;
       source = 'pane';
     } else if (launch?.model || launch?.effort) {
@@ -217,7 +227,7 @@ export class ModelService {
       models: cat.models,
       ...(cat.extraEfforts.length ? { extraEfforts: cat.extraEfforts } : {}),
       current: this.stateFor(sessionId, { footer }),
-      canSwitch: agent === 'claude',
+      canSwitch: agent === 'claude' || agent === 'codex',
       note: agent === 'claude' ? CLAUDE_NOTE : CODEX_NOTE,
     };
   }
@@ -277,11 +287,12 @@ export class ModelService {
       this.refresh(sessionId);
       return { outcome: had ? 'cancelled' : 'unchanged', state: this.stateFor(sessionId) };
     }
-    if (this.deps.agentOf(sessionId) !== 'claude') {
+    const agent = this.deps.agentOf(sessionId);
+    if (agent !== 'claude' && agent !== 'codex') {
       return {
         outcome: 'refused',
         reason: 'unsupported',
-        message: CODEX_NOTE,
+        message: 'Switching is not supported for this agent.',
         state: this.stateFor(sessionId),
       };
     }
@@ -405,6 +416,7 @@ export class ModelService {
         state: this.stateFor(sessionId),
       };
     }
+    if (this.deps.agentOf(sessionId) === 'codex') return this.applyCodex(sessionId, v, pane);
     const file = this.settingsFile(sessionId);
     const snap = file ? snapshotSettings(file) : null;
     const done: { model?: string; effort?: string } = {};
@@ -437,20 +449,117 @@ export class ModelService {
         }, 2000).unref?.();
       }
     }
-    if (done.model || done.effort) {
-      this.confirmed.set(sessionId, { ...done, at: this.now() });
-      const prev = this.deps.launchConfig(sessionId) ?? {};
-      this.deps.saveConfig(sessionId, {
-        model: done.model ?? prev.model,
-        effort: done.effort ?? prev.effort,
-      });
-    }
+    if (done.model || done.effort) this.remember(sessionId, done);
     if (result) {
       // A partial success (model switched, effort refused) still reports the failure.
       return { ...result, state: this.stateFor(sessionId) };
     }
     this.log(`switched "${sessionId}" (${done.model ?? '-'} / ${done.effort ?? '-'})`);
     return { outcome: 'applied', state: this.stateFor(sessionId) };
+  }
+
+  /** Record a switch that went through (state, launch config for restarts). */
+  private remember(sessionId: string, done: { model?: string; effort?: string }): void {
+    this.confirmed.set(sessionId, { ...done, at: this.now() });
+    const prev = this.deps.launchConfig(sessionId) ?? {};
+    this.deps.saveConfig(sessionId, {
+      model: done.model ?? prev.model,
+      effort: done.effort ?? prev.effort,
+    });
+  }
+
+  /** Codex: one inline `/model` command (see agents/codex/model-picker.ts). */
+  private async applyCodex(
+    sessionId: string,
+    v: { model?: string; effort?: string },
+    pane: string
+  ): Promise<ApplyResult> {
+    const cat = this.catalogFor(sessionId);
+    const model = v.model ? resolveAlias(cat, v.model) : undefined;
+    let effort = v.effort;
+    if (model && !effort) {
+      // `/model <slug>` alone resets to the model's default level: keep the
+      // chat's current one when the new model offers it.
+      const cur = this.stateFor(sessionId)?.effort;
+      const opt = cat.models.find((m) => m.id === model);
+      if (cur && cur !== 'auto' && opt?.efforts.includes(cur)) effort = cur;
+    }
+    const want = {
+      ...(model ? { model, label: labelFor(cat, model) } : {}),
+      ...(effort ? { effort } : {}),
+    };
+    const dir = this.deps.configDirOf(sessionId);
+    const snap = dir ? snapshotCodexConfig(path.join(dir, 'config.toml')) : null;
+    let sentAt = this.now();
+    let r: Awaited<ReturnType<typeof switchCodexModel>>;
+    try {
+      r = await switchCodexModel(
+        {
+          capture: async () => {
+            try {
+              return await this.deps.capture(sessionId, CAPTURE_LINES);
+            } catch {
+              return null;
+            }
+          },
+          send: async (text) => {
+            sentAt = this.now();
+            return this.deps.send(sessionId, text);
+          },
+          pressKey: (key) => this.deps.pressKey(sessionId, key),
+          sleep: (ms) => this.sleep(ms),
+          transcriptConfirms: () => {
+            const t = this.deps.transcriptState(sessionId);
+            return (
+              !!t?.at &&
+              t.at >= sentAt - 1000 &&
+              (!model || t.model === model) &&
+              (!effort || t.effort === effort)
+            );
+          },
+        },
+        want,
+        { pane, timeoutMs: VERIFY_TIMEOUT_MS }
+      );
+    } finally {
+      if (snap) {
+        const outcome = restoreCodexConfig(snap);
+        if (outcome !== 'unchanged')
+          this.log(`config.toml after switch in "${sessionId}": ${outcome}`);
+      }
+    }
+    if (r.ok) {
+      this.remember(sessionId, {
+        ...(model ? { model: r.model ?? model } : {}),
+        ...(effort || r.effort ? { effort: r.effort ?? effort } : {}),
+      });
+      this.log(`switched "${sessionId}" (${model ?? '-'} / ${effort ?? '-'})`);
+      return { outcome: 'applied', state: this.stateFor(sessionId) };
+    }
+    this.log(`codex switch in "${sessionId}" failed: ${r.trace.join(' | ')}`);
+    const state = this.stateFor(sessionId);
+    switch (r.error) {
+      case 'picker_open':
+        return { outcome: 'refused', reason: 'prompt', message: r.message, state };
+      case 'no_pane':
+        return { outcome: 'refused', reason: 'no_session', message: r.message, state };
+      case 'send_refused': {
+        const reason =
+          r.sendReason === 'draft' || r.sendReason === 'typing' || r.sendReason === 'no_session'
+            ? r.sendReason
+            : r.sendReason === 'trust' || r.sendReason === 'choice'
+              ? 'prompt'
+              : 'not_verified';
+        return {
+          outcome: reason === 'not_verified' ? 'not_applied' : 'refused',
+          reason,
+          message: r.message,
+          state,
+        };
+      }
+      default:
+        return { outcome: 'not_applied', reason: 'not_verified', message: r.message, state };
+    }
   }
 
   /** Type one command and verify it; null = applied, else the failure response. */

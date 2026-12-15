@@ -1,0 +1,20 @@
+{
+  "picker": null,
+  "results": [
+    {
+      "kind": "changed",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6-luna high for this session only"
+    },
+    {
+      "kind": "error",
+      "text": "Reasoning level 'ultra' is unavailable for gpt-6-luna. Available: low, medium, high, xhigh, max."
+    }
+  ],
+  "footer": {
+    "label": "GPT-6-Luna",
+    "effort": "high"
+  }
+}

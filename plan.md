@@ -4,7 +4,7 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 
 ---
 ## Item: Per-session model/effort chooser
-**Status:** done 2026-12-14 (committed; go-live needs daemon restart with sign-off + web build). Phases 1-2 + Claude switch done; Codex mid-session switch is phase 3, later.
+**Status:** done 2026-12-14 (committed; go-live needs daemon restart with sign-off + web build). Phases 1-2 + Claude switch done; phase 3 (Codex mid-session switch) done 2026-12-14 (inline `/model`, see docs/codex.md).
 
 Goal (user): "keep different levels on different chats". Each Companion session shows its model + effort and can be launched with / switched to its own.
 
@@ -16,11 +16,11 @@ Design:
 - **State (read-only):** `modelState()` on the transcript readers (Claude: last real assistant entry; Codex: last `turn_context`) + Codex footer parser; `watcher.getModelState` merges transcript > switcher's confirmed result > launch config. `SessionSummary.model?` + `session_model` event. Web `ModelChip` in the SessionView header (mobile + desktop).
 - **Launch:** `create_tmux_session` gets optional `model` / `effort`; `launchCommand(mode, {model, effort})`; saved in `TmuxSessionConfig` so recreate keeps them. Strict validation (`^[a-z0-9.\-\[\]]{1,60}$`, fixed effort set). NewSessionPanel row, last choice per agent in localStorage.
 - **Claude switch:** `get_model_options` / `set_session_model` (`daemon/src/model/protocol.ts` mirrored to `web/src/types/model.ts`). `model/switcher.ts` types `/model X` then `/effort Y` through `InputInjector.sendInputDetailed` only when idle; busy + `whenIdle` -> one queued switch per session (30 min expiry, fires on working->idle edge); answers the confirm box; verifies from pane text; reports CLI errors as `not_applied`. Per-chat only: snapshot `model` / `effortLevel` in that profile's settings.json before, restore after (only those keys; skip if the file changed otherwise). `ModelSheet` UI.
-- **Codex (phase 3, later):** sheet shows state + options, `canSwitch: false`, note "applies to new Codex sessions". Later: inline `/model <slug>` or a picker driver like auq-driver.
+- **Codex (phase 3, done):** `agents/codex/model-picker.ts` types the session-only inline `/model <slug> --reasoning=<level>`, verifies from Codex's "Model changed to" line / `thread_settings_applied` / footer, refuses while the `/model` menu is open; service wiring as Claude (idle-only, whenIdle queue, not_applied with Codex's text, state + TmuxSessionConfig), config.toml model keys guarded (`model/codex-config-guard.ts`). Live probe `codex-control-probe.js --model-only` 13/13.
 - **Tests:** modelState from real lines, catalogs, launch validation, Codex footer parser, switcher with fake pane/injector, protocol mirror, ModelSheet/hook; fixtures `fixtures/cc-contract/model-*` / `effort-*` + `model_switch` / `effort_switch` scenarios in `bin/test-cc-contract`.
 - **Shipped files:** `daemon/src/model/{protocol,catalog,transcript-state,settings-guard,service}.ts`, `daemon/src/handlers/model.ts`, `daemon/src/agents/claude/model-switch.ts`, `daemon/src/agents/codex/model-footer.ts`, `daemon/scripts/cc-contract-model.ts`; web `useSessionModel`, `ModelChip`, `ModelSheet`, `LaunchModelPicker` (+ NewSessionPanel / SessionView / Dashboard wiring). The switcher ended up as `ModelService` (service.ts), not `switcher.ts`.
 - **Live run (2.1.347, `bin/test-cc-contract --only model`, PASS):** "Switch model?" shows only on a warm conversation and is answered with its confirm key; `/effort` never showed "Change effort level?"; `/model` saves top-level `model` and `/effort` saves `modelSettings.<id>.effortLevel` in settings.json, both restored afterwards; external settings.json edits don't affect the running session; autocomplete doesn't swallow `/model sonnet`. Success is proven by the next transcript entry (or the CLI echo line), not pane text alone.
-- **Open:** Codex mid-session switch; promote further live captures when CC changes; real-device test; model chip only in the SessionView header (not the session list).
+- **Open:** promote further live captures when CC changes; real-device test; model chip only in the SessionView header (not the session list).
 
 ---
 ## Item: Codex-app thread tools for Codex CLI (Guyde setup)

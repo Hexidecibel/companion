@@ -1,0 +1,21 @@
+{
+  "picker": {
+    "screen": "advanced",
+    "rows": [
+      {
+        "number": 1,
+        "label": "Max"
+      },
+      {
+        "number": 2,
+        "label": "Ultra"
+      }
+    ],
+    "cursor": 1,
+    "scrolledAbove": false,
+    "scrolledBelow": false,
+    "sessionKey": true
+  },
+  "results": [],
+  "footer": null
+}

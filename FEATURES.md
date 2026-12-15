@@ -797,5 +797,5 @@ Each chat shows its model and effort and can use its own, so different chats can
 - Model/effort chip in the session header; tap for a sheet with the available models and effort levels
 - Claude chats switch mid-session: `/model` and `/effort` are typed only when idle (queued when busy), the confirmation box is answered, the result is verified from the transcript, and the profile's settings.json `model`/`effortLevel` keys are restored so the switch stays per-chat
 - New Session panel picks model/effort at launch for Claude and Codex; saved with the session so recreate keeps them
-- Codex is read-only mid-session (shows state, applies to new sessions)
+- Codex chats switch mid-session too: one session-only `/model <slug> --reasoning=<level>` typed when idle (queued when busy), verified from Codex's answer / the rollout / the footer, Codex's error text shown when it refuses; config.toml stays untouched
 - Live contract scenarios `model_switch` / `effort_switch` in `bin/test-cc-contract` with captured fixtures

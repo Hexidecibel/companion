@@ -1,0 +1,34 @@
+{
+  "picker": null,
+  "results": [
+    {
+      "kind": "changed",
+      "model": "gpt-6.2-sol",
+      "effort": "max",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6.2-sol max for this session only"
+    },
+    {
+      "kind": "changed",
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "sessionOnly": false,
+      "text": "Model changed to gpt-6-luna low"
+    },
+    {
+      "kind": "changed",
+      "model": "gpt-6-sol",
+      "effort": "medium",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6-sol medium for this session only"
+    },
+    {
+      "kind": "error",
+      "text": "Unexpected argument 'high'. Use '--reasoning=<level>' or '--speed=<tier>'."
+    }
+  ],
+  "footer": {
+    "label": "GPT-6-Sol",
+    "effort": "medium"
+  }
+}

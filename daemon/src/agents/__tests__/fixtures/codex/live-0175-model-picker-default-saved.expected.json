@@ -1,0 +1,23 @@
+{
+  "picker": null,
+  "results": [
+    {
+      "kind": "changed",
+      "model": "gpt-6.2-sol",
+      "effort": "max",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6.2-sol max for this session only"
+    },
+    {
+      "kind": "changed",
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "sessionOnly": false,
+      "text": "Model changed to gpt-6-luna low"
+    }
+  ],
+  "footer": {
+    "label": "GPT-6-Luna",
+    "effort": "low"
+  }
+}

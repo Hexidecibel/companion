@@ -1,0 +1,54 @@
+{
+  "picker": {
+    "screen": "model",
+    "rows": [
+      {
+        "number": 1,
+        "label": "GPT-6.3-Astra"
+      },
+      {
+        "number": 2,
+        "label": "GPT-6.2-Sol",
+        "current": true
+      },
+      {
+        "number": 3,
+        "label": "GPT-6.2-Astra"
+      },
+      {
+        "number": 4,
+        "label": "GPT-6.1 Terra"
+      },
+      {
+        "number": 5,
+        "label": "GPT-6.1-Sol"
+      },
+      {
+        "number": 6,
+        "label": "GPT-6-Astra"
+      },
+      {
+        "number": 7,
+        "label": "GPT-6-Sol"
+      },
+      {
+        "number": 8,
+        "label": "GPT-6-Luna"
+      }
+    ],
+    "cursor": 2,
+    "scrolledAbove": false,
+    "scrolledBelow": true,
+    "sessionKey": false
+  },
+  "results": [
+    {
+      "kind": "changed",
+      "model": "gpt-6.2-sol",
+      "effort": "max",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6.2-sol max for this session only"
+    }
+  ],
+  "footer": null
+}

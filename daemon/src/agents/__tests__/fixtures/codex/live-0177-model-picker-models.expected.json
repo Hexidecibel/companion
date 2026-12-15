@@ -1,0 +1,80 @@
+{
+  "picker": {
+    "screen": "model",
+    "rows": [
+      {
+        "number": 1,
+        "label": "GPT-6.3-Astra",
+        "current": true
+      },
+      {
+        "number": 2,
+        "label": "GPT-6.2-Sol"
+      },
+      {
+        "number": 3,
+        "label": "GPT-6.2-Astra"
+      },
+      {
+        "number": 4,
+        "label": "GPT-6.1 Terra"
+      },
+      {
+        "number": 5,
+        "label": "GPT-6.1-Sol"
+      },
+      {
+        "number": 6,
+        "label": "GPT-6-Astra"
+      },
+      {
+        "number": 7,
+        "label": "GPT-6-Sol"
+      },
+      {
+        "number": 8,
+        "label": "GPT-6-Luna"
+      }
+    ],
+    "cursor": 1,
+    "scrolledAbove": false,
+    "scrolledBelow": true,
+    "sessionKey": false
+  },
+  "results": [
+    {
+      "kind": "changed",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6-luna high for this session only"
+    },
+    {
+      "kind": "error",
+      "text": "Reasoning level 'ultra' is unavailable for gpt-6-luna. Available: low, medium, high, xhigh, max."
+    },
+    {
+      "kind": "error",
+      "text": "Model 'bogus-model-x' is unavailable. Use /model to see available models."
+    },
+    {
+      "kind": "changed",
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6-luna low for this session only"
+    },
+    {
+      "kind": "error",
+      "text": "Unexpected argument 'high'. Use '--reasoning=<level>' or '--speed=<tier>'."
+    },
+    {
+      "kind": "changed",
+      "model": "gpt-6.3-astra",
+      "effort": "persistent",
+      "sessionOnly": true,
+      "text": "Model changed to gpt-6.3-astra persistent for this session only"
+    }
+  ],
+  "footer": null
+}
