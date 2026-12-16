@@ -1,14 +1,20 @@
+import { useEffect, useState } from 'react';
+import { subscribeKeyCheck, describeKeyCheck, type KeyCheckEntry } from '../utils/keyCheck';
+
 interface ShortcutHelpOverlayProps {
   onClose: () => void;
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
-const MOD = isMac ? '\u2318' : 'Ctrl';
+// Ctrl and Cmd both work on every platform (remapped keyboards).
+const MOD = isMac ? '\u2318/Ctrl' : 'Ctrl';
 
 const SHORTCUT_GROUPS = [
   {
     title: 'Navigation',
     shortcuts: [
+      { keys: 'Ctrl+Tab (hold)', description: 'Recent sessions: tap = previous, Tab cycles, release switches' },
+      { keys: 'Alt+` (hold)', description: 'Same, when the browser keeps Ctrl+Tab' },
       { keys: `] / ${MOD}+Alt+]`, description: 'Next session that needs you' },
       { keys: `${MOD}+Alt+1-9`, description: 'Switch to session by overview position' },
       { keys: `${MOD}+Alt (hold)`, description: 'Show jump number badges' },
@@ -39,6 +45,27 @@ const SHORTCUT_GROUPS = [
   },
 ];
 
+/** Shows the last keydown as the app sees it, to debug hotkeys on remapped keyboards. */
+function KeyCheck() {
+  const [entry, setEntry] = useState<KeyCheckEntry | null>(null);
+  useEffect(() => subscribeKeyCheck(setEntry), []);
+  return (
+    <div className="shortcut-keycheck">
+      <div>Key check: press a shortcut to see what the app receives.</div>
+      {entry ? (
+        <>
+          <div className="shortcut-keycheck-line">{describeKeyCheck(entry)}</div>
+          <div className={`shortcut-keycheck-match${entry.matched ? '' : ' none'}`}>
+            {entry.matched ? `Matched: ${entry.matched}` : 'No shortcut matched'}
+          </div>
+        </>
+      ) : (
+        <div className="shortcut-keycheck-line">(nothing yet; if a chord shows nothing, the OS took it)</div>
+      )}
+    </div>
+  );
+}
+
 export function ShortcutHelpOverlay({ onClose }: ShortcutHelpOverlayProps) {
   return (
     <div className="shortcut-overlay-backdrop" onClick={onClose}>
@@ -59,6 +86,7 @@ export function ShortcutHelpOverlay({ onClose }: ShortcutHelpOverlayProps) {
               ))}
             </div>
           ))}
+          <KeyCheck />
         </div>
       </div>
     </div>

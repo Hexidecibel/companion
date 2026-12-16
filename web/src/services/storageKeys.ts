@@ -17,6 +17,8 @@ export const HISTORY_KEY = 'companion_history';
 export const AUTO_APPROVE_KEY = 'companion_auto_approve_sessions';
 export const SIDEBAR_WIDTH_KEY = 'companion_sidebar_width';
 export const SPLIT_RATIO_KEY = 'companion_split_ratio';
+/** Most-recently-viewed sessions (Ctrl+Tab switcher, mobile recent sheet). */
+export const SESSION_MRU_KEY = 'companion_session_mru';
 
 // Dynamic key builders
 export function bookmarksKey(serverId: string): string {

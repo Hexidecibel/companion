@@ -60,7 +60,7 @@ interface SessionSidebarProps {
   agentsActive?: boolean;
 }
 
-const STATUS_DOT_CLASS: Record<SessionSummary['status'], string> = {
+export const STATUS_DOT_CLASS: Record<SessionSummary['status'], string> = {
   waiting: 'status-dot-blue status-dot-pulse status-dot-waiting',
   working: 'status-dot-blue status-dot-working',
   idle: 'status-dot-gray',

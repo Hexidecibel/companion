@@ -13,6 +13,7 @@ import { connectionManager } from '../services/ConnectionManager';
 import { sendChoice, type ChoiceData } from '../services/sendChoice';
 import { isMobileViewport } from '../utils/platform';
 import { focusTrapActive } from '../utils/focusTrap';
+import { horizontalSwipe, type SwipePoint } from '../utils/headerSwipe';
 import { useSessionBell, isBellArmed } from '../hooks/useSessionBell';
 import { useSkills } from '../hooks/useSkills';
 import { WaitingIndicator } from './WaitingIndicator';
@@ -77,6 +78,8 @@ interface SessionViewProps {
   onToggleSidebar?: () => void;
   /** Extra header control next to Back (Mission Control "N need you" chip). */
   headerChip?: React.ReactNode;
+  /** Mobile: a horizontal swipe on the header (Dashboard: previous MRU session). */
+  onHeaderSwipe?: () => void;
   style?: React.CSSProperties;
 }
 
@@ -98,6 +101,7 @@ export function SessionView({
   model,
   onToggleSidebar,
   headerChip,
+  onHeaderSwipe,
   style,
 }: SessionViewProps) {
   const {
@@ -117,6 +121,7 @@ export function SessionView({
     addOptimisticMessage,
     loadMore,
   } = useConversation(serverId, sessionId, tmuxSessionName);
+  const swipeStartRef = useRef<SwipePoint | null>(null);
 
   const { tasks, loading: tasksLoading, error: tasksError, refresh: refreshTasks } = useTasks(serverId, sessionId);
   const reviewSummary = useReviewSummary(serverId, sessionId);
@@ -860,7 +865,25 @@ export function SessionView({
     >
     <div className="session-view" style={style}>
       {/* Top header: back arrow on mobile, full header on desktop */}
-      <div className={`session-header ${mobile ? 'session-header-mobile' : ''}`}>
+      <div
+        className={`session-header ${mobile ? 'session-header-mobile' : ''}`}
+        onTouchStart={mobile && onHeaderSwipe ? (e) => {
+          const t = e.touches[0];
+          // The action cluster scrolls sideways when it overflows: leave that drag to it.
+          const actions = (e.target as Element).closest?.('.session-header-actions');
+          const scrollsSideways = !!actions && actions.scrollWidth > actions.clientWidth;
+          swipeStartRef.current = e.touches.length === 1 && t && !scrollsSideways
+            ? { x: t.clientX, y: t.clientY, t: Date.now() }
+            : null;
+        } : undefined}
+        onTouchEnd={mobile && onHeaderSwipe ? (e) => {
+          const start = swipeStartRef.current;
+          swipeStartRef.current = null;
+          const t = e.changedTouches[0];
+          if (!start || !t) return;
+          if (horizontalSwipe(start, { x: t.clientX, y: t.clientY, t: Date.now() })) onHeaderSwipe();
+        } : undefined}
+      >
         {onToggleSidebar && (
           mobile ? (
             <button

@@ -12,6 +12,7 @@ import { CommandPalette, CommandAction } from './components/CommandPalette';
 import { PairingHost } from './components/PairingHost';
 import { SetupHost } from './components/setup/SetupHost';
 import { eventBus } from './utils/eventBus';
+import { primaryModifier } from './utils/shortcutMatch';
 
 const SettingsScreen = lazy(() => import('./components/SettingsScreen').then(m => ({ default: m.SettingsScreen })));
 const ConciergeView = lazy(() => import('./components/ConciergeView').then(m => ({ default: m.ConciergeView })));
@@ -43,9 +44,8 @@ export function App() {
   // Cmd+Alt+K / Ctrl+Alt+K to open command palette
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
-      const mod = isMac ? e.metaKey : e.ctrlKey;
-      if (mod && e.altKey && e.key === 'k') {
+      // Ctrl or Cmd on every platform; match the physical key (Option changes e.key on a Mac).
+      if (primaryModifier(e) && e.altKey && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         setShowCommandPalette((prev) => !prev);
       }

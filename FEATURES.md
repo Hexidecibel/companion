@@ -329,6 +329,9 @@ File-based permission bypass that works for all sessions and subagents in a proj
 - ?: Toggle shortcut help overlay
 - Escape: Close modal/panel/search (priority-ordered)
 - Auto-focus textarea on desktop (re-focuses after any blur)
+- Hotkeys accept Ctrl or Cmd as the modifier on every platform (AltGr never counts); Cmd/Ctrl+Alt+K opens the palette; "Key check" readout in the `?` help overlay shows what the browser receives
+- **MRU session switcher**: the last 20 sessions are remembered (persisted); Ctrl+Tab / Alt+` opens a hold-and-cycle overlay, a quick tap toggles to the previous session, Esc or blur cancels
+- Mobile: swipe sideways on the session header to jump to the previous session; the switch button opens the recent list as a bottom sheet
 
 ## Desktop App (Tauri 2.0)
 - Native apps for macOS, Linux, and Windows wrapping the web client

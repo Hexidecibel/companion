@@ -31,6 +31,11 @@ import { NeedsYouChip } from './mission/NeedsYouChip';
 import { useMissionOrder } from '../hooks/useMissionOrder';
 import { markViewed } from '../services/lastViewed';
 import { nextWaiting } from '../services/nextWaiting';
+import { primaryModifier } from '../utils/shortcutMatch';
+import { useSessionMru } from '../hooks/useSessionMru';
+import { previousSession, switcherOrder } from '../utils/sessionMru';
+import { sessionTitle } from '../utils/threadTree';
+import { SessionSwitcher, RecentSessionsSheet, type SwitcherItem } from './SessionSwitcher';
 
 interface DashboardProps {
   onSettings?: () => void;
@@ -43,6 +48,8 @@ export function Dashboard({ onSettings }: DashboardProps) {
   const [showNotifSettings, setShowNotifSettings] = useState(false);
   const [capabilitiesServerId, setCapabilitiesServerId] = useState<string | null>(null);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
+  /** Mobile: the recent-sessions bottom sheet. */
+  const [recentSheetOpen, setRecentSheetOpen] = useState(false);
   const [merging, setMerging] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(isMobileViewport());
@@ -244,10 +251,9 @@ export function Dashboard({ onSettings }: DashboardProps) {
   const [showJumpNumbers, setShowJumpNumbers] = useState(false);
 
   useEffect(() => {
-    const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+    // Ctrl or Cmd on every platform (remapped keyboards), never AltGr.
     const handleKeyDown = (e: KeyboardEvent) => {
-      const mod = isMac ? e.metaKey : e.ctrlKey;
-      if (mod && e.altKey) setShowJumpNumbers(true);
+      if (primaryModifier(e) && e.altKey) setShowJumpNumbers(true);
     };
     const handleKeyUp = () => {
       setShowJumpNumbers(false);
@@ -315,6 +321,48 @@ export function Dashboard({ onSettings }: DashboardProps) {
     if (next) handleJumpToSession(next.serverId, next.sessionId);
   }, [summaries, activeSession, handleJumpToSession]);
 
+  // MRU of viewed sessions: Ctrl+Tab / Alt+` switcher, mobile recent sheet + header swipe.
+  const sessionMru = useSessionMru(activeSession);
+  const liveSessions = useMemo(() => [...missionSessions, ...flatSessions], [missionSessions, flatSessions]);
+  const switcherItems = useMemo((): SwitcherItem[] => {
+    return switcherOrder(sessionMru, activeSession, liveSessions).flatMap((e) => {
+      const session = summaries.get(e.serverId)?.sessions.find((s) => s.id === e.sessionId);
+      if (!session) return [];
+      const snap = snapshots.find((s) => s.serverId === e.serverId);
+      return [{
+        serverId: e.serverId,
+        sessionId: e.sessionId,
+        name: sessionTitle(session),
+        serverName: snap?.serverName ?? '',
+        status: session.status,
+        connected: snap?.state.status === 'connected',
+      }];
+    });
+  }, [sessionMru, activeSession, liveSessions, summaries, snapshots]);
+
+  // Switch from one session to another (switcher, recent sheet, header swipe).
+  // Mobile: replace the session history entry, like handleJumpToSession, so
+  // Back still lands on the overview.
+  const handleSwitchSession = useCallback((serverId: string, sessionId: string) => {
+    setRecentSheetOpen(false);
+    setActiveSession({ serverId, sessionId });
+    if (!isMobile) {
+      setAgentsOpen(false);
+      return;
+    }
+    if (history.state?.session) history.replaceState({ session: true }, '');
+    else history.pushState({ session: true }, '');
+  }, [isMobile]);
+
+  const onSwitcherPick = useCallback((item: SwitcherItem) => {
+    handleSwitchSession(item.serverId, item.sessionId);
+  }, [handleSwitchSession]);
+
+  const switchToPreviousSession = useCallback(() => {
+    const prev = previousSession(sessionMru, activeSession, liveSessions);
+    if (prev) handleSwitchSession(prev.serverId, prev.sessionId);
+  }, [sessionMru, activeSession, liveSessions, handleSwitchSession]);
+
   const needsYouChip = (
     <NeedsYouChip summaries={summaries} current={activeSession} onJump={handleJumpToSession} />
   );
@@ -343,6 +391,10 @@ export function Dashboard({ onSettings }: DashboardProps) {
       if (heraldScreenOpen) {
         // Back from the full-screen Herald view: its history entry was just popped.
         herald.close();
+      } else if (recentSheetOpen) {
+        // Back closes the recent-sessions sheet and stays in the session.
+        setRecentSheetOpen(false);
+        history.pushState({ session: true }, '');
       } else if (showNotifSettings) {
         // Close notification settings modal first
         setShowNotifSettings(false);
@@ -374,7 +426,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
     };
     window.addEventListener('popstate', handler);
     return () => window.removeEventListener('popstate', handler);
-  }, [isMobile, activeSession, agentsOpen, showNotifSettings, heraldScreenOpen, herald.close]);
+  }, [isMobile, activeSession, agentsOpen, showNotifSettings, recentSheetOpen, heraldScreenOpen, herald.close]);
 
   // Mobile Herald is a full screen: give it a history entry so the back
   // gesture closes it like any other screen.
@@ -767,7 +819,20 @@ export function Dashboard({ onSettings }: DashboardProps) {
                   onDismissGroup={handleDismissGroup}
                   merging={merging}
                   onToggleSidebar={handleMobileBack}
-                  headerChip={needsYouChip}
+                  headerChip={(
+                    <>
+                      {needsYouChip}
+                      <button
+                        className="session-recent-btn"
+                        onClick={() => setRecentSheetOpen(true)}
+                        title="Recent sessions (swipe the header for the previous one)"
+                        aria-label="Recent sessions"
+                      >
+                        {'\u21c4'}
+                      </button>
+                    </>
+                  )}
+                  onHeaderSwipe={switchToPreviousSession}
                 />
               </ComponentErrorBoundary>
             </main>
@@ -779,6 +844,13 @@ export function Dashboard({ onSettings }: DashboardProps) {
                   onClose={() => setShowNotifSettings(false)}
                 />
               </Suspense>
+            )}
+            {recentSheetOpen && (
+              <RecentSessionsSheet
+                items={switcherItems}
+                onPick={onSwitcherPick}
+                onClose={() => setRecentSheetOpen(false)}
+              />
             )}
           </div>
         ) : agentsOpen ? (
@@ -804,6 +876,8 @@ export function Dashboard({ onSettings }: DashboardProps) {
           </Suspense>
         )}
         {heraldScreen}
+        {/* iPad / phone with a hardware keyboard. */}
+        <SessionSwitcher items={switcherItems} onSwitch={onSwitcherPick} />
       </>
     );
   }
@@ -951,6 +1025,8 @@ export function Dashboard({ onSettings }: DashboardProps) {
       {showShortcutHelp && (
         <ShortcutHelpOverlay onClose={() => setShowShortcutHelp(false)} />
       )}
+
+      <SessionSwitcher items={switcherItems} onSwitch={onSwitcherPick} />
     </div>
   );
 }
