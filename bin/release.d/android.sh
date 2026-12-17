@@ -12,6 +12,7 @@ STAGE=android
 . "$(dirname "$0")/lib.sh"
 OUT=${1:?usage: android.sh <out-dir>}
 mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd) # absolute: the stage cd's into web/ or desktop/
 need_env ANDROID_KEYSTORE_B64 GOOGLE_SERVICES_JSON_B64
 
 export ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}

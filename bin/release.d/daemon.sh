@@ -8,6 +8,7 @@ STAGE=daemon
 . "$(dirname "$0")/lib.sh"
 OUT=${1:?usage: daemon.sh <out-dir>}
 mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd) # absolute: the stage cd's into web/ or desktop/
 [ -f "$ROOT/web/dist/index.html" ] || die "web/dist is missing: run web.sh first"
 
 npm_ci "$ROOT/daemon"

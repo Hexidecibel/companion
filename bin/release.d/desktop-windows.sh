@@ -15,6 +15,7 @@ STAGE=windows
 . "$(dirname "$0")/lib.sh"
 OUT=${1:?usage: desktop-windows.sh <out-dir>}
 mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd) # absolute: the stage cd's into web/ or desktop/
 need_updater_key
 V=$(release_version)
 export COMPANION_DESKTOP_VERSION=$V

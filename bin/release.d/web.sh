@@ -7,6 +7,7 @@ STAGE=web
 . "$(dirname "$0")/lib.sh"
 OUT=${1:?usage: web.sh <out-dir>}
 mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd) # absolute: the stage cd's into web/ or desktop/
 
 npm_ci "$ROOT/web"
 (cd "$ROOT/web" && npm run build) || die "web build failed"
