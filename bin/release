@@ -180,6 +180,8 @@ mac_secret_args() {
 }
 
 mac_job() { # <target> <secret names...>
+  # The Mac's out/<target> survives between runs (macbox sync keeps it): clear it
+  # so the fetch brings back only this version's artifacts (no stale IPAs).
   local t=$1; shift
   local env="COMPANION_DESKTOP_VERSION=$V IOS_BUILD_NUMBER=$IOS_BUILD_NUMBER RELEASE_SKIP_NPM_CI=1"
   [ -z "$DRY" ] || env="$env RELEASE_DRY_RUN=1"
@@ -187,7 +189,7 @@ mac_job() { # <target> <secret names...>
   run_stage "$t" bash -c '
     set -e
     ~/.claude/bin/macbox status | grep -E "^(slots|load):" || true
-    ~/.claude/bin/macbox run '"$(mac_secret_args "$@")"' --label "companion release '"$V $t"'" '"$MAC_NAME"' -- "'"$env"' bash bin/release.d/'"$t"'.sh out/'"$t"'"
+    ~/.claude/bin/macbox run '"$(mac_secret_args "$@")"' --label "companion release '"$V $t"'" '"$MAC_NAME"' -- "rm -rf out/'"$t"' && '"$env"' bash bin/release.d/'"$t"'.sh out/'"$t"'"
     ~/.claude/bin/macbox fetch '"$MAC_NAME"' out/'"$t"' "'"$OUT"'"
   '
 }
