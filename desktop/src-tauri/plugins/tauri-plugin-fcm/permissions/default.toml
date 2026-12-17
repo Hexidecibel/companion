@@ -1,7 +1,8 @@
 [default]
-description = "Allows access to FCM push notification commands"
+description = "Allows access to push notification commands (FCM on Android, APNs on iOS)"
 permissions = [
   "allow-get-fcm-token",
+  "allow-get-push-token",
   "allow-request-notification-permission",
   "allow-is-notification-permission-granted",
 ]

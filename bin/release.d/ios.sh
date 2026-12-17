@@ -12,8 +12,10 @@
 # Env: APPLE_TEAM_ID (always; Tauri wants a development team),
 #      APPLE_CERTIFICATE_P12_B64 + APPLE_CERTIFICATE_PASSWORD (Apple Distribution),
 #      APPLE_PROVISIONING_PROFILE_B64 (App Store profile for com.hexidecibel.companion),
-#      GOOGLE_SERVICE_INFO_PLIST_B64 (FCM), IOS_BUILD_NUMBER (CFBundleVersion;
+#      IOS_BUILD_NUMBER (CFBundleVersion;
 #      default the version's patch = commit count).
+#      Push is native APNs (the daemon sends directly; no Firebase on iOS): the
+#      app is signed with aps-environment=production from the App Store profile.
 #      Without the distribution cert/profile: RELEASE_DRY_RUN=1 stops after the
 #      unsigned archive (<out>/unsigned/Companion.app, not uploadable).
 # Output: <out>/Companion_<build>.ipa (signed) and <out>/ios-verify.txt
@@ -32,7 +34,6 @@ need_env APPLE_TEAM_ID
 HAS_SIGN=""; has_env APPLE_CERTIFICATE_P12_B64 APPLE_CERTIFICATE_PASSWORD APPLE_PROVISIONING_PROFILE_B64 && HAS_SIGN=1
 if [ -z "$DRY" ]; then
   [ -n "$HAS_SIGN" ] || die "real release needs APPLE_CERTIFICATE_P12_B64, APPLE_CERTIFICATE_PASSWORD, APPLE_PROVISIONING_PROFILE_B64"
-  need_env GOOGLE_SERVICE_INFO_PLIST_B64
 fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/companion-ios.XXXXXX")
@@ -57,18 +58,13 @@ GEN=src-tauri/gen/apple
 rm -rf "$GEN"
 export APPLE_DEVELOPMENT_TEAM=$APPLE_TEAM_ID
 npx tauri ios init --ci
-bash scripts/setup-ios.sh
+COMPANION_APS_ENVIRONMENT=production bash scripts/setup-ios.sh
 
 IOS_DIR=$(ls -d $GEN/*_iOS | head -1)
 INFO="$IOS_DIR/Info.plist"
 $PB -c "Add :CFBundleDisplayName string Hexi's Companion" "$INFO" 2>/dev/null || $PB -c "Set :CFBundleDisplayName Hexi's Companion" "$INFO"
 $PB -c "Set :CFBundleName Hexi's Companion" "$INFO" 2>/dev/null || $PB -c "Add :CFBundleName string Hexi's Companion" "$INFO"
 $PB -c "Add :ITSAppUsesNonExemptEncryption bool false" "$INFO" 2>/dev/null || $PB -c "Set :ITSAppUsesNonExemptEncryption false" "$INFO"
-if has_env GOOGLE_SERVICE_INFO_PLIST_B64; then
-  b64_to_file GOOGLE_SERVICE_INFO_PLIST_B64 "$IOS_DIR/GoogleService-Info.plist"
-else
-  warn "GOOGLE_SERVICE_INFO_PLIST_B64 missing: no push in this build (dry run)"
-fi
 
 # Xcode must not sign (see header). DEVELOPMENT_TEAM stays for the bundle seed.
 PBX=$(ls $GEN/*.xcodeproj/project.pbxproj | head -1)
@@ -105,7 +101,6 @@ if [ -z "$HAS_SIGN" ]; then
   {
     echo "# iOS $SHORT ($BUILD): UNSIGNED archive only (no distribution cert/profile)"
     $PB -c "Print" "$APP/Info.plist" | grep -E 'CFBundle(Version|ShortVersionString|Identifier|DisplayName)|ITSApp|MinimumOSVersion'
-    echo "GoogleService-Info.plist: $([ -f "$APP/GoogleService-Info.plist" ] && echo present || echo MISSING)"
     lipo -info "$APP/$($PB -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
   } > "$OUT/ios-verify.txt"
   cat "$OUT/ios-verify.txt" >&2
@@ -144,6 +139,8 @@ APPID=$($PB -c "Print :Entitlements:application-identifier" "$WORK/profile.plist
 [ "$APPID" = "$APPLE_TEAM_ID.$BUNDLE_ID" ] || die "profile is for $APPID, app is $APPLE_TEAM_ID.$BUNDLE_ID"
 $PB -c "Print :ProvisionsAllDevices" "$WORK/profile.plist" >/dev/null 2>&1 && die "profile is an enterprise profile"
 $PB -c "Print :ProvisionedDevices" "$WORK/profile.plist" >/dev/null 2>&1 && die "profile is ad-hoc/development, not App Store"
+[ "$($PB -c "Print :Entitlements:aps-environment" "$WORK/profile.plist" 2>/dev/null)" = production ] \
+  || die "profile has no aps-environment=production: enable Push Notifications on the App ID and regenerate the App Store profile"
 
 # Entitlements as Xcode's archive + app-store export make them: the project's
 # entitlements file, plus identity keys from the profile.
@@ -166,6 +163,9 @@ rm -rf "$APP/_CodeSignature"
 codesign --force --timestamp=none --generate-entitlement-der \
   --entitlements "$ENT" --keychain "$KC" --sign "$IDENTITY" "$APP"
 codesign --verify --strict --verbose=2 "$APP"
+codesign -d --entitlements - --xml "$APP" 2>/dev/null > "$WORK/signed-ents.plist" || true
+[ "$($PB -c "Print :aps-environment" "$WORK/signed-ents.plist" 2>/dev/null)" = production ] \
+  || die "signed app lacks aps-environment=production (push would not work)"
 
 IPA="$OUT/Companion_${BUILD}.ipa"
 rm -rf "$WORK/ipa" "$IPA"; mkdir -p "$WORK/ipa/Payload"
@@ -174,7 +174,7 @@ ditto "$APP" "$WORK/ipa/Payload/$(basename "$APP")"
 {
   echo "# iOS $SHORT ($BUILD) signed: $IDENTITY"
   $PB -c "Print" "$APP/Info.plist" | grep -E 'CFBundle(Version|ShortVersionString|Identifier|DisplayName)|ITSApp|MinimumOSVersion'
-  echo "GoogleService-Info.plist: $([ -f "$APP/GoogleService-Info.plist" ] && echo present || echo MISSING)"
+  echo "aps-environment: $($PB -c "Print :aps-environment" "$WORK/signed-ents.plist" 2>/dev/null || echo MISSING)"
   codesign -dv --verbose=2 "$APP" 2>&1 | grep -E 'Identifier|Authority|TeamIdentifier' || true
   codesign -d --entitlements - "$APP" 2>&1 | grep -v '^Executable' || true
 } > "$OUT/ios-verify.txt"

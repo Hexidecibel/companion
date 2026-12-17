@@ -307,6 +307,18 @@
           "markdownDescription": "Denies the get_fcm_token command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_push_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-push-token",
+          "markdownDescription": "Enables the get_push_token command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_push_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-push-token",
+          "markdownDescription": "Denies the get_push_token command without any pre-configured scope."
+        },
+        {
           "description": "Enables the is_notification_permission_granted command without any pre-configured scope.",
           "type": "string",
           "const": "allow-is-notification-permission-granted",
@@ -331,10 +343,10 @@
           "markdownDescription": "Denies the request_notification_permission command without any pre-configured scope."
         },
         {
-          "description": "Allows access to FCM push notification commands\n#### This default permission set includes:\n\n- `allow-get-fcm-token`\n- `allow-request-notification-permission`\n- `allow-is-notification-permission-granted`",
+          "description": "Allows access to push notification commands (FCM on Android, APNs on iOS)\n#### This default permission set includes:\n\n- `allow-get-fcm-token`\n- `allow-get-push-token`\n- `allow-request-notification-permission`\n- `allow-is-notification-permission-granted`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Allows access to FCM push notification commands\n#### This default permission set includes:\n\n- `allow-get-fcm-token`\n- `allow-request-notification-permission`\n- `allow-is-notification-permission-granted`"
+          "markdownDescription": "Allows access to push notification commands (FCM on Android, APNs on iOS)\n#### This default permission set includes:\n\n- `allow-get-fcm-token`\n- `allow-get-push-token`\n- `allow-request-notification-permission`\n- `allow-is-notification-permission-granted`"
         }
       ]
     }

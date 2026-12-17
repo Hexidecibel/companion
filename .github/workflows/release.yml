@@ -143,7 +143,10 @@ jobs:
       - run: cd desktop && npm ci
       - name: Initialize iOS project
         run: cd desktop && npx tauri ios init
-      - name: Patch iOS project (icons)
+      - name: Patch iOS project (icons, plist keys, push entitlement)
+        env:
+          # Native APNs push: the daemon sends directly, no Firebase on iOS.
+          COMPANION_APS_ENVIRONMENT: production
         run: cd desktop && bash scripts/setup-ios.sh
       - name: Set iOS display name
         run: |
@@ -194,16 +197,6 @@ jobs:
           # shipped in the iOS 26 SDK. 17.0 is enough to drop them and covers
           # most actively-used iPhones/iPads.
           sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*/IPHONEOS_DEPLOYMENT_TARGET = 17.0/g' "$PBXPROJ"
-      - name: Decode GoogleService-Info.plist
-        env:
-          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
-        run: |
-          IOS_DIR=$(find desktop/src-tauri/gen/apple -maxdepth 1 -name '*_iOS' -type d | head -1)
-          if [ -z "$IOS_DIR" ]; then
-            IOS_DIR="desktop/src-tauri/gen/apple/Companion_iOS"
-            mkdir -p "$IOS_DIR"
-          fi
-          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 --decode > "$IOS_DIR/GoogleService-Info.plist"
       - name: Write App Store Connect API key
         env:
           APPLE_API_KEY_B64: ${{ secrets.APPLE_API_KEY_B64 }}
@@ -340,6 +333,20 @@ jobs:
           fi
           echo "Exported IPA: $IPA"
           echo "ipa_path=$IPA" >> "$GITHUB_OUTPUT"
+      - name: Verify push entitlement (aps-environment=production) in IPA
+        run: |
+          set -e
+          IPA=$(find desktop/src-tauri/gen/apple/build -name '*.ipa' | head -1)
+          X=$(mktemp -d)
+          unzip -q "$IPA" -d "$X"
+          APP_DIR=$(find "$X/Payload" -maxdepth 1 -name '*.app' -type d | head -1)
+          codesign -d --entitlements - --xml "$APP_DIR" 2>/dev/null > "$X/ents.plist" || true
+          APS=$(/usr/libexec/PlistBuddy -c "Print :aps-environment" "$X/ents.plist" 2>/dev/null || true)
+          if [ "$APS" != "production" ]; then
+            echo "::error::IPA is signed without aps-environment=production (got '${APS:-none}'): no push"
+            exit 1
+          fi
+          echo "aps-environment: $APS"
       - name: Verify CFBundleVersion in produced IPA
         run: |
           set -e

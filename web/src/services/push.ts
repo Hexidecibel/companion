@@ -2,22 +2,57 @@
  * Unified push notification service.
  *
  * Platform behavior:
- * - Tauri mobile (Android/iOS): Uses the FCM plugin to get a push token,
- *   registers it with the daemon for remote push notifications.
- * - Tauri desktop: No remote push — uses tauri-plugin-notification for local only.
- * - Browser: No remote push — uses Web Notification API for local only.
+ * - Tauri Android: the fcm plugin returns an FCM token; the daemon sends via Firebase.
+ * - Tauri iOS: the same plugin returns a native APNs device token (hex) plus the
+ *   APNs environment from the provisioning profile; the daemon talks to APNs
+ *   directly (no Firebase on iOS).
+ * - Tauri desktop / browser: no remote push, local notifications only.
  *
- * Remote push registration uses the same daemon protocol as the React Native app:
- *   register_push { deviceId, fcmToken, tokenType }
+ * Daemon protocol:
+ *   register_push { deviceId, fcmToken, tokenType: 'fcm' | 'apns', apnsEnv?, platform? }
+ * (`fcmToken` is the historical field name and carries any token type.)
  */
 
 import { isTauriMobile } from '../utils/platform';
 import { connectionManager } from './ConnectionManager';
 import { DEVICE_ID_KEY } from './storageKeys';
 
-let pushToken: string | null = null;
+export type PushTokenType = 'fcm' | 'apns';
+
+interface PushTokenInfo {
+  token: string;
+  type: PushTokenType;
+  env?: 'production' | 'sandbox';
+  platform?: string;
+}
+
+/** What the native plugin sends (get_push_token result and tokenRefresh events). */
+interface NativePushToken {
+  token?: string | null;
+  type?: string;
+  env?: string | null;
+  platform?: string;
+}
+
+let pushToken: PushTokenInfo | null = null;
 let deviceId: string | null = null;
 let tokenRefreshUnlisten: (() => void) | null = null;
+
+function toTokenInfo(raw: NativePushToken | null | undefined): PushTokenInfo | null {
+  if (!raw || typeof raw.token !== 'string' || !raw.token) return null;
+  const type: PushTokenType = raw.type === 'apns' ? 'apns' : 'fcm';
+  const info: PushTokenInfo = { token: raw.token, type };
+  if (type === 'apns') info.env = raw.env === 'sandbox' ? 'sandbox' : 'production';
+  if (typeof raw.platform === 'string') info.platform = raw.platform;
+  return info;
+}
+
+/** Test hook: forget the cached token, device id and listener. */
+export function resetPushState(): void {
+  stopTokenRefreshListener();
+  pushToken = null;
+  deviceId = null;
+}
 
 /** Generate or retrieve a persistent device ID. */
 function getDeviceId(): string {
@@ -61,15 +96,29 @@ export async function isPermissionGranted(): Promise<boolean> {
   }
 }
 
-/** Get the FCM push token (mobile only). Returns null on other platforms. */
+/**
+ * Get the push token (mobile only). Returns null on other platforms.
+ * Prefers get_push_token (token + type + env); falls back to the older
+ * get_fcm_token for a native side that predates it.
+ */
 export async function getToken(): Promise<string | null> {
   if (!isTauriMobile()) return null;
+  let invoke: typeof import('@tauri-apps/api/core').invoke;
   try {
-    const { invoke } = await import('@tauri-apps/api/core');
+    ({ invoke } = await import('@tauri-apps/api/core'));
+  } catch {
+    return null;
+  }
+  try {
+    const info = toTokenInfo(await invoke<NativePushToken | null>('plugin:fcm|get_push_token'));
+    if (info) pushToken = info;
+    return info?.token ?? null;
+  } catch {
+    // Older native plugin without get_push_token.
+  }
+  try {
     const token = await invoke<string | null>('plugin:fcm|get_fcm_token');
-    if (token) {
-      pushToken = token;
-    }
+    if (token) pushToken = { token, type: 'fcm' };
     return token;
   } catch {
     return null;
@@ -78,7 +127,7 @@ export async function getToken(): Promise<string | null> {
 
 /**
  * Register the push token with a specific daemon server.
- * Sends the FCM token via the existing register_push WebSocket protocol.
+ * Sends the token (FCM or APNs) via the register_push WebSocket protocol.
  */
 export async function registerWithServer(serverId: string): Promise<boolean> {
   if (!pushToken) {
@@ -90,11 +139,14 @@ export async function registerWithServer(serverId: string): Promise<boolean> {
   if (!conn || !conn.isConnected()) return false;
 
   try {
-    const response = await conn.sendRequest('register_push', {
+    const payload: Record<string, unknown> = {
       deviceId: getDeviceId(),
-      fcmToken: pushToken,
-      tokenType: 'fcm',
-    });
+      fcmToken: pushToken.token,
+      tokenType: pushToken.type,
+    };
+    if (pushToken.env) payload.apnsEnv = pushToken.env;
+    if (pushToken.platform) payload.platform = pushToken.platform;
+    const response = await conn.sendRequest('register_push', payload);
     return response.success;
   } catch {
     return false;
@@ -135,19 +187,30 @@ export async function registerWithAllServers(): Promise<void> {
 }
 
 /**
- * Listen for FCM token refresh events (mobile only).
+ * Listen for push token refresh events (mobile only).
  * When a token refreshes, re-register with all connected servers.
+ * Mobile plugin events only arrive through addPluginListener, not the
+ * global event bus.
  */
 export async function startTokenRefreshListener(): Promise<void> {
   if (!isTauriMobile()) return;
   if (tokenRefreshUnlisten) return; // Already listening
 
   try {
-    const { listen } = await import('@tauri-apps/api/event');
-    tokenRefreshUnlisten = await listen<{ token: string }>('plugin:fcm://tokenRefresh', (event) => {
-      pushToken = event.payload.token;
-      registerWithAllServers();
+    const { addPluginListener } = await import('@tauri-apps/api/core');
+    const listener = await addPluginListener('fcm', 'tokenRefresh', (payload: NativePushToken) => {
+      const info = toTokenInfo({
+        ...payload,
+        type: payload?.type ?? pushToken?.type,
+        platform: payload?.platform ?? pushToken?.platform,
+      });
+      if (!info) return;
+      pushToken = info;
+      void registerWithAllServers();
     });
+    tokenRefreshUnlisten = () => {
+      void listener.unregister().catch(() => {});
+    };
   } catch {
     // Plugin events not available
   }
@@ -186,7 +249,7 @@ export async function initPush(): Promise<void> {
 
 /** Get the current push token (if any). */
 export function getCurrentToken(): string | null {
-  return pushToken;
+  return pushToken?.token ?? null;
 }
 
 /** Get the current device ID. */

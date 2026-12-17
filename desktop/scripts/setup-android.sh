@@ -3,7 +3,7 @@
 #
 # This script patches the generated Android project to:
 # 1. Add Firebase/Google Services plugin
-# 2. Copy google-services.json
+# 2. Write google-services.json from GOOGLE_SERVICES_JSON_B64
 # 3. Add usesCleartextTraffic for dev builds
 # 4. Declare the microphone permissions Herald voice needs
 # 5. Sideload updater: REQUEST_INSTALL_PACKAGES + a FileProvider that can share
@@ -51,18 +51,20 @@ else
   echo "Firebase dependencies already in app build.gradle.kts"
 fi
 
-# 4. Copy google-services.json if it exists
-GOOGLE_SERVICES_SRC="$PROJECT_DIR/google-services.json"
+# 4. google-services.json (FCM). Not kept in the repo or in desktop/: it comes
+#    from the GOOGLE_SERVICES_JSON_B64 secret (inf://prod/companion/...), the
+#    same one bin/release.d/android.sh and CI use. Once written to gen/ it stays.
 GOOGLE_SERVICES_DST="$GEN_ANDROID/app/google-services.json"
-if [ -f "$GOOGLE_SERVICES_SRC" ] && [ ! -f "$GOOGLE_SERVICES_DST" ]; then
-  echo "Copying google-services.json from RN app..."
-  cp "$GOOGLE_SERVICES_SRC" "$GOOGLE_SERVICES_DST"
+if [ -n "${GOOGLE_SERVICES_JSON_B64:-}" ] && [ ! -f "$GOOGLE_SERVICES_DST" ]; then
+  echo "Writing google-services.json from GOOGLE_SERVICES_JSON_B64..."
+  printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > "$GOOGLE_SERVICES_DST"
 elif [ -f "$GOOGLE_SERVICES_DST" ]; then
   echo "google-services.json already present"
 else
-  echo "WARNING: google-services.json not found at $GOOGLE_SERVICES_SRC"
-  echo "  You need to place it manually at: $GOOGLE_SERVICES_DST"
-  echo "  Get it from Firebase Console > Project Settings > Android app"
+  echo "WARNING: google-services.json missing at $GOOGLE_SERVICES_DST (no push in this build)"
+  echo "  Re-run with the secret loaded (from the repo root):"
+  echo "    (ROOT=\$PWD RELEASE_D=\$PWD/bin/release.d; . bin/release.d/secrets.sh; secrets_load; cd desktop && bash scripts/setup-android.sh)"
+  echo "  or place the file there by hand (Firebase Console > Project Settings > Android app)."
 fi
 
 # 4b. Ensure google-services.json has the right package name

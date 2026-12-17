@@ -9,6 +9,7 @@ import { InputInjector } from './input-injector';
 import { lanAddresses, MdnsAdvertiser } from './mdns';
 import { loadDaemonIdentity } from './pairing/identity';
 import { PushNotificationService } from './push';
+import { apnsConfigFromEnv } from './apns';
 import { isSandbox } from './sandbox';
 import { NotificationStore } from './notification-store';
 import { WebSocketHandler } from './websocket';
@@ -161,7 +162,8 @@ async function main(): Promise<void> {
     config.fcmCredentialsPath,
     config.pushDelayMs,
     notificationStore,
-    { disabled: sandbox }
+    // No APNs config at all in sandbox mode (never sends to Apple).
+    { disabled: sandbox, apns: sandbox ? null : apnsConfigFromEnv(process.env) }
   );
 
   // Create HTTP/HTTPS servers for each listener

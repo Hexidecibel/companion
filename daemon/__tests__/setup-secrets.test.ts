@@ -94,6 +94,24 @@ describe('secrets.env', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain(KEY);
   });
 
+  it('loads the APNs keys from the file (base64 PEM survives the parser)', () => {
+    const b64 = Buffer.from('-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n').toString('base64');
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(
+      file,
+      `APNS_KEY_P8=${b64}\nAPNS_KEY_ID=KEY123\nAPNS_TEAM_ID=TEAM\nAPNS_TOPIC=x.y\n`,
+      { mode: 0o600 }
+    );
+    const env: NodeJS.ProcessEnv = {};
+    expect(loadSecretsEnv(env, file, jest.fn()).sort()).toEqual([
+      'APNS_KEY_ID',
+      'APNS_KEY_P8',
+      'APNS_TEAM_ID',
+      'APNS_TOPIC',
+    ]);
+    expect(env.APNS_KEY_P8).toBe(b64);
+  });
+
   it('status says set / where, never the value', () => {
     writeSecretsFileKey('ANTHROPIC_API_KEY', KEY, file);
     const st = secretStatuses({ ANTHROPIC_API_KEY: KEY }, file, new Set(['ANTHROPIC_API_KEY']));

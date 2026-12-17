@@ -48,7 +48,8 @@ docs/           # detail docs (see Docs index below)
 - `src/parser.ts` - Parses JSONL, detects "waiting for input" state
 - `src/input-injector.ts` - Sends responses via `tmux send-keys`
 - `src/websocket.ts` - WebSocket server, auth, message routing
-- `src/push.ts` - Firebase push notifications (optional)
+- `src/push.ts` - push notifications (optional): routes FCM / Expo / APNs per device
+- `src/apns.ts` - native APNs sender for iOS (token-auth JWT, HTTP/2; `scripts/apns-send.js --check`)
 - `src/escalation.ts` - 2-tier notification escalation (browser -> push)
 - `src/mdns.ts` - Bonjour/mDNS discovery
 - `src/handlers/*.ts` - request handlers per area, registered in `handlers/index.ts`

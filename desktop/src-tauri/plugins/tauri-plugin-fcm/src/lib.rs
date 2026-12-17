@@ -22,6 +22,21 @@ pub struct FcmToken {
     pub platform: String,
 }
 
+/// A push token plus what kind it is, so the daemon knows how to deliver.
+///
+/// `kind` is serialized as `type`: "fcm" (Android) or "apns" (iOS).
+/// `env` is only set for APNs: "production" or "sandbox", read from the
+/// app's provisioning profile.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PushToken {
+    pub token: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<String>,
+    pub platform: String,
+}
+
 #[cfg(mobile)]
 mod ext {
     use tauri::{Manager, Runtime};
@@ -60,6 +75,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_fcm_token,
+            commands::get_push_token,
             commands::request_notification_permission,
             commands::is_notification_permission_granted,
         ])
@@ -78,6 +94,23 @@ mod commands {
                 Ok(token) => Ok(token),
                 Err(e) => Err(e.to_string()),
             }
+        }
+        #[cfg(not(mobile))]
+        {
+            let _ = app;
+            Ok(None)
+        }
+    }
+
+    /// Token plus type/env. Preferred over get_fcm_token by new web code.
+    #[command]
+    pub async fn get_push_token<R: Runtime>(
+        app: AppHandle<R>,
+    ) -> Result<Option<super::PushToken>, String> {
+        #[cfg(mobile)]
+        {
+            use super::FcmExt;
+            app.fcm().get_push_token().map_err(|e| e.to_string())
         }
         #[cfg(not(mobile))]
         {

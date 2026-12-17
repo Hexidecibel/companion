@@ -1,7 +1,24 @@
 import * as admin from 'firebase-admin';
 import * as fs from 'fs';
-import { NotificationEventType } from './types';
+import { NotificationEventType, PushTokenType, RegisteredDevice } from './types';
 import { NotificationStore } from './notification-store';
+import { ApnsConfig, ApnsDeliverer, ApnsSender } from './apns';
+
+/**
+ * A device's token type. Only `apns` is taken from the stored / reported type
+ * (rows from older daemons have none, and old clients said 'fcm' for every
+ * token); otherwise the Expo prefix decides, else FCM.
+ */
+export function deviceTokenType(d: Pick<RegisteredDevice, 'token' | 'tokenType'>): PushTokenType {
+  if (d.tokenType === 'apns') return 'apns';
+  return d.token.startsWith('ExponentPushToken') ? 'expo' : 'fcm';
+}
+
+export interface DeviceRegistrationMeta {
+  tokenType?: PushTokenType;
+  apnsEnv?: 'production' | 'sandbox';
+  platform?: string;
+}
 
 interface ExpoPushMessage {
   to: string;
@@ -36,6 +53,9 @@ export class PushNotificationService {
   private firebaseInitialized: boolean = false;
   /** FCM tokens are registered but Firebase is not set up: warned once per process. */
   private warnedNoFirebase = false;
+  /** APNs (iOS) sender; null when the APNS_* env is not configured. */
+  private apns: ApnsDeliverer | null = null;
+  private warnedNoApns = false;
   /** Sandbox daemons never register devices or send pushes (no duplicates on the phone). */
   private readonly disabled: boolean;
 
@@ -43,13 +63,34 @@ export class PushNotificationService {
     credentialsPath: string | undefined,
     _pushDelayMs: number,
     store: NotificationStore,
-    opts: { disabled?: boolean } = {}
+    opts: {
+      disabled?: boolean;
+      /** From apnsConfigFromEnv(); ignored when disabled. */
+      apns?: ApnsConfig | null;
+      /** Tests: a ready sender instead of building one from `apns`. */
+      apnsSender?: ApnsDeliverer;
+    } = {}
   ) {
     this.store = store;
     this.disabled = opts.disabled === true;
     if (this.disabled) {
       console.log('Push notifications: disabled (sandbox mode)');
       return;
+    }
+
+    if (opts.apnsSender) {
+      this.apns = opts.apnsSender;
+    } else if (opts.apns) {
+      try {
+        this.apns = new ApnsSender(opts.apns);
+        console.log(
+          `Push notifications: APNs configured (team ${opts.apns.teamId}, topic ${opts.apns.topic})`
+        );
+      } catch (err) {
+        console.error('Push notifications: APNs disabled:', (err as Error).message);
+      }
+    } else {
+      console.log('Push notifications: APNs not configured (iOS devices get no remote push)');
     }
 
     // Initialize Firebase if credentials provided
@@ -78,7 +119,12 @@ export class PushNotificationService {
     return this.disabled;
   }
 
-  registerDevice(deviceId: string, pushToken: string): void {
+  /** True when iOS (APNs) devices can be reached from this daemon. */
+  get apnsConfigured(): boolean {
+    return this.apns !== null;
+  }
+
+  registerDevice(deviceId: string, pushToken: string, meta: DeviceRegistrationMeta = {}): void {
     if (this.disabled) {
       console.log(
         `Push notifications: ignoring device registration from ${deviceId} (sandbox mode)`
@@ -90,6 +136,9 @@ export class PushNotificationService {
       deviceId,
       registeredAt: Date.now(),
       lastSeen: Date.now(),
+      ...(meta.tokenType ? { tokenType: meta.tokenType } : {}),
+      ...(meta.tokenType === 'apns' && meta.apnsEnv ? { apnsEnv: meta.apnsEnv } : {}),
+      ...(meta.platform ? { platform: meta.platform } : {}),
     });
     console.log(`Push notifications: Registered device ${deviceId}`);
   }
@@ -121,10 +170,9 @@ export class PushNotificationService {
     }
 
     const title = this.getTitleForEvent(eventType);
-    const tokens = allDevices.map((d) => d.token);
 
     console.log(`Push notifications: Sending to ${allDevices.length} device(s) for ${eventType}`);
-    return this.sendNotifications(preview, tokens, sessionId, sessionName, title);
+    return this.sendNotifications(preview, allDevices, sessionId, sessionName, title);
   }
 
   getTitleForEvent(eventType: NotificationEventType): string {
@@ -163,20 +211,72 @@ export class PushNotificationService {
     return { sent: 0, failed: fcmCount };
   }
 
+  /** Same as noFirebase() for iOS devices when APNS_* is not configured. */
+  private noApns(count: number): PushSendResult {
+    if (!this.warnedNoApns) {
+      this.warnedNoApns = true;
+      console.warn(
+        `Push notifications: ${count} iOS (APNs) device(s) registered but APNs is not configured ` +
+          '(APNS_KEY_P8 / APNS_KEY_ID / APNS_TEAM_ID): iOS pushes are NOT delivered'
+      );
+    }
+    return { sent: 0, failed: count };
+  }
+
+  private async sendViaApns(
+    devices: RegisteredDevice[],
+    apns: ApnsDeliverer,
+    preview: string,
+    title: string,
+    sessionId?: string,
+    sessionName?: string
+  ): Promise<PushSendResult> {
+    const results = await Promise.all(
+      devices.map(async (d) => {
+        try {
+          const env = d.apnsEnv === 'sandbox' ? 'sandbox' : 'production';
+          const r = await apns.deliver(d.token, env, {
+            title,
+            body: preview,
+            type: 'waiting_for_input',
+            sessionId,
+            sessionName,
+          });
+          if (r.outcome === 'sent' && r.envChanged) {
+            this.store.updateDevice(d.deviceId, { apnsEnv: r.env });
+            console.log(`Push notifications (APNs): device ${d.deviceId} is ${r.env}; saved`);
+          } else if (r.outcome === 'drop') {
+            this.unregisterDevice(d.deviceId);
+          }
+          return r.outcome === 'sent';
+        } catch (err) {
+          console.error('Push notifications (APNs): Error sending:', (err as Error).message);
+          return false;
+        }
+      })
+    );
+    const sent = results.filter(Boolean).length;
+    console.log(`Push notifications (APNs): Sent to ${sent}/${devices.length} devices`);
+    return { sent, failed: devices.length - sent };
+  }
+
   private async sendNotifications(
     preview: string,
-    tokens: string[],
+    devices: RegisteredDevice[],
     sessionId?: string,
     sessionName?: string,
     title?: string
   ): Promise<PushSendResult> {
-    if (tokens.length === 0) return { ...NOTHING_SENT };
+    if (devices.length === 0) return { ...NOTHING_SENT };
 
     const truncatedPreview = preview.length > 200 ? preview.substring(0, 197) + '...' : preview;
     const notificationTitle = title || 'Waiting for input';
 
-    const fcmTokens = tokens.filter((t) => !t.startsWith('ExponentPushToken'));
-    const expoTokens = tokens.filter((t) => t.startsWith('ExponentPushToken'));
+    const tokensOf = (type: PushTokenType) =>
+      devices.filter((d) => deviceTokenType(d) === type).map((d) => d.token);
+    const fcmTokens = tokensOf('fcm');
+    const expoTokens = tokensOf('expo');
+    const apnsDevices = devices.filter((d) => deviceTokenType(d) === 'apns');
     const total: PushSendResult = { sent: 0, failed: 0 };
     const add = (r: PushSendResult) => {
       total.sent += r.sent;
@@ -206,6 +306,21 @@ export class PushNotificationService {
           sessionName,
           notificationTitle
         )
+      );
+    }
+
+    if (apnsDevices.length > 0) {
+      add(
+        this.apns
+          ? await this.sendViaApns(
+              apnsDevices,
+              this.apns,
+              truncatedPreview,
+              notificationTitle,
+              sessionId,
+              sessionName
+            )
+          : this.noApns(apnsDevices.length)
       );
     }
     return total;
@@ -345,11 +460,10 @@ export class PushNotificationService {
       return Promise.resolve({ ...NOTHING_SENT });
     }
 
-    const tokens = allDevices.map((d) => d.token);
     console.log(
       `Push notifications: Sending consolidated to ${allDevices.length} device(s): ${title}`
     );
-    return this.sendNotifications(body, tokens, target.sessionId, target.sessionName, title);
+    return this.sendNotifications(body, allDevices, target.sessionId, target.sessionName, title);
   }
 
   /**
@@ -360,13 +474,12 @@ export class PushNotificationService {
     const devices = this.store.getDevices();
     if (devices.length === 0) return { sent: 0, failed: 0 };
 
-    const tokens = devices.map((d) => d.token);
     const preview = 'This is a test notification from Companion.';
     const title = 'Test Notification';
 
     const { sent, failed } = await this.sendNotifications(
       preview,
-      tokens,
+      devices,
       undefined,
       undefined,
       title

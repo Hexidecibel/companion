@@ -465,6 +465,14 @@ function DevicesTab({
                 &times;
               </button>
             </div>
+            {device.tokenType && (
+              <div className="notif-card-detail">
+                Via: {device.tokenType === 'apns'
+                  ? `APNs${device.apnsEnv === 'sandbox' ? ' (sandbox)' : ''}`
+                  : device.tokenType === 'expo' ? 'Expo' : 'FCM'}
+                {device.platform ? ` / ${device.platform}` : ''}
+              </div>
+            )}
             <div className="notif-card-detail">
               Registered: {new Date(device.registeredAt).toLocaleDateString()}
             </div>

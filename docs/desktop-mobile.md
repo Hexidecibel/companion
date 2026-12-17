@@ -9,9 +9,9 @@ Tauri 2.0 wraps the web client as a native app for desktop (Linux, macOS, Window
 ### Key files
 - `desktop/src-tauri/tauri.conf.json` - Tauri configuration
 - `desktop/src-tauri/src/lib.rs` - Rust entry point, plugin registration
-- `desktop/src-tauri/plugins/tauri-plugin-fcm/` - Custom FCM/APNs plugin
-- `desktop/scripts/setup-android.sh` - Android project patches (FCM, cleartext, back nav)
-- `desktop/google-services.json` - Firebase config (gitignored, place manually)
+- `desktop/src-tauri/plugins/tauri-plugin-fcm/` - Push plugin: Kotlin (FCM, Android) + Swift (native APNs, iOS); see docs/NOTIFICATIONS.md
+- `desktop/scripts/setup-android.sh` - Android project patches (FCM, cleartext, back nav); writes `gen/android/app/google-services.json` from `GOOGLE_SERVICES_JSON_B64` when set
+- `desktop/scripts/setup-ios.sh` - iOS project patches (icons, plist keys, `aps-environment` entitlement via `COMPANION_APS_ENVIRONMENT`)
 - `desktop/debug.keystore` - APK signing key (gitignored)
 
 ### Commands
@@ -81,7 +81,7 @@ Releases build on our own machines; `.github/workflows/release.yml` is the manua
   - Every selected target's secrets must be present.
   - The desktop set is all or nothing: linux, macos AND windows. Windows comes from a CI run, `gh workflow run release.yml --ref main -f windows_only=true -f skip_testflight=true`, passed as `--windows-run <id>` and checked to be at the same commit. The cross build stays unpublished until an installer has been tested on a real Windows PC.
   - Publish order: TestFlight (`ios-upload.sh`, altool + API key), then the desktop feed, then the APK, then `ios.json`.
-- **Secrets:** precedence is env, then local file (`~/.companion/signing`, gitignored keystore and google-services files), then Infisical (`bin/release.d/release.cush-secrets`, `inf://prod/companion/*`). Values never go on argv. On the Mac they travel through `macbox run --secret VAR` (stdin). A local `google-services.json` / `GoogleService-Info.plist` is only used if it has a client for `com.hexidecibel.companion` (the checked-in copies predate the package rename).
+- **Secrets:** precedence is env, then local file (`~/.companion/signing`, gitignored keystore), then Infisical (`bin/release.d/release.cush-secrets`, `inf://prod/companion/*`). Values never go on argv. On the Mac they travel through `macbox run --secret VAR` (stdin). `google-services.json` comes from Infisical only; iOS has no Firebase config (push is native APNs) and is signed with `aps-environment=production` (the stage fails otherwise).
 - **Mac signing hygiene:** each build creates its own keychain in `$TMPDIR` with a random password. The p12 is re-wrapped with OpenSSL `-passin env:` and imported with `-A`, then the partition list is set. `codesign --keychain` uses it. The keychain is deleted in the EXIT trap. It is never added to the search list, the login keychain is never touched, nothing prompts. On the Mac: no python3 (`macos-notarize.sh` parses JSON with sed), no GUI.
 
 ### Android in-app updates (sideload)

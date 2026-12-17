@@ -7,7 +7,7 @@ Push notifications, escalation tiers, quiet hours, and per-session controls.
 Companion uses a 2-tier model to tell you when a session needs you:
 
 1. **In-app / browser / OS notification**: immediate, on connected clients
-2. **Push notification** (FCM): after a grace delay (default 45 s), only when the send rules below allow it
+2. **Push notification** (FCM on Android, APNs on iOS): after a grace delay (default 45 s), only when the send rules below allow it
 
 This lets you catch things quickly if you're at your desk, while still getting a phone buzz if you've walked away.
 
@@ -46,14 +46,14 @@ Desktop and web clients send native OS notifications immediately when a session 
 
 No setup required — just allow notifications when prompted.
 
-## Push Notifications (FCM)
+## Push Notifications
 
-Push notifications reach your phone even when the app is closed. They use Firebase Cloud Messaging (FCM) on Android and APNs (via FCM) on iOS.
+Push notifications reach your phone even when the app is closed. Android uses Firebase Cloud Messaging (FCM); iOS uses Apple Push Notification service (APNs) directly from the daemon (`daemon/src/apns.ts`), with no Firebase in the iOS app. Each registered device carries a `tokenType` (`fcm` / `expo` / `apns`) and `push.ts` routes per device; devices registered before this field existed are treated as FCM (or Expo, by token prefix).
 
-### Firebase Setup
+### Android: Firebase Setup
 
 1. Create a project at [Firebase Console](https://console.firebase.google.com)
-2. Add an Android app with package name `com.companion.app`
+2. Add an Android app with package name `com.hexidecibel.companion`
 3. Download the service account credentials JSON
 4. Place it on your server (e.g., `~/.companion/fcm-service-account.json`, mode 0600)
 5. Set the path in your daemon config:
@@ -64,11 +64,42 @@ Push notifications reach your phone even when the app is closed. They use Fireba
    ```
 6. Restart the daemon
 
-The mobile app registers its FCM token automatically on connect via the `register_push` message.
+The app's `google-services.json` comes from the `GOOGLE_SERVICES_JSON_B64` secret (`inf://prod/companion/...`): `bin/release.d/android.sh` and CI decode it, and `desktop/scripts/setup-android.sh` writes it into `gen/android/app/` when the variable is set. It is not kept in `desktop/`.
+
+### iOS: APNs (token auth)
+
+The daemon signs an ES256 provider JWT with an APNs auth key (`.p8`) and talks HTTP/2 to `api.push.apple.com` (production) or `api.sandbox.push.apple.com` (sandbox). Environment variables (daemon env; `bin/companion install-secrets` materializes them into `~/.companion/herald.env`, which the unit loads):
+
+| Var | Required | Default |
+|-----|----------|---------|
+| `APNS_KEY_P8` | yes | PEM text of the `.p8`, or base64 of it |
+| `APNS_KEY_ID` | yes | |
+| `APNS_TEAM_ID` | no | `8NXF7SYHC3` |
+| `APNS_TOPIC` | no | `com.hexidecibel.companion` (the bundle id) |
+
+The repo's `.cush-secrets` has `APNS_KEY_P8` and `APNS_KEY_ID` (`inf://prod/companion/...`); `bin/companion install-secrets` puts them in place (then restart the daemon). Without them the daemon logs `APNs not configured` and APNs devices count as failed sends (FCM is unaffected). Sandbox daemons (`COMPANION_SANDBOX=1`) never send.
+
+**The current key is production-only.** Apple answers `403 BadEnvironmentKeyInToken` on the sandbox host, so only TestFlight / App Store builds (aps-environment `production`) get pushes; Xcode development builds (`/ios`, aps-environment `development`) register a sandbox token that cannot be delivered. Use a key enabled for "Sandbox & Production" to test dev builds.
+
+Delivery details:
+- The app reports `apnsEnv` (read from its embedded provisioning profile). If APNs says `BadDeviceToken`, the daemon retries once on the other host and, when that works, stores the corrected environment. `410 Unregistered` (or `BadDeviceToken` on both hosts) removes the device.
+- Config errors (`InvalidProviderToken`, `DeviceTokenNotForTopic`, `BadEnvironmentKeyInToken`, ...) are logged once per send and keep the device; `429` / `5xx` / timeouts are retryable.
+- Payload: `aps.alert {title, body}`, `sound`, `thread-id` = sessionId, plus `type`, `sessionId`, `sessionName`, `timestamp`; trimmed to 4 KB. `apns-collapse-id` is the session id.
+
+Check the key without a device (on hexi, after a daemon build):
+
+```bash
+cd daemon && npm run build
+set -a; . ~/.companion/herald.env; set +a   # or however APNS_* are loaded
+node scripts/apns-send.js --check            # fake token: expects 400 BadDeviceToken from production
+node scripts/apns-send.js --token <hex> [--env sandbox] [--title T] [--body B]   # real device
+```
 
 ### Custom Tauri Plugin
 
-The Android and iOS apps use a custom Tauri plugin (`desktop/src-tauri/plugins/tauri-plugin-fcm/`) to handle FCM token registration and incoming push messages natively.
+The `fcm` plugin (`desktop/src-tauri/plugins/tauri-plugin-fcm/`) has a Kotlin side (Firebase Messaging, Android) and a Swift side (`ios/Sources/PushPlugin.swift`, native APNs). Commands: `get_push_token` (returns `{token, type: "fcm"|"apns", env?, platform}`), the older `get_fcm_token`, `request_notification_permission`, `is_notification_permission_granted`. Events (`tokenRefresh`, `notificationReceived`, iOS `notificationTapped`) reach the web layer through `addPluginListener('fcm', ...)`. The web side (`web/src/services/push.ts`) sends `register_push { deviceId, fcmToken, tokenType, apnsEnv?, platform? }`.
+
+On iOS the plugin adds `application:didRegisterForRemoteNotificationsWithDeviceToken:` / `didFailToRegister...` to the app delegate class at runtime (chaining any existing implementation), since Tauri owns the delegate. The app needs the `aps-environment` entitlement: `desktop/scripts/setup-ios.sh` writes it (`COMPANION_APS_ENVIRONMENT`, default `development`; release passes `production`), and the release script and CI fail if the signed app lacks `aps-environment=production`.
 
 ## Quiet Hours
 
@@ -93,7 +124,7 @@ The usage dashboard can send push notifications when utilization crosses configu
 
 ## Devices
 
-The daemon tracks registered push devices. You can view and remove devices via the escalation settings screen in the app.
+The daemon tracks registered push devices. You can view and remove devices via the escalation settings screen in the app; each shows how it is reached (FCM, Expo, or APNs with its environment).
 
 ## Away Digest
 

@@ -266,6 +266,18 @@ export class NotificationStore {
     return existed;
   }
 
+  /** Patch a stored device (e.g. an APNs environment corrected after a fallback send). */
+  updateDevice(
+    deviceId: string,
+    patch: Partial<Omit<RegisteredDevice, 'deviceId' | 'token'>>
+  ): boolean {
+    const device = this.devices.get(deviceId);
+    if (!device) return false;
+    this.devices.set(deviceId, { ...device, ...patch });
+    this.scheduleSave();
+    return true;
+  }
+
   updateDeviceLastSeen(deviceId: string): void {
     const device = this.devices.get(deviceId);
     if (device) {

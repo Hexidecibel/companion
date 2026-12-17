@@ -1934,7 +1934,11 @@ describe('Multi-Session Support', () => {
 
       const response = findResponse(responses, 'req-push-1');
       expect(response.success).toBe(true);
-      expect(mockPush.registerDevice).toHaveBeenCalledWith('device-1', 'test-fcm-token-12345');
+      expect(mockPush.registerDevice).toHaveBeenCalledWith(
+        'device-1',
+        'test-fcm-token-12345',
+        expect.objectContaining({ tokenType: 'fcm' })
+      );
     });
 
     it('should get devices', async () => {
