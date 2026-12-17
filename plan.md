@@ -4,12 +4,12 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 
 ---
 ## Item: iOS push (APNs direct)
-**Status:** implemented on branch `feat/ios-apns-push`, awaiting device test. Plan: `~/.claude/plans/ios-apns-push.md`.
+**Status:** merged (818cc4c) and released in 1.0.647 (TestFlight build 647, 2026-12-17); daemon restarted with `APNs: configured (team 8NXF7SYHC3, topic com.hexidecibel.companion)`. Awaiting the device test (step 5 below). Plan: `~/.claude/plans/ios-apns-push.md`.
 
 - Done: daemon `apns.ts` + per-device routing in `push.ts` + `register_push` (`tokenType`, `apnsEnv`, `platform`), `updateDevice` in the store, secrets (`APNS_KEY_P8`, `APNS_KEY_ID` in `.cush-secrets`, LOADABLE), `daemon/scripts/apns-send.js`, Swift side of `tauri-plugin-fcm` + `get_push_token`, web `push.ts` (`addPluginListener`), device labels in Notification Settings, `setup-ios.sh` aps-environment, release `ios.sh` / `release.yml` verify `aps-environment=production`, GoogleService-Info.plist dropped (iOS has no Firebase), stale local `desktop/google-services.json` + `GoogleService-Info.plist` deleted (setup-android.sh now writes it from `GOOGLE_SERVICES_JSON_B64`).
 - Findings: the APNs key (9GUVUBY79H) is **production-only**: sandbox host answers `403 BadEnvironmentKeyInToken`; production accepted the key/team/topic (fake token -> `400 BadDeviceToken`). So only TestFlight/App Store builds get pushes, not `/ios` dev builds. `APPLE_TEAM_ID` is not in Infisical; the team id defaults in code to `8NXF7SYHC3` (`APNS_TEAM_ID` overrides).
-- Unverified: the Swift code has never been compiled (no iOS build allowed in this session); the app-delegate method injection (class_addMethod / chain) and env detection need the device test.
-- Remaining user steps:
+- Compiled + signed (aps-environment=production) in the 1.0.647 release; the app-delegate method injection (class_addMethod / chain) and env detection still need the device test.
+- Remaining user steps (1-4 done 2026-12-17):
   1. Merge the branch, then `bin/companion install-secrets` (writes `APNS_*` into `~/.companion/herald.env`).
   2. `cd daemon && npm run build && (set -a; . ~/.companion/herald.env; set +a; node scripts/apns-send.js --check)` (expect "production OK").
   3. Approve an iOS build: `bin/release --only ios` (Mac mini) or the CI workflow, then TestFlight.
@@ -18,8 +18,14 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 - Phase 2 (not done): tap-to-open the session (`notificationTapped` event is already emitted on iOS; web does not consume it; cold-start taps are not captured).
 
 ---
+## Item: Long messages / queued sends in chat
+**Status:** done (4b0af3e, merged 52d74d4, released 1.0.647). The daemon parser turns Claude Code `attachment`/`queued_command` (origin human) entries into user messages; unconfirmed pending sends are ordered by send time. Seen in the journal before the restart: `Failed to send text (text): command too long` on a long `send_input` (tmux send-keys limit), retried 4x; not looked into.
+
+---
 ## Item: Local release pipeline (Mac mini + hexi, off GitHub Actions)
-**Status:** committed (3841e87 + fix 7a691c1); first real release 1.0.641 was BLOCKED, nothing published: `bin/harden-sudo` (2026-12-16 22:59) removed hexi from the docker group and the ~/.local/bin/docker shim refuses non-interactive use, so linux (and the windows cross build) failed. FIX (2026-12-16): root helper `/usr/local/sbin/hexi-release-build` (cush-tools `config/harden/helpers/`, sudoers NOPASSWD + env_keep for the Tauri signing key names); `in-docker.sh` uses it via `sudo -n` when the helper exists and the docker socket is not writable. Next: user runs `sudo ~/local/src/cush-tools/bin/harden-sudo --apply` + `bin/harden-check`, then `bin/release --windows-run <id>` with a windows_only CI run at the new HEAD.
+**Status:** in use. Real releases: 1.0.642 and 1.0.647 (2026-12-17, all stages ok, published testflight + desktop feed + apk + ios.json; Windows still from the CI windows_only run). Fixes on 2026-12-17: the Mac's `out/<target>` is cleared before each mac stage (stale IPAs were fetched back; TestFlight always uploaded the right one); `in-docker.sh` auto mode also picks the helper when the socket looks writable only through a stale docker group in an old shell (`id -nG <user>`), which made the first 1.0.647 attempt fail (rerun with `RELEASE_DOCKER=helper`). Open: a switch to publish the cross-built Windows installer (user tested it on the PC) instead of the CI run; the guard in `bin/release` has none yet.
+
+History: first real release 1.0.641 was BLOCKED, nothing published: `bin/harden-sudo` (2026-12-16 22:59) removed hexi from the docker group and the ~/.local/bin/docker shim refuses non-interactive use, so linux (and the windows cross build) failed. FIX (2026-12-16): root helper `/usr/local/sbin/hexi-release-build` (cush-tools `config/harden/helpers/`, sudoers NOPASSWD + env_keep for the Tauri signing key names); `in-docker.sh` uses it via `sudo -n` when the helper exists and the docker socket is not writable. Next: user runs `sudo ~/local/src/cush-tools/bin/harden-sudo --apply` + `bin/harden-check`, then `bin/release --windows-run <id>` with a windows_only CI run at the new HEAD.
 
 Handoff (2026-12-16, end of session):
 - **Built (committed 2026-12-16):** `bin/release` (`--dry-run`, `--only <target>`, `--secrets`, `--windows-run <id>`), `bin/release.d/*` (stage scripts, `docker/` builder image, `release.cush-secrets`), `release.yml` calls the stage scripts (+ `windows_only` input), `publish-update --ios-build` / iOS-only `--from`, `ios-feed.js` (+test), `macos-notarize.sh` without python3, docs/desktop-mobile.md "Local release pipeline". Do NOT commit `.claude/worktrees/` (not ours).

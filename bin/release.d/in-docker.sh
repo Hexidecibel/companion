@@ -52,7 +52,10 @@ use_helper() {
     direct) return 1 ;;
   esac
   # Never probe with `docker`: on hexi that is a shim that refuses (and logs) without a tty.
-  [ -x "$HELPER" ] && [ -z "${DOCKER_HOST:-}" ] && [ ! -w /var/run/docker.sock ]
+  # A shell started before hexi left the docker group still carries it, so the socket
+  # looks writable; `id -nG <user>` reads the current group database instead.
+  [ -x "$HELPER" ] && [ -z "${DOCKER_HOST:-}" ] || return 1
+  [ ! -w /var/run/docker.sock ] || ! id -nG "$(id -un)" | tr ' ' '\n' | grep -qx docker
 }
 
 if use_helper; then
