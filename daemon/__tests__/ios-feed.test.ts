@@ -59,3 +59,21 @@ describe('ios feed helpers', () => {
     expect(() => iosf.checkPublishable(null, 0)).toThrow(/bad iOS build/);
   });
 });
+
+describe('ios build number from the release version', () => {
+  it('is the version patch (the commit count)', () => {
+    expect(iosf.buildFromVersion('1.0.640')).toBe(640);
+    expect(iosf.buildFromVersion('2.3.12345')).toBe(12345);
+  });
+
+  it('refuses versions without a positive patch', () => {
+    expect(() => iosf.buildFromVersion('1.0.0')).toThrow(/cannot derive/);
+    expect(() => iosf.buildFromVersion('1.0')).toThrow(/cannot derive/);
+    expect(() => iosf.buildFromVersion('')).toThrow(/cannot derive/);
+    expect(() => iosf.buildFromVersion(undefined)).toThrow(/cannot derive/);
+  });
+
+  it('feeds checkPublishable: a commit-count build replaces the old run-number build', () => {
+    expect(() => iosf.checkPublishable({ build: 95 }, iosf.buildFromVersion('1.0.640'))).not.toThrow();
+  });
+});

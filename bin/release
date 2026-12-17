@@ -1,0 +1,347 @@
+#!/bin/bash
+# release — build (and optionally publish) a Companion release locally, off GitHub Actions.
+#
+#   bin/release [--dry-run] [--only <targets>] [--ref <git-ref>] [--skip-tests]
+#               [--windows-run <gh-run-id>] [--notes <text>] [--secrets]
+#
+# Targets (default: all): web daemon android linux windows macos ios
+#   --only takes a comma list and may repeat: --only web,daemon --only android
+#
+# Where each target builds (stage scripts in bin/release.d/, same ones CI uses):
+#   hexi (native):    web -> daemon (npm pack, jest) -> android (signed APK)
+#   hexi (docker):    linux (deb, AppImage, updater) -> windows (cargo-xwin cross
+#                     build, EXPERIMENTAL: verified but never published)
+#   Mac mini (macbox, one exclusive build slot): macos (Developer ID, notarized,
+#                     stapled; updater tarball) -> ios (signed IPA)
+# The three groups run in parallel. Sources: a detached worktree of <ref>
+# (default HEAD) at ~/.local/state/companion-release/src; the pipeline tooling
+# (bin/release.d/, desktop/scripts/macos-notarize.sh) is taken from this checkout.
+# Artifacts: ~/.local/state/companion-release/<version>/<target>/, logs in logs/,
+# summary in summary.txt.
+#
+# --dry-run: build, collect, verify (publish-update --dry-run for the desktop set
+#   and the APK), publish NOTHING. Missing macOS notarization / iOS signing
+#   secrets degrade to a signed-not-notarized app and an unsigned iOS archive.
+# Without --dry-run (a real release):
+#   - every selected target's secrets must be present (see --secrets);
+#   - the desktop set is all-or-nothing: linux, macos AND windows, where Windows
+#     comes from the CI fallback (--windows-run <id> of a release.yml
+#     workflow_dispatch run with windows_only=true at the same commit), not from
+#     the cross build, until a cross-built installer has been tested on a real PC;
+#   - publishes: TestFlight upload (ios) -> desktop feed (publish-update --from)
+#     -> APK (publish-update --apk) -> ios.json (publish-update --ios-build).
+#   web-dist and the daemon .tgz are built and kept, not published anywhere.
+#
+# --secrets: show where each secret comes from (env, local file, Infisical) and
+#   the secure-entry commands for the missing ones, then exit.
+set -euo pipefail
+
+if [ -z "${JOB_SLOT_HELD:-}" ] && [ -x "$HOME/.claude/bin/job-slot" ] \
+   && [ "${1:-}" != --secrets ] && [ "${1:-}" != -h ] && [ "${1:-}" != --help ]; then
+  exec "$HOME/.claude/bin/job-slot" --name "companion release $*" -- "$0" "$@"
+fi
+
+MAIN=$(cd "$(dirname "$0")/.." && pwd)
+STATE=${RELEASE_STATE:-$HOME/.local/state/companion-release}
+SRC="$STATE/src"
+ALL_TARGETS="web daemon android linux windows macos ios"
+DRY="" ONLY="" REF=HEAD SKIP_TESTS="" WIN_RUN="" NOTES="" SHOW_SECRETS=""
+MAC_NAME=companion-release
+
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+die() { echo "release: $*" >&2; exit 1; }
+say() { printf '[release %s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --only) ONLY="$ONLY $(printf '%s' "${2:?--only needs targets}" | tr ',' ' ')"; shift ;;
+    --only=*) ONLY="$ONLY $(printf '%s' "${1#--only=}" | tr ',' ' ')" ;;
+    --ref) REF=${2:?}; shift ;;
+    --skip-tests) SKIP_TESTS=1 ;;
+    --windows-run) WIN_RUN=${2:?}; shift ;;
+    --notes) NOTES=${2:?}; shift ;;
+    --secrets) SHOW_SECRETS=1 ;;
+    -h | --help) usage; exit 0 ;;
+    *) die "unknown argument: $1 (see --help)" ;;
+  esac
+  shift
+done
+TARGETS=${ONLY:-$ALL_TARGETS}
+for t in $TARGETS; do
+  case " $ALL_TARGETS " in *" $t "*) ;; *) die "unknown target '$t' (one of: $ALL_TARGETS)" ;; esac
+done
+want() { case " $TARGETS " in *" $1 "*) return 0 ;; esac; return 1; }
+
+# --- secrets --------------------------------------------------------------------------
+# shellcheck source=release.d/lib.sh
+. "$MAIN/bin/release.d/lib.sh"
+# shellcheck source=release.d/secrets.sh
+. "$MAIN/bin/release.d/secrets.sh"
+STAGE=release
+export RELEASE_MAIN_ROOT=$MAIN
+secrets_load
+if [ -n "$SHOW_SECRETS" ]; then secrets_report; exit 0; fi
+
+# Real releases: refuse early, before an hour of builds.
+if [ -z "$DRY" ]; then
+  # shellcheck disable=SC2086
+  MISSING=$(secrets_missing $TARGETS)
+  if [ -n "$MISSING" ]; then
+    secrets_report >&2
+    die "missing secrets for a real release: $MISSING (or use --dry-run)"
+  fi
+  DESK=0
+  for t in linux macos windows; do want $t && DESK=$((DESK + 1)); done
+  if [ "$DESK" -ne 0 ] && [ "$DESK" -ne 3 ]; then
+    die "the desktop set is all-or-nothing: select linux, macos and windows together (or none)"
+  fi
+  if want windows && [ -z "$WIN_RUN" ]; then
+    die "Windows comes from the CI fallback for real releases: run
+  gh workflow run release.yml --ref main -f windows_only=true -f skip_testflight=true
+then pass its run id: --windows-run <id> (it must be at the same commit)"
+  fi
+fi
+
+# --- worktree -------------------------------------------------------------------------
+SHA=$(git -C "$MAIN" rev-parse --verify "$REF^{commit}") || die "bad ref $REF"
+mkdir -p "$STATE"
+if [ ! -e "$SRC/.git" ]; then
+  say "creating release worktree $SRC"
+  git -C "$MAIN" worktree add --detach "$SRC" "$SHA" >&2
+else
+  git -C "$SRC" checkout -q -f --detach "$SHA"
+  git -C "$SRC" clean -fdq # untracked only; ignored caches (node_modules, target, gen) stay
+fi
+# Pipeline tooling from this checkout (may be newer than <ref>; app code is <ref>'s).
+rsync -a --delete "$MAIN/bin/release.d/" "$SRC/bin/release.d/"
+cp "$MAIN/desktop/scripts/macos-notarize.sh" "$SRC/desktop/scripts/macos-notarize.sh"
+V=$(cd "$SRC/desktop" && node scripts/desktop-version.cjs --print)
+case "$V" in 1.0.[0-9]*) ;; *) die "unexpected version '$V'" ;; esac
+export COMPANION_DESKTOP_VERSION=$V IOS_BUILD_NUMBER=${V##*.}
+[ -z "$SKIP_TESTS" ] || export RELEASE_SKIP_TESTS=1
+[ -z "$DRY" ] || export RELEASE_DRY_RUN=1
+OUT="$STATE/$V"
+mkdir -p "$OUT/logs" "$OUT/status"
+rm -f "$OUT"/status/*
+say "Companion $V ($SHA) $([ -n "$DRY" ] && echo DRY RUN || echo RELEASE): $TARGETS"
+say "artifacts: $OUT"
+
+# --- stage runner ------------------------------------------------------------------------
+# run_stage <name> <cmd...>: log to logs/<name>.log, status "ok|FAIL <secs>" in status/<name>.
+run_stage() {
+  local name=$1 t0 rc; shift
+  t0=$(date +%s)
+  say "$name: started"
+  set +e
+  "$@" > "$OUT/logs/$name.log" 2>&1
+  rc=$?
+  set -e
+  if [ "$rc" -eq 0 ]; then echo "ok $(($(date +%s) - t0))" > "$OUT/status/$name"
+  else echo "FAIL $(($(date +%s) - t0))" > "$OUT/status/$name"; fi
+  say "$name: $(cat "$OUT/status/$name")s (log: $OUT/logs/$name.log)"
+  return "$rc"
+}
+skip_stage() { echo "skip $2" > "$OUT/status/$1"; say "$1: skipped ($2)"; }
+clean_out() { rm -rf "${OUT:?}/$1"; mkdir -p "$OUT/$1"; }
+
+group_hexi() {
+  if want web; then clean_out web; run_stage web bash "$SRC/bin/release.d/web.sh" "$OUT/web" || true; fi
+  if want daemon; then
+    clean_out daemon
+    if [ -f "$SRC/web/dist/index.html" ] && { ! want web || grep -q '^ok' "$OUT/status/web"; }; then
+      run_stage daemon bash "$SRC/bin/release.d/daemon.sh" "$OUT/daemon" || true
+    else skip_stage daemon "web build missing or failed"; fi
+  fi
+  if want android; then
+    clean_out android
+    if has_env ANDROID_KEYSTORE_B64 GOOGLE_SERVICES_JSON_B64; then
+      run_stage android bash "$SRC/bin/release.d/android.sh" "$OUT/android" || true
+    else skip_stage android "missing ANDROID_KEYSTORE_B64 / GOOGLE_SERVICES_JSON_B64"; fi
+  fi
+}
+
+group_docker() {
+  local w
+  for w in linux windows; do
+    want $w || continue
+    clean_out $w
+    if has_env TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; then
+      run_stage $w bash "$SRC/bin/release.d/in-docker.sh" $w "$OUT/$w" || true
+    else skip_stage $w "missing TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)"; fi
+  done
+}
+
+# Secrets for a Mac job: names only (macbox ships values over ssh stdin).
+mac_secret_args() {
+  local k
+  for k in "$@"; do has_env "$k" && printf -- '--secret %s ' "$k"; done
+  return 0
+}
+
+mac_job() { # <target> <secret names...>
+  local t=$1; shift
+  local env="COMPANION_DESKTOP_VERSION=$V IOS_BUILD_NUMBER=$IOS_BUILD_NUMBER RELEASE_SKIP_NPM_CI=1"
+  [ -z "$DRY" ] || env="$env RELEASE_DRY_RUN=1"
+  # shellcheck disable=SC2046
+  run_stage "$t" bash -c '
+    set -e
+    ~/.claude/bin/macbox status | grep -E "^(slots|load):" || true
+    ~/.claude/bin/macbox run '"$(mac_secret_args "$@")"' --label "companion release '"$V $t"'" '"$MAC_NAME"' -- "'"$env"' bash bin/release.d/'"$t"'.sh out/'"$t"'"
+    ~/.claude/bin/macbox fetch '"$MAC_NAME"' out/'"$t"' "'"$OUT"'"
+  '
+}
+
+group_mac() {
+  want macos || want ios || return 0
+  if ! ~/.claude/bin/macbox reachable; then
+    want macos && skip_stage macos "Mac mini unreachable"
+    want ios && skip_stage ios "Mac mini unreachable"
+    return 0
+  fi
+  run_stage mac-sync ~/.claude/bin/macbox sync "$SRC" "$MAC_NAME" || {
+    want macos && skip_stage macos "macbox sync failed"
+    want ios && skip_stage ios "macbox sync failed"
+    return 0
+  }
+  if want macos; then
+    rm -rf "${OUT:?}/macos"
+    if has_env TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; then
+      mac_job macos TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+        APPLE_DEVID_CERT_P12_B64 APPLE_DEVID_CERT_PASSWORD APPLE_API_KEY_B64 APPLE_API_KEY_ID APPLE_API_ISSUER || true
+    else skip_stage macos "missing TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)"; fi
+  fi
+  if want ios; then
+    rm -rf "${OUT:?}/ios"
+    if has_env APPLE_TEAM_ID; then
+      mac_job ios APPLE_TEAM_ID APPLE_CERTIFICATE_P12_B64 APPLE_CERTIFICATE_PASSWORD \
+        APPLE_PROVISIONING_PROFILE_B64 GOOGLE_SERVICE_INFO_PLIST_B64 || true
+    else skip_stage ios "missing APPLE_TEAM_ID"; fi
+  fi
+}
+
+T_START=$(date +%s)
+group_hexi & P1=$!
+group_docker & P2=$!
+group_mac & P3=$!
+trap 'kill $P1 $P2 $P3 2>/dev/null; exit 130' INT TERM
+wait $P1 $P2 $P3 || true
+trap - INT TERM
+
+st() { cat "$OUT/status/$1" 2>/dev/null || echo "-"; }
+ok() { grep -q '^ok' "$OUT/status/$1" 2>/dev/null; }
+
+# --- Windows from the CI fallback --------------------------------------------------------
+if [ -n "$WIN_RUN" ]; then
+  run_stage windows-ci bash -c '
+    set -e
+    H=$(gh run view "'"$WIN_RUN"'" --json headSha,conclusion -q ".headSha + \" \" + .conclusion")
+    echo "run '"$WIN_RUN"': $H"
+    [ "${H%% *}" = "'"$SHA"'" ] || { echo "run is at ${H%% *}, release is '"$SHA"'"; exit 1; }
+    rm -rf "'"$OUT"'/windows-ci"
+    gh run download "'"$WIN_RUN"'" -n updater-windows -D "'"$OUT"'/windows-ci/updater"
+    gh run download "'"$WIN_RUN"'" -n desktop-windows -D "'"$OUT"'/windows-ci/installers"
+    ls -la "'"$OUT"'/windows-ci"/*
+  ' || true
+fi
+
+# --- verify ---------------------------------------------------------------------------------
+# The desktop set to publish (or, in a dry run, to verify): macos + linux + Windows
+# (CI fallback if fetched, else the cross build, which is verified but never published).
+PUB="$OUT/publish"
+rm -rf "$PUB"; mkdir -p "$PUB"
+WIN_SRC=""
+if ok windows-ci; then WIN_SRC=windows-ci; elif ok windows; then WIN_SRC=windows; fi
+DESK_PARTS=""
+for d in macos linux $WIN_SRC; do
+  ok "$d" || continue
+  mkdir -p "$PUB/$d"
+  cp -al "$OUT/$d/updater" "$PUB/$d/" 2>/dev/null || true
+  [ ! -d "$OUT/$d/installers" ] || cp -al "$OUT/$d/installers" "$PUB/$d/"
+  DESK_PARTS="$DESK_PARTS $d"
+done
+VERIFY_DESK="-" VERIFY_APK="-"
+if [ -n "$DESK_PARTS" ]; then
+  if "$MAIN/bin/companion" publish-update --from "$PUB" --dry-run > "$OUT/logs/verify-desktop.log" 2>&1; then
+    VERIFY_DESK="ok:$(grep -m1 '^Verified' "$OUT/logs/verify-desktop.log" || echo verified)"
+  else VERIFY_DESK="FAIL (logs/verify-desktop.log)"; fi
+fi
+APK=$(ls "$OUT"/android/companion-*-android.apk 2>/dev/null | head -1 || true)
+if [ -n "$APK" ]; then
+  if "$MAIN/bin/companion" publish-update --apk "$APK" --dry-run > "$OUT/logs/verify-apk.log" 2>&1; then
+    VERIFY_APK="ok"
+  else VERIFY_APK="FAIL (logs/verify-apk.log)"; fi
+fi
+
+# --- publish (real releases only) ------------------------------------------------------------
+PUBLISHED=""
+FAILED=""
+for t in $TARGETS; do ok "$t" || FAILED="$FAILED $t"; done
+[ -z "$WIN_RUN" ] || ok windows-ci || FAILED="$FAILED windows-ci"
+if [ -z "$DRY" ]; then
+  if [ -n "$FAILED" ]; then
+    say "NOT publishing anything: failed/skipped:$FAILED"
+  else
+    NOTE_ARGS=(); [ -z "$NOTES" ] || NOTE_ARGS=(--notes "$NOTES")
+    IOS_UP=""
+    if want ios; then
+      IPA="out/ios/Companion_${IOS_BUILD_NUMBER}.ipa"
+      # shellcheck disable=SC2046
+      if run_stage testflight ~/.claude/bin/macbox run $(mac_secret_args APPLE_API_KEY_B64 APPLE_API_KEY_ID APPLE_API_ISSUER) \
+          --label "companion release $V testflight" "$MAC_NAME" -- "bash bin/release.d/ios-upload.sh $IPA"; then
+        IOS_UP=1; PUBLISHED="$PUBLISHED testflight"
+      fi
+    fi
+    if want linux && [ "$WIN_SRC" = windows-ci ] && [ "${VERIFY_DESK%%:*}" = ok ]; then
+      rm -rf "$PUB/windows"  # never the cross build
+      if "$MAIN/bin/companion" publish-update --from "$PUB" "${NOTE_ARGS[@]+"${NOTE_ARGS[@]}"}" 2>&1 | tee "$OUT/logs/publish-desktop.log"; then
+        PUBLISHED="$PUBLISHED desktop-feed"
+      fi
+    elif want linux; then
+      say "desktop feed NOT published (needs verified macos + linux + CI windows)"
+    fi
+    if [ -n "$APK" ] && [ "$VERIFY_APK" = ok ]; then
+      "$MAIN/bin/companion" publish-update --apk "$APK" 2>&1 | tee "$OUT/logs/publish-apk.log" && PUBLISHED="$PUBLISHED apk"
+    fi
+    if [ -n "$IOS_UP" ]; then
+      E=$(mktemp -d)
+      "$MAIN/bin/companion" publish-update --from "$E" --ios-build "$IOS_BUILD_NUMBER" 2>&1 | tee "$OUT/logs/publish-ios.log" \
+        && PUBLISHED="$PUBLISHED ios.json"
+      rmdir "$E"
+    fi
+  fi
+fi
+
+# --- summary ----------------------------------------------------------------------------------
+{
+  echo "Companion $V  commit $SHA  $([ -n "$DRY" ] && echo 'DRY RUN (nothing published)' || echo RELEASE)"
+  echo "total: $(($(date +%s) - T_START))s   artifacts: $OUT"
+  echo
+  printf '%-11s %-40s %s\n' STAGE "STATUS (secs)" ARTIFACTS
+  for t in mac-sync $TARGETS windows-ci testflight; do
+    [ -f "$OUT/status/$t" ] || continue
+    a=""
+    [ -d "$OUT/$t" ] && a=$(cd "$OUT/$t" && find . -type f ! -name '*.log' ! -path './web-dist/*' | sed 's|^\./||' | sort | tr '\n' ' ')
+    [ "$t" = web ] && [ -d "$OUT/web/web-dist" ] && a="web-dist/ ($(find "$OUT/web/web-dist" -type f | wc -l) files)"
+    printf '%-11s %-40s %s\n' "$t" "$(st "$t")" "$a"
+  done
+  echo
+  echo "verify desktop set:$DESK_PARTS -> $VERIFY_DESK"
+  [ "$WIN_SRC" != windows ] || echo "  (windows = cargo-xwin cross build: verified only, never published)"
+  echo "verify apk: $VERIFY_APK"
+  [ ! -f "$OUT/macos/macos-verify.txt" ] || head -1 "$OUT/macos/macos-verify.txt"
+  [ ! -f "$OUT/ios/ios-verify.txt" ] || head -1 "$OUT/ios/ios-verify.txt"
+  # shellcheck disable=SC2086
+  M=$(secrets_missing $TARGETS)
+  if [ -n "$M" ]; then
+    echo
+    echo "missing secrets:"
+    for k in $M; do echo "  $(secret_entry_cmd "$k")"; done
+  fi
+  echo
+  if [ -n "$DRY" ]; then echo "published: nothing (dry run)"
+  else echo "published:${PUBLISHED:- nothing}"; fi
+  [ -z "$FAILED" ] || echo "failed/skipped:$FAILED"
+} | tee "$OUT/summary.txt"
+
+[ -z "$FAILED" ]

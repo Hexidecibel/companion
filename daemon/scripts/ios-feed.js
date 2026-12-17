@@ -1,8 +1,11 @@
 /*
  * iOS "new build on TestFlight" feed: pure helpers for `publish-update --run`.
  *
- * iOS apps cannot update themselves; CI uploads each release run's IPA to
- * TestFlight with CFBundleVersion = the run's github.run_number. When a run's
+ * iOS apps cannot update themselves; each release uploads its IPA to
+ * TestFlight with CFBundleVersion = the git commit count, the same number as
+ * the desktop version's patch (1.0.<count>), so local (bin/release) and CI
+ * builds share one monotonic sequence. (Until 1.0.639 CI used the run number,
+ * 95 and below.) When a run's
  * build-ios job uploaded to TestFlight (the "Upload IPA to TestFlight" step
  * succeeded, not skipped) and the run has the ios-ipa artifact,
  * publish-update writes <feed>/<channel>/ios.json:
@@ -59,6 +62,17 @@ function buildIosEntry({ build, versionName, runId, appleId, notes, now }) {
 }
 
 /**
+ * The iOS build number (CFBundleVersion) for a release version: its patch,
+ * i.e. the commit count ("1.0.640" -> 640). Throws on anything else.
+ */
+function buildFromVersion(version) {
+  const m = /^\d+\.\d+\.(\d+)$/.exec(String(version || ''));
+  const n = m ? Number(m[1]) : NaN;
+  if (!Number.isSafeInteger(n) || n <= 0) throw new Error(`cannot derive an iOS build number from version ${version}`);
+  return n;
+}
+
+/**
  * Should this run publish ios.json? Returns { ok, reason }.
  * `artifacts` = the run's artifact names, `jobs` = gh's jobs list.
  */
@@ -77,5 +91,6 @@ module.exports = {
   testflightUrl,
   checkPublishable,
   buildIosEntry,
+  buildFromVersion,
   shouldPublishIos,
 };

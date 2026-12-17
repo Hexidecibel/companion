@@ -15,7 +15,16 @@ on:
         required: false
         default: 'false'
         type: boolean
+      windows_only:
+        description: 'Only build the Windows desktop app (fallback for bin/release, which builds everything else locally)'
+        required: false
+        default: false
+        type: boolean
 
+# Every build step that has a stage script calls the same bin/release.d/*.sh that
+# bin/release (the local pipeline on hexi + the Mac mini) runs, so this workflow
+# stays a working manual fallback. macOS desktop and iOS keep their CI-specific
+# signing steps (the runner's own keychain search list is fair game here).
 permissions:
   contents: write
 
@@ -23,7 +32,7 @@ jobs:
   build-daemon:
     name: Build Daemon (npm package)
     needs: [build-web]
-    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    if: ${{ !inputs.windows_only && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,28 +45,16 @@ jobs:
         with:
           name: web-dist
           path: web/dist
-      - name: Build and test daemon
-        run: |
-          cd daemon && npm ci && npm run build
-          npm test 2>&1 | tee test-output.txt; RC=${PIPESTATUS[0]}
-          # Jest with forceExit exits non-zero on open handles even when all tests pass.
-          if grep -q "Tests:.*failed" test-output.txt; then
-            echo "::error::Tests failed"
-            exit 1
-          fi
-          if ! grep -q "Tests:.*passed" test-output.txt; then
-            echo "::error::No test results found — Jest may have crashed"
-            exit $RC
-          fi
-      - name: Package daemon
-        run: cd daemon && npm pack
+      - name: Build, test and package daemon
+        run: bash bin/release.d/daemon.sh out
       - uses: actions/upload-artifact@v4
         with:
           name: daemon-package
-          path: daemon/*.tgz
+          path: out/*.tgz
 
   build-web:
     name: Build Web Client
+    if: ${{ !inputs.windows_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +63,7 @@ jobs:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
-      - run: cd web && npm ci && npm run build
+      - run: bash bin/release.d/web.sh out
       - uses: actions/upload-artifact@v4
         with:
           name: web-dist
@@ -74,6 +71,7 @@ jobs:
 
   build-android:
     name: Build Android APK (Tauri)
+    if: ${{ !inputs.windows_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -100,35 +98,27 @@ jobs:
           packages: 'platform-tools'
       - name: Install Android NDK
         run: sdkmanager "ndk;27.0.12077973"
-      - run: cd web && npm ci
-      - run: cd desktop && npm ci
-      - name: Initialize Android project
-        run: cd desktop && npx tauri android init
-      - name: Decode google-services.json
-        run: echo "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" | base64 --decode > desktop/src-tauri/gen/android/app/google-services.json
-      - name: Patch Android project (FCM, cleartext, back nav)
-        run: cd desktop && bash scripts/setup-android.sh
-      - name: Build APK
-        run: cd desktop && npm run android:build
-      - name: Decode signing keystore
-        run: echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 --decode > /tmp/companion.keystore
-      - name: Sign and rename APK
-        run: |
-          APK=$(find desktop/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
-          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner sign \
-            --ks /tmp/companion.keystore \
-            --ks-pass pass:android --key-pass pass:android \
-            --out "companion-${GITHUB_REF_NAME//\//-}-android.apk" "$APK"
+      - name: Build and sign APK (init, FCM, setup-android.sh, apksigner)
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: bash bin/release.d/android.sh out
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: companion-*-android.apk
+          path: out/companion-*-android.apk
 
   build-ios:
     name: Build iOS (Tauri)
+    if: ${{ !inputs.windows_only }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # CFBundleVersion = the commit count (the version's patch), same as bin/release.
+          fetch-depth: 0
+      - name: iOS build number (commit count)
+        run: echo "IOS_BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
       - name: Select latest Xcode (iOS 26 SDK required by App Store Connect)
         run: |
           XCODE_PATH=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
@@ -315,13 +305,13 @@ jobs:
           esac
           ARCHIVE_PLIST="$ARCHIVE/Info.plist"
           if [ -f "$ARCHIVE_PLIST" ]; then
-            /usr/libexec/PlistBuddy -c "Set :ApplicationProperties:CFBundleVersion ${{ github.run_number }}" "$ARCHIVE_PLIST" 2>/dev/null || \
-              /usr/libexec/PlistBuddy -c "Add :ApplicationProperties:CFBundleVersion string ${{ github.run_number }}" "$ARCHIVE_PLIST"
-            echo "Set archive ApplicationProperties.CFBundleVersion to ${{ github.run_number }}"
+            /usr/libexec/PlistBuddy -c "Set :ApplicationProperties:CFBundleVersion ${IOS_BUILD}" "$ARCHIVE_PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :ApplicationProperties:CFBundleVersion string ${IOS_BUILD}" "$ARCHIVE_PLIST"
+            echo "Set archive ApplicationProperties.CFBundleVersion to ${IOS_BUILD}"
           fi
-          /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${{ github.run_number }}" "$APP_PLIST" 2>/dev/null || \
-            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" "$APP_PLIST"
-          echo "Set CFBundleVersion to ${{ github.run_number }} in $APP_PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${IOS_BUILD}" "$APP_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${IOS_BUILD}" "$APP_PLIST"
+          echo "Set CFBundleVersion to ${IOS_BUILD} in $APP_PLIST"
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PLIST"
       - name: Manually export IPA (xcodebuild -exportArchive without -allowProvisioningUpdates)
         id: locate_ipa
@@ -412,29 +402,28 @@ jobs:
           name: ios-ipa
           path: desktop/src-tauri/gen/apple/build/**/*.ipa
 
+  desktop-matrix:
+    name: Desktop matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          WINDOWS_ONLY: ${{ inputs.windows_only == true }}
+        run: |
+          MAC='{"os":"macos-latest","os_name":"macOS","artifact_glob":"desktop/src-tauri/target/release/bundle/dmg/*.dmg","artifact_name":"desktop-macos","updater_name":"updater-macos"}'
+          WIN='{"os":"windows-latest","os_name":"Windows","artifact_glob":"out/installers/*.exe","artifact_name":"desktop-windows","updater_name":"updater-windows"}'
+          LIN='{"os":"ubuntu-latest","os_name":"Linux","artifact_glob":"out/installers/*","artifact_name":"desktop-linux","updater_name":"updater-linux"}'
+          if [ "$WINDOWS_ONLY" = true ]; then M="[$WIN]"; else M="[$MAC,$WIN,$LIN]"; fi
+          echo "matrix={\"include\":$M}" >> "$GITHUB_OUTPUT"
+
   build-desktop:
     name: Build Desktop (${{ matrix.os_name }})
+    needs: [desktop-matrix]
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            os_name: macOS
-            artifact_glob: 'desktop/src-tauri/target/release/bundle/dmg/*.dmg'
-            artifact_name: desktop-macos
-            updater_name: updater-macos
-          - os: windows-latest
-            os_name: Windows
-            artifact_glob: 'desktop/src-tauri/target/release/bundle/nsis/*.exe'
-            artifact_name: desktop-windows
-            updater_name: updater-windows
-          - os: ubuntu-latest
-            os_name: Linux
-            artifact_glob: |
-              desktop/src-tauri/target/release/bundle/deb/*.deb
-              desktop/src-tauri/target/release/bundle/appimage/*.AppImage
-            artifact_name: desktop-linux
-            updater_name: updater-linux
+      matrix: ${{ fromJSON(needs.desktop-matrix.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       # Updater signing (minisign). With the key present, scripts/desktop-version.cjs
@@ -458,8 +447,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-      - run: cd web && npm ci
-      - run: cd desktop && npm ci
+      - if: matrix.os == 'macos-latest'
+        run: cd web && npm ci
+      - if: matrix.os == 'macos-latest'
+        run: cd desktop && npm ci
+      # Linux / Windows: bin/release.d/desktop-{linux,windows}.sh (npm ci, tauri build,
+      # updater bundle + installers under out/), the same scripts bin/release runs.
+      - name: Build desktop app (Linux, stage script)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: bash bin/release.d/desktop-linux.sh out && mv out/updater updater
+      - name: Build desktop app (Windows, stage script)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: bash bin/release.d/desktop-windows.sh out && mv out/updater updater
       # macOS signing: with the APPLE_DEVID_CERT_* secrets the app is signed with the
       # Developer ID Application identity (hardened runtime) by the Tauri bundler; the
       # app and then the dmg are notarized + stapled below by scripts/macos-notarize.sh
@@ -505,7 +506,8 @@ jobs:
             echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
             echo "APPLE_API_KEY_PATH=$HOME/private_keys/AuthKey_${APPLE_API_KEY_ID}.p8"
           } >> "$GITHUB_ENV"
-      - name: Build desktop app
+      - name: Build desktop app (macOS)
+        if: matrix.os == 'macos-latest'
         shell: bash
         run: |
           # Tauri signs (APPLE_SIGNING_IDENTITY) but must not notarize: without the API
@@ -571,8 +573,8 @@ jobs:
           APP=$(ls -d desktop/src-tauri/target/release/bundle/macos/*.app | head -1)
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -dv "$APP" 2>&1 | grep -E 'Signature=adhoc|Authority='
-      - name: Collect updater bundles
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+      - name: Collect updater bundles (macOS)
+        if: env.TAURI_SIGNING_PRIVATE_KEY != '' && matrix.os == 'macos-latest'
         shell: bash
         run: |
           set -euo pipefail
@@ -589,8 +591,6 @@ jobs:
                 T=$(mktemp -d); tar -xzf updater/Companion_${V}_darwin-${ARCH}.app.tar.gz -C "$T"
                 xcrun stapler validate "$T"/*.app
               fi ;;
-            Windows) take "$(ls $B/nsis/*-setup.exe | head -1)" "Companion_${V}_windows-x86_64-setup.exe" ;;
-            Linux) take "$(ls $B/appimage/*.AppImage | head -1)" "Companion_${V}_linux-x86_64.AppImage" ;;
           esac
           ls -la updater
           echo "Desktop version: $V" >> "$GITHUB_STEP_SUMMARY"

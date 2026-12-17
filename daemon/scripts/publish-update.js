@@ -34,10 +34,16 @@
  * (versionCode, versionName, url, sha256, size, certSha256). Uses aapt2 and
  * apksigner from $ANDROID_HOME (or ~/Android/Sdk) build-tools.
  *
- * iOS (--run only): when the run has the ios-ipa artifact and its build-ios
- * job's "Upload IPA to TestFlight" step succeeded, also writes ios.json
- * (build = run number = CFBundleVersion, versionName, publishedAt,
- * testflightUrl; see ios-feed.js). Skipped TestFlight = ios.json untouched.
+ * iOS: writes ios.json (build = CFBundleVersion, versionName, publishedAt,
+ * testflightUrl; see ios-feed.js) after a TestFlight upload.
+ *   --run:  when the run has the ios-ipa artifact and its build-ios job's
+ *           "Upload IPA to TestFlight" step succeeded. build = the version's
+ *           patch (commit count); pass --ios-build <run number> for runs
+ *           before 1.0.640, which used the run number.
+ *   --from: only with --ios-build N (bin/release passes it after its own
+ *           successful upload). --from may then hold no desktop bundles at
+ *           all (iOS-only publish).
+ * Skipped TestFlight = ios.json untouched.
  *
  * Options:
  *   --channel <name>   default "stable"
@@ -46,6 +52,7 @@
  *   --base-url <url>   public feed URL (default https://dev.cush.rocks/updates)
  *   --keep <n>         versions to keep on disk (default 3)
  *   --allow-older      publish even if the feed already has a newer version
+ *   --ios-build <n>    iOS build (CFBundleVersion) that is on TestFlight (see iOS)
  *   --ios-app-id <id>  Apple app ID for ios.json's TestFlight link (or $COMPANION_IOS_APP_ID)
  *   --dry-run          verify and print the manifest, write nothing
  */
@@ -115,6 +122,10 @@ function parseArgs(argv) {
       case '--keep':
         opts.keep = Math.max(1, parseInt(val(), 10) || 3);
         break;
+      case '--ios-build':
+        opts.iosBuild = Number(val());
+        if (!Number.isSafeInteger(opts.iosBuild) || opts.iosBuild <= 0) die('--ios-build needs a positive integer');
+        break;
       case '--ios-app-id':
         opts.iosAppId = val();
         break;
@@ -143,6 +154,7 @@ function parseArgs(argv) {
   }
   if ([opts.run, opts.from, opts.apk].filter(Boolean).length !== 1)
     die('give exactly one of --run <id|latest>, --from <dir> or --apk <file>');
+  if (opts.apk && opts.iosBuild) die('--ios-build goes with --run or --from, not --apk');
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(opts.channel))
     die('channel must be lowercase letters, digits, hyphens');
   return opts;
@@ -215,13 +227,24 @@ function downloadRun(run) {
  */
 function publishIos(opts, runInfo, versionName) {
   const iosf = require('./ios-feed');
-  if (!runInfo || !runInfo.meta) return;
-  const verdict = iosf.shouldPublishIos({ artifacts: runInfo.available, jobs: runInfo.meta.jobs });
-  if (!verdict.ok) {
-    console.log(`iOS: ${verdict.reason}; ios.json not changed`);
-    return;
+  let build;
+  if (runInfo) {
+    if (!runInfo.meta) return;
+    const verdict = iosf.shouldPublishIos({ artifacts: runInfo.available, jobs: runInfo.meta.jobs });
+    if (!verdict.ok) {
+      console.log(`iOS: ${verdict.reason}; ios.json not changed`);
+      return;
+    }
+    try {
+      build = opts.iosBuild || iosf.buildFromVersion(versionName);
+    } catch (e) {
+      die(e.message);
+    }
+  } else {
+    // --from: the caller vouches for the upload by naming the build.
+    if (!opts.iosBuild) return;
+    build = opts.iosBuild;
   }
-  const build = Number(runInfo.meta.number);
   const channelDir = path.join(opts.dir, opts.channel);
   const manifestPath = path.join(channelDir, iosf.MANIFEST);
   let current = null;
@@ -240,7 +263,7 @@ function publishIos(opts, runInfo, versionName) {
   const entry = iosf.buildIosEntry({
     build,
     versionName,
-    runId: runInfo.id,
+    runId: runInfo ? runInfo.id : null,
     appleId: opts.iosAppId || process.env.COMPANION_IOS_APP_ID,
     now: Date.now(),
   });
@@ -429,7 +452,16 @@ function main() {
       signature,
     });
   }
-  if (bundles.length === 0) die(`no Companion_<version>_<target> bundles under ${src}`);
+  if (bundles.length === 0) {
+    if (opts.from && opts.iosBuild) {
+      // iOS-only publish: no desktop bundles, so no latest.json / installers.json.
+      // The build is the commit count, so the version name is <major>.<minor>.<build>.
+      const [major, minor] = String(JSON.parse(fs.readFileSync(TAURI_CONF, 'utf8')).version).split('.');
+      publishIos(opts, null, `${major}.${minor}.${opts.iosBuild}`);
+      return;
+    }
+    die(`no Companion_<version>_<target> bundles under ${src}`);
+  }
   const versions = [...new Set(bundles.map((b) => b.version))];
   if (versions.length > 1) die(`bundles disagree on version: ${versions.join(', ')}`);
   const version = versions[0];

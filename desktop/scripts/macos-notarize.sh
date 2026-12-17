@@ -17,7 +17,9 @@ TARGET=${1:?usage: macos-notarize.sh <file.app|file.dmg>}
 AUTH=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
 TMP=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
 
-json_field() { /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1" 2>/dev/null || true; }
+# Top-level string field from notarytool's one-line JSON. sed, not python3: the
+# Mac mini's /usr/bin/python3 is a CLT shim that can pop an install dialog.
+json_field() { tr -d '\n' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" | head -1; }
 
 UPLOAD=$TARGET
 if [[ "$TARGET" == *.app ]]; then

@@ -802,3 +802,11 @@ Each chat shows its model and effort and can use its own, so different chats can
 - New Session panel picks model/effort at launch for Claude and Codex; saved with the session so recreate keeps them
 - Codex chats switch mid-session too: one session-only `/model <slug> --reasoning=<level>` typed when idle (queued when busy), verified from Codex's answer / the rollout / the footer, Codex's error text shown when it refuses; config.toml stays untouched
 - Live contract scenarios `model_switch` / `effort_switch` in `bin/test-cc-contract` with captured fixtures
+
+## Local release pipeline (2026-12-16)
+Local release pipeline: bin/release builds all platforms on hexi + Mac mini, off GitHub Actions.
+
+- `bin/release` (job-slot wrapped): web + daemon + signed Android APK natively on hexi, Linux desktop in Docker on hexi, macOS (Developer ID, notarized, stapled) + iOS (signed IPA) on the Mac mini via macbox; the three groups run in parallel (~4 min vs 9-13 min on GitHub)
+- Publishes TestFlight, then the desktop feed (all platforms or none), the APK and `ios.json`; `--dry-run` builds and verifies without publishing, `--only` picks targets, `--secrets` shows where each secret comes from (env, local file, Infisical)
+- Windows still comes from a `release.yml` `windows_only` workflow_dispatch run (`--windows-run <id>`) until the cargo-xwin cross build is tested on a real PC
+- `release.yml` calls the same stage scripts (`bin/release.d/`) and stays as the manual fallback; iOS CFBundleVersion is now the commit count

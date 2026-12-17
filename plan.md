@@ -3,6 +3,36 @@
 Detailed plans for upcoming work items. Shipped plans are archived in `plans-archive/YYYY-MM.md`; shipped features are in FEATURES.md.
 
 ---
+## Item: Local release pipeline (Mac mini + hexi, off GitHub Actions)
+**Status:** committed 2026-12-16; first real release in progress (Windows from GitHub windows_only run).
+
+Handoff (2026-12-16, end of session):
+- **Built (committed 2026-12-16):** `bin/release` (`--dry-run`, `--only <target>`, `--secrets`, `--windows-run <id>`), `bin/release.d/*` (stage scripts, `docker/` builder image, `release.cush-secrets`), `release.yml` calls the stage scripts (+ `windows_only` input), `publish-update --ios-build` / iOS-only `--from`, `ios-feed.js` (+test), `macos-notarize.sh` without python3, docs/desktop-mobile.md "Local release pipeline". Do NOT commit `.claude/worktrees/` (not ours).
+- **Secrets:** all in `inf://prod/companion/*`, read back verified. Apple distribution cert + App Store profile expire 2027-02-06. GOOGLE_SERVICE_INFO_PLIST_B64 is for the old bundle id `com.companion.codeapp` (harmless: no IPA has ever contained the plist).
+- **Full dry run (1.0.639, 70068fa): ok, ~4 min.** web 13 s, daemon 28 s, android 176 s, linux 91 s, windows (cargo-xwin) 95 s, macOS 116 s (notarized + stapled), iOS 62 s (Apple Distribution signed). verify-apk "fails" only because the feed already has 1000639 (expected). Old GitHub releases: 9-13 min typical, plus manual publish.
+- **Next:**
+  1. Test the cross-built Windows installer on the gaming PC (`~/.local/state/companion-release/1.0.639/windows/installers/Companion_1.0.639_x64-setup.exe`): install, launch, auto-update. Until verified, Windows comes from `gh workflow run release.yml --ref main -f windows_only=true -f skip_testflight=true` + `bin/release --windows-run <id>`.
+  2. Commit the pipeline (/commit), then first real `bin/release` (1.0.64x).
+  3. Optional: iOS push likely never worked (no Firebase plist in the IPA); needs a plist for `com.hexidecibel.companion` added to the Xcode project.
+  4. Not investigated: web asset hash differs from the CI build.
+  5. Tell AJ the Mac mini now does release builds (~2-3 min heavy load each).
+
+Goal (user): build every release on our own machines instead of GitHub Actions. Same outputs as `.github/workflows/release.yml` today: web + daemon package, Android APK, iOS IPA -> TestFlight, desktop macOS / Windows / Linux + signed updater files for the self-hosted feed (`https://dev.cush.rocks/updates/stable/latest.json`, already off GitHub).
+
+Open question for the user first: why move (GitHub macOS minutes, speed, or independence from GitHub)? That decides whether Windows may stay on GitHub.
+
+Design:
+- **One entry point:** `bin/release` (job-slot wrapped), stages: web+daemon (hexi), android (hexi), linux desktop (hexi, inside Docker: AppImageLauncher breaks local AppImage builds), macOS desktop + iOS (Mac mini via `macbox sync` / `macbox run --kind build --secret ...`, one build slot), then collect artifacts, write `latest.json` (all platforms or none: never a Linux-only publish, it drops mac/win from the feed), publish to the update host and TestFlight. Publishing is already local today: `bin/companion publish-update --run <id>` (desktop + iOS feed) and `--apk <file>` (Android), see docs/desktop-mobile.md; `bin/release` just calls it with `--from <dir>`. TestFlight upload is the only publish step inside CI. Version stays `1.0.<commit count>`. `--dry-run` (build only, no publish) and `--only <platform>`.
+- **Port, don't rewrite:** lift the shell from release.yml into `bin/release.d/<platform>.sh` so CI and local run the same steps; release.yml calls them too and stays as the manual fallback (workflow_dispatch).
+- **Secrets:** move GitHub secrets into Infisical (`inf://prod/companion/...`): TAURI_SIGNING_PRIVATE_KEY(+_PASSWORD), ANDROID_KEYSTORE_B64 (+ passwords), GOOGLE_SERVICES_JSON_B64, GOOGLE_SERVICE_INFO_PLIST_B64, APPLE_CERTIFICATE_P12_B64(+_PASSWORD), APPLE_PROVISIONING_PROFILE_B64, APPLE_TEAM_ID, APPLE_API_KEY_B64 / _ID / ISSUER, APPLE_DEVID_CERT_P12_B64(+_PASSWORD). GitHub secrets can't be read back: user re-enters each via `cush-tools/bin/secure-entry --save-to-secrets ... --bg` (several are local files already: keystore, google-services).
+- **Mac mini (AJ's personal Mac, hard rules in memory mac-mini-build-offload):** headless only, no sudo, no keychain prompts. Certs go into a dedicated build keychain (like macbox-ca), unlocked per build, removed after; notarization via App Store Connect API key (notarytool). Xcode via DEVELOPER_DIR (26.x matching the iOS SDK App Store Connect wants). Expect ~10-15 min of heavy load per release; tell AJ.
+- **Windows:** recommended: keep one GitHub job (Windows desktop only) feeding `bin/release`, until a cross-compiled NSIS build (cargo-xwin from Linux; no MSI) is verified on the user's Windows PC; then drop it. Alternatives: the gaming PC as a runner (not always on).
+
+Steps: 1) inventory release.yml steps + secrets, 2) secrets into Infisical, 3) android + web/daemon local, 4) linux in Docker, 5) macOS desktop on the Mac (sign + notarize), 6) iOS + TestFlight on the Mac, 7) feed writer + publish, 8) full `--dry-run`, then one real release; compare with the last CI release (file list, signatures, auto-update on each device).
+
+Risks: Mac mini offline = no Apple builds (fallback: workflow_dispatch); iOS export/CFBundleVersion workarounds in release.yml must come along verbatim; don't burn versions on pipeline fixes (dry-run first).
+
+---
 ## Item: Per-session model/effort chooser
 **Status:** done 2026-12-14 (committed; go-live needs daemon restart with sign-off + web build). Phases 1-2 + Claude switch done; phase 3 (Codex mid-session switch) done 2026-12-14 (inline `/model`, see docs/codex.md).
 
