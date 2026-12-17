@@ -215,7 +215,7 @@ group_mac() {
     rm -rf "${OUT:?}/ios"
     if has_env APPLE_TEAM_ID; then
       mac_job ios APPLE_TEAM_ID APPLE_CERTIFICATE_P12_B64 APPLE_CERTIFICATE_PASSWORD \
-        APPLE_PROVISIONING_PROFILE_B64 GOOGLE_SERVICE_INFO_PLIST_B64 || true
+        APPLE_PROVISIONING_PROFILE_B64 || true
     else skip_stage ios "missing APPLE_TEAM_ID"; fi
   fi
 }

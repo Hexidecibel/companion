@@ -2,3 +2,5 @@
 Cargo.lock
 android/build/
 android/.tauri/
+ios/.tauri/
+ios/.build/

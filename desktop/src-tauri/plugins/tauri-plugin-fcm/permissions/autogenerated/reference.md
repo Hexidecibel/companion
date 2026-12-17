@@ -1,10 +1,11 @@
 ## Default Permission
 
-Allows access to FCM push notification commands
+Allows access to push notification commands (FCM on Android, APNs on iOS)
 
 #### This default permission set includes the following:
 
 - `allow-get-fcm-token`
+- `allow-get-push-token`
 - `allow-request-notification-permission`
 - `allow-is-notification-permission-granted`
 
@@ -39,6 +40,32 @@ Enables the get_fcm_token command without any pre-configured scope.
 <td>
 
 Denies the get_fcm_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fcm:allow-get-push-token`
+
+</td>
+<td>
+
+Enables the get_push_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fcm:deny-get-push-token`
+
+</td>
+<td>
+
+Denies the get_push_token command without any pre-configured scope.
 
 </td>
 </tr>

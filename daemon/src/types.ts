@@ -326,11 +326,19 @@ export interface WebSocketResponse {
   daemonName?: string; // Auth response: the daemon's display name
 }
 
+export type PushTokenType = 'fcm' | 'expo' | 'apns';
+
 export interface RegisteredDevice {
   token: string;
   deviceId: string;
   registeredAt: number;
   lastSeen: number;
+  /** Missing on rows from older daemons: inferred by deviceTokenType() in push.ts. */
+  tokenType?: PushTokenType;
+  /** APNs only: which APNs host the token belongs to (default production). */
+  apnsEnv?: 'production' | 'sandbox';
+  /** Client platform as reported at registration (ios, android, ...). */
+  platform?: string;
 }
 
 export interface ConversationFile {

@@ -19,8 +19,18 @@ export const SECRET_ENV_KEYS: Record<SecretName, string> = {
   anthropic_api_key: 'ANTHROPIC_API_KEY',
 };
 
-/** Keys the daemon loads from the file (writable ones plus the local-LLM key). */
-const LOADABLE = new Set(['ANTHROPIC_API_KEY', 'HERALD_LLM_API_KEY']);
+/**
+ * Keys the daemon loads from the file: the writable ones, the local-LLM key,
+ * and the APNs (iOS push) key set for self-hosters / Docker (not wizard-writable).
+ */
+export const LOADABLE: ReadonlySet<string> = new Set([
+  'ANTHROPIC_API_KEY',
+  'HERALD_LLM_API_KEY',
+  'APNS_KEY_P8',
+  'APNS_KEY_ID',
+  'APNS_TEAM_ID',
+  'APNS_TOPIC',
+]);
 const KEY_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 export function secretsFilePath(env: NodeJS.ProcessEnv = process.env): string {

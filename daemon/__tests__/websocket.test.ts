@@ -415,7 +415,11 @@ describe('WebSocketHandler', () => {
         })
       );
 
-      expect(mockPush.registerDevice).toHaveBeenCalledWith('device-1', 'test-token-123');
+      expect(mockPush.registerDevice).toHaveBeenCalledWith(
+        'device-1',
+        'test-token-123',
+        expect.objectContaining({ tokenType: 'fcm' })
+      );
       expect(authenticatedClient.send).toHaveBeenCalledWith(
         expect.stringContaining('"type":"push_registered"')
       );

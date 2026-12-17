@@ -3,6 +3,21 @@
 Detailed plans for upcoming work items. Shipped plans are archived in `plans-archive/YYYY-MM.md`; shipped features are in FEATURES.md.
 
 ---
+## Item: iOS push (APNs direct)
+**Status:** implemented on branch `feat/ios-apns-push`, awaiting device test. Plan: `~/.claude/plans/ios-apns-push.md`.
+
+- Done: daemon `apns.ts` + per-device routing in `push.ts` + `register_push` (`tokenType`, `apnsEnv`, `platform`), `updateDevice` in the store, secrets (`APNS_KEY_P8`, `APNS_KEY_ID` in `.cush-secrets`, LOADABLE), `daemon/scripts/apns-send.js`, Swift side of `tauri-plugin-fcm` + `get_push_token`, web `push.ts` (`addPluginListener`), device labels in Notification Settings, `setup-ios.sh` aps-environment, release `ios.sh` / `release.yml` verify `aps-environment=production`, GoogleService-Info.plist dropped (iOS has no Firebase), stale local `desktop/google-services.json` + `GoogleService-Info.plist` deleted (setup-android.sh now writes it from `GOOGLE_SERVICES_JSON_B64`).
+- Findings: the APNs key (9GUVUBY79H) is **production-only**: sandbox host answers `403 BadEnvironmentKeyInToken`; production accepted the key/team/topic (fake token -> `400 BadDeviceToken`). So only TestFlight/App Store builds get pushes, not `/ios` dev builds. `APPLE_TEAM_ID` is not in Infisical; the team id defaults in code to `8NXF7SYHC3` (`APNS_TEAM_ID` overrides).
+- Unverified: the Swift code has never been compiled (no iOS build allowed in this session); the app-delegate method injection (class_addMethod / chain) and env detection need the device test.
+- Remaining user steps:
+  1. Merge the branch, then `bin/companion install-secrets` (writes `APNS_*` into `~/.companion/herald.env`).
+  2. `cd daemon && npm run build && (set -a; . ~/.companion/herald.env; set +a; node scripts/apns-send.js --check)` (expect "production OK").
+  3. Approve an iOS build: `bin/release --only ios` (Mac mini) or the CI workflow, then TestFlight.
+  4. Sign off a daemon restart (`COMPANION_ALLOW_RESTART=1 bin/companion restart`).
+  5. Device checklist (plan section 7): permission prompt; log `Push registration: ... type=apns, env=production`; both iOS devices listed in Notification Settings ("Via: APNs"); "Test Push" arrives with app backgrounded / phone locked (`Push notifications (APNs): Sent to N/N`); real `needs_input` push after ~45 s, suppressed while viewed, quiet hours respected; foreground banner for another session; Android test push still works; probe sandbox (9888) stores/sends nothing; uninstall -> eventually 410 -> device dropped; `InvalidProviderToken` / `TopicDisallowed` -> check key id, team, topic.
+- Phase 2 (not done): tap-to-open the session (`notificationTapped` event is already emitted on iOS; web does not consume it; cold-start taps are not captured).
+
+---
 ## Item: Local release pipeline (Mac mini + hexi, off GitHub Actions)
 **Status:** committed (3841e87 + fix 7a691c1); first real release 1.0.641 was BLOCKED, nothing published: `bin/harden-sudo` (2026-12-16 22:59) removed hexi from the docker group and the ~/.local/bin/docker shim refuses non-interactive use, so linux (and the windows cross build) failed. FIX (2026-12-16): root helper `/usr/local/sbin/hexi-release-build` (cush-tools `config/harden/helpers/`, sudoers NOPASSWD + env_keep for the Tauri signing key names); `in-docker.sh` uses it via `sudo -n` when the helper exists and the docker socket is not writable. Next: user runs `sudo ~/local/src/cush-tools/bin/harden-sudo --apply` + `bin/harden-check`, then `bin/release --windows-run <id>` with a windows_only CI run at the new HEAD.
 

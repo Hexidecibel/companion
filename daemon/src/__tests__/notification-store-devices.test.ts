@@ -155,4 +155,27 @@ describe('NotificationStore session bells', () => {
     expect(store.setEscalation({ bellAutoWindowMinutes: 30 }).bellAutoWindowMinutes).toBe(30);
     store.flush();
   });
+
+  it('round-trips the push token type / APNs env and patches a device', () => {
+    const store = new NotificationStore(dir);
+    store.setDevice({
+      token: 'ab'.repeat(32),
+      deviceId: 'ipad',
+      registeredAt: 1,
+      lastSeen: 1,
+      tokenType: 'apns',
+      apnsEnv: 'production',
+      platform: 'ios',
+    });
+    expect(store.updateDevice('ipad', { apnsEnv: 'sandbox' })).toBe(true);
+    expect(store.updateDevice('nope', { apnsEnv: 'sandbox' })).toBe(false);
+    store.flush();
+    const reloaded = new NotificationStore(dir);
+    expect(reloaded.getDevice('ipad')).toMatchObject({
+      tokenType: 'apns',
+      apnsEnv: 'sandbox',
+      platform: 'ios',
+    });
+    reloaded.flush();
+  });
 });

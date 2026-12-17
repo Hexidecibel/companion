@@ -6,6 +6,11 @@ export interface RegisteredDevice {
   deviceId: string;
   registeredAt: number;
   lastSeen: number;
+  /** 'fcm' | 'expo' | 'apns'; absent on devices registered by older clients. */
+  tokenType?: 'fcm' | 'expo' | 'apns';
+  /** APNs only: which APNs host the token belongs to. */
+  apnsEnv?: 'production' | 'sandbox';
+  platform?: string;
 }
 
 interface UseDeviceManagementReturn {

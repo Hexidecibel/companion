@@ -1,31 +1,67 @@
 import { HandlerContext, MessageHandler } from '../handler-context';
-import { EscalationConfig, SessionBellMode } from '../types';
+import { EscalationConfig, PushTokenType, SessionBellMode } from '../types';
+import { deviceTokenType } from '../push';
 import { FCM_TOKEN_LOG_PREVIEW_LENGTH, DEFAULT_DIGEST_PERIOD_MS } from '../constants';
+
+/** An APNs device token: hex, 32 bytes today (Apple says do not assume a fixed length). */
+const APNS_TOKEN_RE = /^[0-9a-f]{64,200}$/i;
 
 export function registerNotificationHandlers(ctx: HandlerContext): Record<string, MessageHandler> {
   return {
     register_push(client, payload, requestId) {
-      const pushPayload = payload as { fcmToken: string; deviceId: string; tokenType?: string };
-      if (pushPayload?.fcmToken && pushPayload?.deviceId) {
-        const isExpoToken = pushPayload.fcmToken.startsWith('ExponentPushToken');
-        console.log(
-          `Push registration: device=${pushPayload.deviceId}, type=${isExpoToken ? 'expo' : 'fcm'}, token=${pushPayload.fcmToken.substring(0, FCM_TOKEN_LOG_PREVIEW_LENGTH)}...`
-        );
-        client.deviceId = pushPayload.deviceId;
-        ctx.push.registerDevice(pushPayload.deviceId, pushPayload.fcmToken);
-        ctx.send(client.ws, {
-          type: 'push_registered',
-          success: true,
-          requestId,
-        });
-      } else {
-        ctx.send(client.ws, {
-          type: 'push_registered',
-          success: false,
-          error: 'Missing fcmToken or deviceId',
-          requestId,
-        });
+      // fcmToken carries every token type (older daemons only know that field).
+      const p = (payload ?? {}) as {
+        fcmToken?: unknown;
+        deviceId?: unknown;
+        tokenType?: unknown;
+        apnsEnv?: unknown;
+        platform?: unknown;
+      };
+      const fail = (error: string) =>
+        ctx.send(client.ws, { type: 'push_registered', success: false, error, requestId });
+      if (
+        typeof p.fcmToken !== 'string' ||
+        !p.fcmToken ||
+        typeof p.deviceId !== 'string' ||
+        !p.deviceId
+      ) {
+        fail('Missing fcmToken or deviceId');
+        return;
       }
+      const tokenType: PushTokenType | undefined =
+        p.tokenType === 'apns' || p.tokenType === 'fcm' || p.tokenType === 'expo'
+          ? p.tokenType
+          : undefined;
+      let token = p.fcmToken;
+      if (tokenType === 'apns') {
+        if (!APNS_TOKEN_RE.test(token)) {
+          fail('Invalid APNs token');
+          return;
+        }
+        token = token.toLowerCase();
+      }
+      const apnsEnv =
+        tokenType === 'apns'
+          ? p.apnsEnv === 'sandbox'
+            ? ('sandbox' as const)
+            : ('production' as const)
+          : undefined;
+      const platform =
+        typeof p.platform === 'string' && /^[a-z0-9_-]{1,32}$/i.test(p.platform)
+          ? p.platform
+          : undefined;
+      const type = deviceTokenType({ token, tokenType });
+      console.log(
+        `Push registration: device=${p.deviceId}, type=${type}${apnsEnv ? `, env=${apnsEnv}` : ''}, token=${token.substring(0, FCM_TOKEN_LOG_PREVIEW_LENGTH)}...`
+      );
+      client.deviceId = p.deviceId;
+      ctx.push.registerDevice(p.deviceId, token, { tokenType: type, apnsEnv, platform });
+      ctx.send(client.ws, {
+        type: 'push_registered',
+        success: true,
+        ...(type === 'apns' ? { payload: { apnsConfigured: ctx.push.apnsConfigured } } : {}),
+        requestId,
+      });
     },
 
     unregister_push(client, payload, requestId) {

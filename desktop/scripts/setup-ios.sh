@@ -10,6 +10,9 @@
 # 3. Add NSMicrophoneUsageDescription (Herald voice input)
 # 4. Pairing: NSLocalNetworkUsageDescription, NSBonjourServices, NSCameraUsageDescription,
 #    and the companion:// URL scheme
+# 5. Push: aps-environment in the app's entitlements file
+#    (COMPANION_APS_ENVIRONMENT=development|production, default development;
+#    bin/release.d/ios.sh passes production)
 #
 # Usage: cd desktop && bash scripts/setup-ios.sh
 
@@ -139,6 +142,50 @@ if [ ${#IOS_PLISTS[@]} -gt 0 ] && [ -x /usr/libexec/PlistBuddy ]; then
   done
 else
   echo "WARNING: skipping pairing Info.plist keys (no *_iOS/Info.plist or PlistBuddy)"
+fi
+
+# 5. Push notifications (APNs, sent by the daemon directly). The app needs the
+#    aps-environment entitlement or registerForRemoteNotifications fails.
+#    development = sandbox APNs (Xcode dev builds), production = TestFlight /
+#    App Store. The release script re-signs by hand and copies this file's keys,
+#    taking the value from the App Store profile.
+APS_ENV="${COMPANION_APS_ENVIRONMENT:-development}"
+case "$APS_ENV" in development | production) ;; *)
+  echo "ERROR: COMPANION_APS_ENVIRONMENT must be development or production (got '$APS_ENV')"
+  exit 1 ;;
+esac
+shopt -s nullglob
+IOS_DIRS=( "$GEN_APPLE"/*_iOS )
+shopt -u nullglob
+if [ ${#IOS_DIRS[@]} -eq 0 ]; then
+  echo "WARNING: no *_iOS directory under $GEN_APPLE - skipping aps-environment"
+elif [ ! -x /usr/libexec/PlistBuddy ]; then
+  echo "WARNING: PlistBuddy not available (not macOS) - skipping aps-environment"
+else
+  PB=/usr/libexec/PlistBuddy
+  for DIR in "${IOS_DIRS[@]}"; do
+    shopt -s nullglob
+    ENTS=( "$DIR"/*.entitlements )
+    shopt -u nullglob
+    if [ ${#ENTS[@]} -eq 0 ]; then
+      ENTS=( "$DIR/$(basename "$DIR").entitlements" )
+      echo "WARNING: no entitlements file in $DIR, creating ${ENTS[0]}"
+      printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > "${ENTS[0]}"
+    fi
+    for ENT in "${ENTS[@]}"; do
+      echo "Setting aps-environment=$APS_ENV in $ENT"
+      $PB -c "Delete :aps-environment" "$ENT" 2>/dev/null || true
+      $PB -c "Add :aps-environment string $APS_ENV" "$ENT"
+    done
+  done
+  # Xcode-signed builds (dev /ios) only apply the file if the target points at it.
+  for PBXPROJ in "$GEN_APPLE"/*.xcodeproj/project.pbxproj; do
+    [ -f "$PBXPROJ" ] || continue
+    if ! grep -q 'CODE_SIGN_ENTITLEMENTS' "$PBXPROJ"; then
+      echo "WARNING: $PBXPROJ has no CODE_SIGN_ENTITLEMENTS: Xcode-signed builds will lack"
+      echo "  aps-environment (no push). The release script signs by hand and is not affected."
+    fi
+  done
 fi
 
 echo ""

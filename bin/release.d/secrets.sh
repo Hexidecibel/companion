@@ -16,7 +16,7 @@ RELEASE_SECRETS="TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 APPLE_DEVID_CERT_P12_B64 APPLE_DEVID_CERT_PASSWORD
 APPLE_API_KEY_B64 APPLE_API_KEY_ID APPLE_API_ISSUER
 APPLE_CERTIFICATE_P12_B64 APPLE_CERTIFICATE_PASSWORD APPLE_PROVISIONING_PROFILE_B64 APPLE_TEAM_ID
-ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD GOOGLE_SERVICES_JSON_B64 GOOGLE_SERVICE_INFO_PLIST_B64"
+ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD GOOGLE_SERVICES_JSON_B64"
 
 # Which secrets each target needs. A real (non-dry) run refuses to start when
 # one is missing; a dry run downgrades what it can (see bin/release).
@@ -26,7 +26,7 @@ secrets_for_target() {
     android) echo "ANDROID_KEYSTORE_B64 GOOGLE_SERVICES_JSON_B64" ;;
     linux | windows) echo "TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ;;
     macos) echo "TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD APPLE_DEVID_CERT_P12_B64 APPLE_DEVID_CERT_PASSWORD APPLE_API_KEY_B64 APPLE_API_KEY_ID APPLE_API_ISSUER" ;;
-    ios) echo "APPLE_CERTIFICATE_P12_B64 APPLE_CERTIFICATE_PASSWORD APPLE_PROVISIONING_PROFILE_B64 APPLE_TEAM_ID GOOGLE_SERVICE_INFO_PLIST_B64 APPLE_API_KEY_B64 APPLE_API_KEY_ID APPLE_API_ISSUER" ;;
+    ios) echo "APPLE_CERTIFICATE_P12_B64 APPLE_CERTIFICATE_PASSWORD APPLE_PROVISIONING_PROFILE_B64 APPLE_TEAM_ID APPLE_API_KEY_B64 APPLE_API_KEY_ID APPLE_API_ISSUER" ;;
   esac
 }
 
@@ -65,14 +65,8 @@ secrets_load() {
   _secret_from_file APPLE_DEVID_CERT_P12_B64 "local $sig/devid.p12" "$sig/devid.p12" b64
   _secret_from_file APPLE_DEVID_CERT_PASSWORD "local $sig/devid.p12.pass" "$sig/devid.p12.pass"
   _secret_from_file ANDROID_KEYSTORE_B64 "local desktop/debug.keystore" "$main/desktop/debug.keystore" b64
-  # The checked-out desktop/google-services.json may predate the package rename
-  # (com.companion.codeapp only): use it only if it has a client for the app.
-  if grep -q '"package_name": *"com.hexidecibel.companion"' "$main/desktop/google-services.json" 2>/dev/null; then
-    _secret_from_file GOOGLE_SERVICES_JSON_B64 "local desktop/google-services.json" "$main/desktop/google-services.json" b64
-  fi
-  if grep -A1 '<key>BUNDLE_ID</key>' "$main/desktop/GoogleService-Info.plist" 2>/dev/null | grep -q '>com.hexidecibel.companion<'; then
-    _secret_from_file GOOGLE_SERVICE_INFO_PLIST_B64 "local desktop/GoogleService-Info.plist" "$main/desktop/GoogleService-Info.plist" b64
-  fi
+  # google-services.json comes from Infisical only (iOS push is native APNs,
+  # no GoogleService-Info.plist).
 
   # Infisical for the rest.
   manifest="$RELEASE_D/release.cush-secrets"
