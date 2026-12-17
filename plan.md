@@ -18,6 +18,9 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 - Phase 2 (not done): tap-to-open the session (`notificationTapped` event is already emitted on iOS; web does not consume it; cold-start taps are not captured).
 
 ---
+## Item: Long messages fail "command too long" (tmux)
+**Status:** done 2026-12-17 (branch fix/tmux-command-too-long, merged to main; daemon built, live after a restart with sign-off). One tmux command must fit one IPC message (~16 KB), so a long `send_input` failed. Typed text (Claude, `TmuxManager.sendKeys`, `sendSecretLine`) now goes in `send-keys -l` chunks of <= 4 KB UTF-8 (`daemon/src/tmux-text.ts`: never splits a code point, prefers line/space breaks); paste steps (Codex) stage with `load-buffer -` on stdin (`trySub` `input` option) instead of `set-buffer`. `TmuxManager.sendKeys` no longer goes through a shell. Claude stays on typed input (chunk calls are ms each, 100 KB = 25 calls); no switch to bracketed paste. Real check: 50 KB with CJK/emoji/ZWJ arrived byte-identical on a private tmux server via both paths.
+
 ## Item: Long messages / queued sends in chat
 **Status:** done (4b0af3e, merged 52d74d4, released 1.0.647). The daemon parser turns Claude Code `attachment`/`queued_command` (origin human) entries into user messages; unconfirmed pending sends are ordered by send time. Seen in the journal before the restart: `Failed to send text (text): command too long` on a long `send_input` (tmux send-keys limit), retried 4x; not looked into.
 

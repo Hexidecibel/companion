@@ -6,6 +6,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const mockTmux = jest.fn();
+/** What each tmux call got on stdin (by args), e.g. `load-buffer -`. */
+const mockStdin: { args: string[]; data: string }[] = [];
 jest.mock('child_process', () => ({
   spawn: jest.fn(),
   execFile: (
@@ -17,7 +19,10 @@ jest.mock('child_process', () => ({
     const res = mockTmux(args) as { status: number; stdout: string };
     const err = res.status === 0 ? null : Object.assign(new Error('fail'), { code: res.status });
     callback(err, res.stdout, '');
-    return { on: () => {} };
+    return {
+      on: () => {},
+      stdin: { on: () => {}, end: (data: string) => mockStdin.push({ args, data }) },
+    };
   },
 }));
 
@@ -51,11 +56,14 @@ describe('InputInjector with a Codex pane', () => {
   };
   const calls = () => mockTmux.mock.calls.map((c) => c[0] as string[]);
   const sends = () =>
-    calls().filter((a) => ['send-keys', 'set-buffer', 'paste-buffer'].includes(a[0]));
+    calls().filter((a) =>
+      ['send-keys', 'load-buffer', 'paste-buffer', 'delete-buffer'].includes(a[0])
+    );
 
   beforeEach(() => {
     pane = IDLE;
     mockTmux.mockReset();
+    mockStdin.length = 0;
     mockTmux.mockImplementation((args: string[]) => {
       if (args[0] === 'capture-pane') return { status: 0, stdout: pane };
       if (args[0] === 'list-clients') return { status: 0, stdout: '' };
@@ -67,12 +75,35 @@ describe('InputInjector with a Codex pane', () => {
     const r = await make().sendInputDetailed('line one\nline two', 'cdx');
     expect(r.ok).toBe(true);
     const s = sends();
-    expect(s[0].slice(0, 2)).toEqual(['set-buffer', '-b']);
-    expect(s[0].slice(-2)).toEqual(['--', 'line one\nline two']);
+    expect(s[0][0]).toBe('load-buffer');
     const buffer = s[0][2];
+    expect(s[0]).toEqual(['load-buffer', '-b', buffer, '-']);
+    expect(mockStdin).toEqual([{ args: s[0], data: 'line one\nline two' }]);
     expect(s[1]).toEqual(['paste-buffer', '-p', '-d', '-b', buffer, '-t', 'cdx']);
     expect(s[2]).toEqual(['send-keys', '-t', 'cdx', 'Enter']);
     expect(s).toHaveLength(3);
+  });
+
+  it('stages a very long paste on stdin, never in argv', async () => {
+    const big = 'word '.repeat(12000) + '😀 end'; // ~60 KB
+    const r = await make().sendInputDetailed(big, 'cdx');
+    expect(r.ok).toBe(true);
+    for (const a of calls()) expect(a.join(' ').length).toBeLessThan(1000);
+    expect(mockStdin).toHaveLength(1);
+    expect(mockStdin[0].data).toBe(big);
+  });
+
+  it('drops the buffer and stops when staging fails', async () => {
+    mockTmux.mockImplementation((args: string[]) => {
+      if (args[0] === 'capture-pane') return { status: 0, stdout: pane };
+      if (args[0] === 'load-buffer') return { status: 1, stdout: '' };
+      return { status: 0, stdout: '' };
+    });
+    const r = await make().sendInputDetailed('hello', 'cdx');
+    expect(r.ok).toBe(false);
+    const s = sends();
+    expect(s.map((a) => a[0])).toEqual(['load-buffer', 'delete-buffer']);
+    expect(s[1][2]).toBe(s[0][2]);
   });
 
   describe('submit check (the message must leave the composer)', () => {

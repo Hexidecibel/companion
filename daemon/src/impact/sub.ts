@@ -17,6 +17,8 @@ export interface SubOptions {
   maxBuffer?: number;
   cwd?: string;
   env?: NodeJS.ProcessEnv;
+  /** Written to the child's stdin, which is then closed (e.g. `tmux load-buffer -`). */
+  input?: string;
 }
 
 export interface SubResult {
@@ -51,7 +53,7 @@ export function trySub(
       resolve(r);
     };
     try {
-      execFile(
+      const child = execFile(
         file,
         args,
         {
@@ -77,6 +79,11 @@ export function trySub(
           });
         }
       );
+      if (opts.input !== undefined) {
+        // EPIPE when the child exits early: the exit callback reports the failure.
+        child?.stdin?.on?.('error', () => {});
+        child?.stdin?.end(opts.input, 'utf8');
+      }
     } catch (err) {
       finish({ stdout: '', stderr: '', code: -1, timedOut: false, error: err as Error });
     }
