@@ -301,8 +301,12 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
           });
           ctx.pendingSentMessages.set(tmuxNameForPending, unconfirmed);
 
+          // At its send time (same clock as the transcript), not appended: an
+          // unconfirmed send must not sit pinned below replies that came after it.
           for (const p of unconfirmed) {
-            resultHighlights.push({
+            let at = resultHighlights.length;
+            while (at > 0 && resultHighlights[at - 1].timestamp > p.sentAt) at--;
+            resultHighlights.splice(at, 0, {
               id: p.clientMessageId,
               type: 'user' as const,
               content: p.content,

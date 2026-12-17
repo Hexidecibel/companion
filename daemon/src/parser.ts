@@ -63,6 +63,40 @@ interface JsonlEntry {
   summary?: string;
   content?: string;
   isSidechain?: boolean;
+  attachment?: {
+    type?: string;
+    prompt?: string | ContentBlock[];
+    commandMode?: string;
+    origin?: { kind?: string };
+  };
+}
+
+/**
+ * A message the user typed while Claude Code was mid-turn is queued and handed
+ * to the model between tool calls. The transcript then has no `type:'user'`
+ * entry for it, only `{type:"attachment", attachment:{type:"queued_command",
+ * prompt, origin:{kind:"human"}}}` (plus queue-operation bookkeeping). Returns
+ * it as a user message, or null for anything else (task notifications etc.).
+ */
+export function parseQueuedCommandEntry(entry: JsonlEntry): ConversationMessage | null {
+  if (entry.type !== 'attachment' || entry.isSidechain === true) return null;
+  const a = entry.attachment;
+  if (!a || a.type !== 'queued_command') return null;
+  if (a.origin?.kind !== 'human' && a.commandMode !== 'prompt') return null;
+  let content = '';
+  if (typeof a.prompt === 'string') content = a.prompt;
+  else if (Array.isArray(a.prompt)) {
+    for (const b of a.prompt) if (b && b.type === 'text' && b.text) content += b.text;
+  }
+  if (!content.trim() || content.includes('<task-notification>')) return null;
+  const timestamp = entry.timestamp ? new Date(entry.timestamp).getTime() : Date.now();
+  if (!Number.isFinite(timestamp)) return null;
+  return {
+    id: entry.uuid || `queued-${timestamp}`,
+    type: 'user',
+    content,
+    timestamp,
+  };
 }
 
 /**
@@ -383,6 +417,9 @@ function parseConversationContent(content: string, limit: number): ConversationM
             isCompaction: true,
           });
         }
+      } else if (entry.type === 'attachment') {
+        const queued = parseQueuedCommandEntry(entry);
+        if (queued) messages.unshift(queued);
       } else if (entry.type === 'queue-operation') {
         const notification = parseQueueOperation(entry);
         if (notification) {
@@ -2369,6 +2406,10 @@ export class ConversationAccumulator {
       if (entry.type === 'system' && entry.subtype === 'away_summary') {
         const msg = parseRecapEntry(entry);
         return msg ? { k: 'recap', msg } : { k: 'skip' };
+      }
+      if (entry.type === 'attachment') {
+        const msg = parseQueuedCommandEntry(entry);
+        return msg ? { k: 'msg', entry: null, msg } : { k: 'skip' };
       }
     } catch {
       // Skip malformed lines

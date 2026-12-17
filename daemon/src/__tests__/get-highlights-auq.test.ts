@@ -129,3 +129,77 @@ describe('get_highlights with a pending AskUserQuestion already in the transcrip
     expect(highlights[0].liveSourced).toBeUndefined();
   });
 });
+
+describe('get_highlights with messages sent from the app (pending sends)', () => {
+  const long = Array.from({ length: 30 }, (_, i) => `long line ${i}`).join('\n');
+  const t = (s: number) => `2026-11-15T10:00:${String(s).padStart(2, '0')}.000Z`;
+  const line = (e: Record<string, unknown>) => JSON.stringify(e);
+  const transcript = (queued: boolean) =>
+    parseConversationFile(
+      'queued.jsonl',
+      Infinity,
+      [
+        line({
+          type: 'user',
+          message: { role: 'user', content: 'start' },
+          uuid: 'u1',
+          timestamp: t(0),
+        }),
+        line({
+          type: 'assistant',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'working' }] },
+          uuid: 'a1',
+          timestamp: t(5),
+        }),
+        ...(queued
+          ? [
+              line({
+                type: 'attachment',
+                attachment: {
+                  type: 'queued_command',
+                  prompt: long,
+                  commandMode: 'prompt',
+                  origin: { kind: 'human' },
+                },
+                uuid: 'q1',
+                timestamp: t(12),
+              }),
+            ]
+          : []),
+        line({
+          type: 'assistant',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'later reply' }] },
+          uuid: 'a2',
+          timestamp: t(20),
+        }),
+      ].join('\n')
+    );
+
+  function run(queued: boolean) {
+    const { ctx, handlers, sent } = makeCtx(transcript(queued), '');
+    ctx.PENDING_SENT_TTL = Infinity; // fixed past timestamps
+    ctx.pendingSentMessages.set('sess', [
+      { clientMessageId: 'sent-1', content: long, sentAt: Date.parse(t(10)) },
+    ]);
+    return {
+      ctx,
+      go: () => handlers.get_highlights({ ws: {} } as never, { sessionId: 'sess' }, 'r1'),
+      sent,
+    };
+  }
+
+  it('a message queued while the agent was busy confirms the pending send', async () => {
+    const { ctx, go, sent } = run(true);
+    await go();
+    const { highlights } = sent[0].payload!;
+    expect(highlights.map((h) => h.id)).toEqual(['u1', 'a1', 'q1', 'a2']);
+    expect(ctx.pendingSentMessages.get('sess')).toEqual([]);
+  });
+
+  it('an unconfirmed send sits at its send time, not below newer replies', async () => {
+    const { go, sent } = run(false);
+    await go();
+    const { highlights } = sent[0].payload!;
+    expect(highlights.map((h) => h.id)).toEqual(['u1', 'a1', 'sent-1', 'a2']);
+  });
+});
