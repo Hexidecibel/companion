@@ -8,6 +8,7 @@ import { getAgentAdapter, type AgentId } from './agents';
 import type { ClaudePermissionMode } from './agents/claude/terminal';
 import type { LaunchModelOpts } from './agents/types';
 import { isShellSafePath } from './profiles/registry';
+import { literalTextCommands } from './tmux-text';
 
 // Launch line + permission modes live in the agent adapter (agents/claude/terminal.ts).
 export { claudeCommand, type ClaudePermissionMode } from './agents/claude/terminal';
@@ -260,21 +261,17 @@ export class TmuxManager {
    * Send input to a specific session
    */
   async sendKeys(sessionName: string, keys: string): Promise<boolean> {
-    try {
-      // Escape special characters for tmux
-      const escaped = keys
-        .replace(/\\/g, '\\\\')
-        .replace(/"/g, '\\"')
-        .replace(/\$/g, '\\$')
-        .replace(/`/g, '\\`');
-
-      await execAsync(`tmux send-keys -t "${sessionName}" -l "${escaped}"`);
-      return true;
-    } catch {
-      // Not the error itself: its message quotes the command, i.e. the typed text.
-      console.error(`TmuxManager: Failed to send keys to "${sessionName}"`);
-      return false;
+    // No shell, and in chunks: one tmux command must fit in one IPC message
+    // (~16 KB), so a long text in one `send-keys` fails "command too long".
+    for (const args of literalTextCommands(sessionName, keys)) {
+      const r = await tryTmux(args, 'tmux-manager', { timeoutMs: 5000 });
+      if (r.error) {
+        // Not the error itself: its message quotes the command, i.e. the typed text.
+        console.error(`TmuxManager: Failed to send keys to "${sessionName}"`);
+        return false;
+      }
     }
+    return true;
   }
 
   /**
@@ -430,12 +427,10 @@ export class TmuxManager {
    * reaches a log or an error: a failure is only `false`.
    */
   async sendSecretLine(sessionName: string, text: string): Promise<boolean> {
-    const typed = await tryTmux(
-      ['send-keys', '-t', sessionName, '-l', '--', text],
-      'profile-login',
-      { timeoutMs: 3000 }
-    );
-    if (typed.error) return false;
+    for (const args of literalTextCommands(sessionName, text)) {
+      const typed = await tryTmux(args, 'profile-login', { timeoutMs: 3000 });
+      if (typed.error) return false;
+    }
     const enter = await tryTmux(['send-keys', '-t', sessionName, 'Enter'], 'profile-login', {
       timeoutMs: 3000,
     });

@@ -128,10 +128,10 @@ export interface TextChoicePrompt {
 /** One step of a key sequence sent to the pane. */
 export type KeyStep =
   | { type: 'key'; key: string }
-  /** Literal text (`send-keys -l --`). */
+  /** Literal text (`send-keys -l --`, in chunks of TMUX_TEXT_CHUNK_BYTES). */
   | { type: 'text'; text: string }
   /**
-   * Bracketed paste (`set-buffer` + `paste-buffer -p -d`): the TUI sees one
+   * Bracketed paste (`load-buffer -` from stdin + `paste-buffer -p -d`): the TUI sees one
    * paste, so a fast typed burst is never mistaken for a paste that swallows
    * the Enter after it (Codex).
    */

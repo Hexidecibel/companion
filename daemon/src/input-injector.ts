@@ -7,6 +7,7 @@ import {
   OVERLAY_DISMISS_DELAY_MS,
 } from './constants';
 import { incrementTmuxOperations } from './metrics';
+import { literalTextCommands, loadBufferArgs } from './tmux-text';
 import { impact } from './impact/state';
 import { defaultAgent, type AgentAdapter, type KeyStep } from './agents';
 import type { TrustLayout } from './types';
@@ -156,10 +157,11 @@ export class InputInjector {
    * shape so existing call-site checks (`result.status !== 0`,
    * `result.stdout?.toString()`) keep working unchanged.
    */
-  private async runTmux(args: string[]): Promise<TmuxResult> {
+  private async runTmux(args: string[], input?: string): Promise<TmuxResult> {
     const r = await trySub(tmuxKind(args, 'injector'), 'tmux', args, {
       timeoutMs: TMUX_OPERATION_TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,
+      input,
     });
     // A non-numeric code (ENOENT, spawn failure) is status 1, like before.
     const status = !r.error ? 0 : r.code >= 0 ? r.code : 1;
@@ -427,16 +429,21 @@ export class InputInjector {
           return false;
         }
       } else if (step.type === 'text') {
-        const r = await this.runTmux(['send-keys', '-t', session, '-l', '--', step.text]);
-        if (r.status !== 0) {
-          console.error(`Failed to send text (${what}):`, r.stderr);
-          return false;
+        // In chunks: one tmux command must fit in one IPC message (~16 KB).
+        for (const args of literalTextCommands(session, step.text)) {
+          const r = await this.runTmux(args);
+          if (r.status !== 0) {
+            console.error(`Failed to send text (${what}):`, r.stderr);
+            return false;
+          }
         }
       } else if (step.type === 'paste') {
         const buffer = `companion-${process.pid}-${++this.pasteSeq}`;
-        const set = await this.runTmux(['set-buffer', '-b', buffer, '--', step.text]);
+        // Text on stdin, not argv: no tmux command-size limit.
+        const set = await this.runTmux(loadBufferArgs(buffer), step.text);
         if (set.status !== 0) {
           console.error(`Failed to stage paste (${what}):`, set.stderr);
+          await this.runTmux(['delete-buffer', '-b', buffer]);
           return false;
         }
         const r = await this.runTmux(['paste-buffer', '-p', '-d', '-b', buffer, '-t', session]);

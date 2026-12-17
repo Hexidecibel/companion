@@ -232,4 +232,37 @@ describe('InputInjector overlay dismissal', () => {
     // (pattern matches "Esc to close", not "Escape")
     expect(keys.every((k) => !k.includes('Escape'))).toBe(true);
   });
+  // -----------------------------------------------------------------------
+  // Long typed text (Claude): chunked so no tmux command exceeds its limit
+  // -----------------------------------------------------------------------
+  it('types a long message in chunks of at most 4 KB, then one Enter', async () => {
+    const big = ('héllo wörld 😀 ' + 'x'.repeat(60) + '\n').repeat(700); // ~60 KB
+    const result = await injector.sendInput(big, 'test-session');
+    expect(result).toBe(true);
+    const typed = sentKeys().filter((k) => k.includes('-l'));
+    expect(typed.length).toBeGreaterThan(10);
+    for (const k of typed) {
+      expect(k.slice(0, 6)).toEqual(['tmux', 'send-keys', '-t', 'test-session', '-l', '--']);
+      expect(Buffer.byteLength(k[6], 'utf8')).toBeLessThanOrEqual(4096);
+    }
+    expect(typed.map((k) => k[6]).join('')).toBe(big);
+    const keys = sentKeys();
+    expect(keys[keys.length - 1]).toEqual(['tmux', 'send-keys', '-t', 'test-session', 'Enter']);
+    expect(keys.filter((k) => k.includes('Enter'))).toHaveLength(1);
+  });
+
+  it('stops at the first failed chunk and never sends Enter', async () => {
+    let typedCalls = 0;
+    mockSpawnSync.mockImplementation((_cmd: string, args: string[]) => {
+      if (args[0] === 'send-keys' && args.includes('-l')) {
+        typedCalls++;
+        if (typedCalls === 2) return fail('command too long');
+      }
+      return ok();
+    });
+    const result = await injector.sendInput('y'.repeat(20000), 'test-session');
+    expect(result).toBe(false);
+    expect(typedCalls).toBe(2);
+    expect(sentKeys().some((k) => k.includes('Enter'))).toBe(false);
+  });
 });
