@@ -11,6 +11,12 @@
 # (cargo registry, npm, xwin MSVC download) live in $RELEASE_STATE/docker-cache.
 # Runs as the calling uid; secrets go in with `docker run -e NAME` (value taken
 # from this environment, never on a command line).
+# Docker access: direct when this user can reach the daemon (CI, docker group,
+# DOCKER_HOST). On hexi after cush-tools bin/harden-sudo (no docker group) it goes
+# through the narrow root helper `sudo -n /usr/local/sbin/hexi-release-build`
+# (cush-tools config/harden/helpers): same image, flags and mounts, but the paths
+# are fixed there, so RELEASE_STATE must stay the default and <out-dir> must be
+# $RELEASE_STATE/<version>/<stage>. RELEASE_DOCKER=direct|helper forces a mode.
 # Env: COMPANION_DESKTOP_VERSION (required: the copy has no .git),
 #      TAURI_SIGNING_PRIVATE_KEY(_PASSWORD), RELEASE_STATE (default
 #      ~/.local/state/companion-release).
@@ -30,22 +36,49 @@ OUT=$(cd "$OUT" && pwd)
 # Image tag follows the Dockerfile + shim content: edits rebuild it, otherwise reuse.
 TAG=$(cat "$RELEASE_D/docker/Dockerfile" "$RELEASE_D/docker/appimage-shim.sh" | sha256sum | cut -c1-12)
 IMAGE="companion-release-builder:$TAG"
+
+sync_src() {
+  log "syncing source -> $BUILD"
+  rsync -a --delete \
+    --exclude=/.git --exclude=node_modules/ --exclude=target/ --exclude=/desktop/src-tauri/gen/ \
+    --exclude=/web/dist/ --exclude=/web/dist-desktop/ --exclude=/daemon/dist/ --exclude=/.claude/ \
+    "$ROOT/" "$BUILD/"
+}
+
+HELPER=/usr/local/sbin/hexi-release-build
+use_helper() {
+  case "${RELEASE_DOCKER:-auto}" in
+    helper) return 0 ;;
+    direct) return 1 ;;
+  esac
+  # Never probe with `docker`: on hexi that is a shim that refuses (and logs) without a tty.
+  [ -x "$HELPER" ] && [ -z "${DOCKER_HOST:-}" ] && [ ! -w /var/run/docker.sock ]
+}
+
+if use_helper; then
+  [ "$STATE" = "$HOME/.local/state/companion-release" ] \
+    || die "RELEASE_STATE must be the default with $HELPER (its paths are fixed)"
+  [ "$OUT" = "$STATE/$COMPANION_DESKTOP_VERSION/$WHAT" ] \
+    || die "out dir must be $STATE/$COMPANION_DESKTOP_VERSION/$WHAT with $HELPER (got $OUT)"
+  log "docker via sudo -n $HELPER"
+  sudo -n "$HELPER" ensure-image "$RELEASE_D/docker" "$TAG" >&2 || die "image build via $HELPER failed"
+  sync_src
+  # sudoers keeps TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) + RELEASE_FORCE_NPM_CI for the helper.
+  exec sudo -n "$HELPER" run "$WHAT" "$COMPANION_DESKTOP_VERSION" "$TAG"
+fi
+
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   log "building $IMAGE"
   docker build -t "$IMAGE" "$RELEASE_D/docker" >&2 || die "docker build failed"
 fi
 
-log "syncing source -> $BUILD"
-rsync -a --delete \
-  --exclude=/.git --exclude=node_modules/ --exclude=target/ --exclude=/desktop/src-tauri/gen/ \
-  --exclude=/web/dist/ --exclude=/web/dist-desktop/ --exclude=/daemon/dist/ --exclude=/.claude/ \
-  "$ROOT/" "$BUILD/"
+sync_src
 
 NAME="companion-release-$WHAT-$$"
 trap 'docker kill "$NAME" >/dev/null 2>&1 || true' INT TERM
 # APPIMAGE_EXTRACT_AND_RUN + NO_STRIP are set in the image (see Dockerfile).
 docker run --rm --name "$NAME" \
-  --user "$(id -u):$(id -g)" \
+  --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt no-new-privileges \
   -v "$BUILD:/src" -v "$OUT:/out" -v "$CACHE:/cache" \
   -e HOME=/cache/home -e CARGO_HOME=/cache/cargo -e npm_config_cache=/cache/npm \
   -e XWIN_CACHE_DIR=/cache/xwin \

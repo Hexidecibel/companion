@@ -4,7 +4,7 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 
 ---
 ## Item: Local release pipeline (Mac mini + hexi, off GitHub Actions)
-**Status:** committed 2026-12-16; first real release in progress (Windows from GitHub windows_only run).
+**Status:** committed (3841e87 + fix 7a691c1); first real release 1.0.641 was BLOCKED, nothing published: `bin/harden-sudo` (2026-12-16 22:59) removed hexi from the docker group and the ~/.local/bin/docker shim refuses non-interactive use, so linux (and the windows cross build) failed. FIX (2026-12-16): root helper `/usr/local/sbin/hexi-release-build` (cush-tools `config/harden/helpers/`, sudoers NOPASSWD + env_keep for the Tauri signing key names); `in-docker.sh` uses it via `sudo -n` when the helper exists and the docker socket is not writable. Next: user runs `sudo ~/local/src/cush-tools/bin/harden-sudo --apply` + `bin/harden-check`, then `bin/release --windows-run <id>` with a windows_only CI run at the new HEAD.
 
 Handoff (2026-12-16, end of session):
 - **Built (committed 2026-12-16):** `bin/release` (`--dry-run`, `--only <target>`, `--secrets`, `--windows-run <id>`), `bin/release.d/*` (stage scripts, `docker/` builder image, `release.cush-secrets`), `release.yml` calls the stage scripts (+ `windows_only` input), `publish-update --ios-build` / iOS-only `--from`, `ios-feed.js` (+test), `macos-notarize.sh` without python3, docs/desktop-mobile.md "Local release pipeline". Do NOT commit `.claude/worktrees/` (not ours).
