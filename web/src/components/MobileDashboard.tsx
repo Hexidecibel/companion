@@ -482,7 +482,6 @@ function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onClose
           {sessionTitle(session)}
           {session.agent === 'codex' && <span className="session-agent-label"> Codex</span>}
           {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
-          <ApiKeyBadge auth={session.auth} />
           {bell && <SessionBellIcon bell={bell} />}
         </div>
         {session.thread?.pending ? (
@@ -502,9 +501,11 @@ function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onClose
           </div>
         )}
       </div>
+      {/* Outside the name so a long name cannot cut it off; it takes the sparkline's room. */}
+      <ApiKeyBadge auth={session.auth} />
       <StuckBadge serverId={serverId} sessionId={session.id} />
       <BabysitBadge serverId={serverId} sessionId={session.id} />
-      {session.recentTimestamps && session.recentTimestamps.length > 0 && (
+      {!session.auth?.overridesLogin && session.recentTimestamps && session.recentTimestamps.length > 0 && (
         <Sparkline timestamps={session.recentTimestamps} />
       )}
       <span className="mobile-session-time">

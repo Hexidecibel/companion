@@ -794,7 +794,6 @@ export function SessionSidebar({
                               <span className="session-agent-label" title="OpenAI Codex CLI session"> Codex</span>
                             )}
                             {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
-                            <ApiKeyBadge auth={session.auth} />
                             {sessionBells ? (
                               <SessionBellIcon bell={bellFor(sessionBells, session.id)} />
                             ) : mutedSessions?.has(session.id) && (
@@ -825,10 +824,12 @@ export function SessionSidebar({
                           )}
                         </div>
                         {!foremanGroup && <SessionRecap recap={session.latestRecap} />}
+                        {/* Outside the name so a long name cannot cut it off; it takes the sparkline's room. */}
+                        <ApiKeyBadge auth={session.auth} />
                         <StuckBadge serverId={snap.serverId} sessionId={session.id} />
                         <BabysitBadge serverId={snap.serverId} sessionId={session.id} />
                         <ReviewSidebarPill serverId={snap.serverId} sessionId={session.id} />
-                        {session.recentTimestamps && session.recentTimestamps.length > 0 && (
+                        {!session.auth?.overridesLogin && session.recentTimestamps && session.recentTimestamps.length > 0 && (
                           <Sparkline timestamps={session.recentTimestamps} />
                         )}
                         <span className="sidebar-session-time">
