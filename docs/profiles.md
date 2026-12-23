@@ -30,6 +30,7 @@ bin/herald-sandbox --instance probe stop; rm -rf $T
 
 **Rule: the daemon's secrets never reach a coding session.** The names are one list, `daemon/src/daemon-secrets.ts` (`ANTHROPIC_API_KEY`, `HERALD_LLM_API_KEY`, `APNS_*`), shared with the `secrets.env` loader; a new daemon secret goes there (and in `docker/start-daemon.sh`, a test checks). Claude Code prefers `ANTHROPIC_API_KEY` over the claude.ai login, and a tmux server hands the environment it was started with to every session, so:
 - Anything that can start a tmux server (`startTmuxSession`, all three paths; `docker/start-daemon.sh`), `remote_exec` and "open in editor" run with `withoutDaemonSecrets()`. `process.env` itself is never changed (Herald and APNs read it).
+- The shared subprocess helpers (`impact/sub.ts`, `GitRunner`, the setup checks) strip them by default, because git hooks and `npm install` scripts are other people's code. Pass `env` explicitly to override.
 - A tmux server that already carries them is cleaned (`scrubTmuxGlobalEnv`: at daemon startup and before each new session). `APNS_*` / `HERALD_*` always go; `ANTHROPIC_API_KEY` only when its value is the daemon's own, so a key you set in tmux on purpose stays. A sandbox daemon only cleans a private tmux server. Sessions already running keep the key until they are reopened.
 - To give a profile a key on purpose, use its env file (`bin/companion profile env-path <id>`; the default login's is `~/.companion/profiles/claude.env`).
 

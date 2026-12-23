@@ -18,6 +18,7 @@
  */
 
 import { execFile as nodeExecFile } from 'child_process';
+import { withoutDaemonSecrets } from '../daemon-secrets';
 import { impact } from '../impact/state';
 import { createHash } from 'crypto';
 
@@ -230,7 +231,7 @@ export class GitRunner {
     const kind = req.kind || 'read';
     const timeout = req.timeoutMs ?? GIT_TIMEOUTS_MS[kind];
     const maxBuffer = req.maxBuffer ?? GIT_MAX_BUFFER;
-    const env: NodeJS.ProcessEnv = { ...process.env };
+    const env: NodeJS.ProcessEnv = withoutDaemonSecrets(); // hooks and filters can read it
     for (const k of STRIPPED_ENV) delete env[k];
     Object.assign(env, {
       GIT_OPTIONAL_LOCKS: '0',

@@ -10,6 +10,7 @@
  * which prints metadata only, never the secret).
  */
 import { execFile } from 'child_process';
+import { withoutDaemonSecrets } from '../daemon-secrets';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as net from 'net';
@@ -38,7 +39,13 @@ export const execRunner: Runner = (cmd, args, timeoutMs) =>
       execFile(
         cmd,
         args,
-        { timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: MAX_OUTPUT, windowsHide: true },
+        {
+          timeout: timeoutMs,
+          killSignal: 'SIGKILL',
+          maxBuffer: MAX_OUTPUT,
+          windowsHide: true,
+          env: withoutDaemonSecrets(),
+        },
         (err, stdout) => {
           const e = err as (NodeJS.ErrnoException & { killed?: boolean; signal?: string }) | null;
           resolve({

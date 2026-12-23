@@ -1,8 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { trackedExecAsync } from '../impact/sub';
 import { ProjectConfig, ScaffoldProgress, ScaffoldResult } from './types';
 import { getTemplate } from './templates';
 import { generateClaudeMd, generateCommandFiles } from './claude-commands';
@@ -18,7 +17,8 @@ function expandPath(p: string): string {
   return p;
 }
 
-const execAsync = promisify(exec);
+// Install scripts and git hooks run here: never with the daemon's own secrets.
+const execAsync = trackedExecAsync('scaffold');
 
 type ProgressCallback = (progress: ScaffoldProgress) => void;
 

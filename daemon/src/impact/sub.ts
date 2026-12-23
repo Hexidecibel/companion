@@ -8,6 +8,7 @@
  * `dedupeSub` offers the common "same kind + args already running -> share it".
  */
 import { exec, execFile } from 'child_process';
+import { withoutDaemonSecrets } from '../daemon-secrets';
 import { impact } from './state';
 
 export const DEFAULT_SUB_TIMEOUT_MS = 5000;
@@ -16,6 +17,7 @@ export interface SubOptions {
   timeoutMs?: number;
   maxBuffer?: number;
   cwd?: string;
+  /** Default: the daemon's env without its own secrets (git hooks, install scripts run here). */
   env?: NodeJS.ProcessEnv;
   /** Written to the child's stdin, which is then closed (e.g. `tmux load-buffer -`). */
   input?: string;
@@ -61,7 +63,7 @@ export function trySub(
           killSignal: 'SIGKILL',
           maxBuffer: opts.maxBuffer ?? 4 * 1024 * 1024,
           cwd: opts.cwd,
-          env: opts.env,
+          env: opts.env ?? withoutDaemonSecrets(),
           encoding: 'utf8',
           windowsHide: true,
         },
@@ -165,7 +167,7 @@ export function execShTracked(
         killSignal: opts.killSignal ?? 'SIGTERM',
         maxBuffer: opts.maxBuffer ?? 1024 * 1024,
         cwd: opts.cwd,
-        env: opts.env,
+        env: opts.env ?? withoutDaemonSecrets(),
         encoding: 'utf8',
       },
       (err, stdout, stderr) => {
