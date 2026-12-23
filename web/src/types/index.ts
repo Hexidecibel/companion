@@ -1,6 +1,7 @@
 import type { SubagentStatus, SubagentSummary } from './subagents';
 import type { SessionThreadInfo } from './threads';
 import type { SessionModelState } from './model';
+import type { SessionAuth } from './profiles';
 export interface Server {
   id: string;
   name: string;
@@ -218,6 +219,8 @@ export interface SessionSummary {
   /** Account profile when it is not the agent's default (newer daemons). */
   profileId?: string;
   profileLabel?: string;
+  /** What a live Claude session signs in with; absent when unknown (newer daemons). */
+  auth?: SessionAuth;
   /** When the session started waiting on the user (ms epoch; newer daemons). */
   waitingSince?: number;
   /** The question waiting on screen, when the daemon can read it (newer daemons). */

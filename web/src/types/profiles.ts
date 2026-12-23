@@ -13,10 +13,20 @@
  * dispatch, because it can carry the sign-in link and device code.
  * Optional fields elsewhere: `profileId` on create_tmux_session /
  * scaffold_open_session; `profileId` + `profileLabel` on summary sessions
- * (only for a non-default profile).
+ * (only for a non-default profile); `auth` (SessionAuth) on live Claude ones.
  */
 
 export type ProfileAgent = 'claude' | 'codex';
+
+/** What a live Claude session signs in with (absent on the session = unknown). */
+export interface SessionAuth {
+  source: 'api_key' | 'login';
+  /**
+   * The key hides a claude.ai login and the profile did not ask for it: it came
+   * from the surrounding environment (connectors off, usage billed to the key).
+   */
+  overridesLogin?: boolean;
+}
 
 /**
  * logged_in = the agent's credentials file exists in the profile home (never

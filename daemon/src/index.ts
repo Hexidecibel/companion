@@ -11,6 +11,7 @@ import { loadDaemonIdentity } from './pairing/identity';
 import { PushNotificationService } from './push';
 import { apnsConfigFromEnv } from './apns';
 import { isSandbox } from './sandbox';
+import { scrubTmuxGlobalEnv } from './tmux-server';
 import { NotificationStore } from './notification-store';
 import { WebSocketHandler } from './websocket';
 import { TmuxManager } from './tmux-manager';
@@ -119,6 +120,10 @@ async function main(): Promise<void> {
 
   // Impact metrics (CPU, loop lag, subprocesses): first, so it sees everything.
   startImpact();
+
+  // A tmux server an older daemon started may still hand our secrets to every
+  // new session. Not awaited, never fatal.
+  void scrubTmuxGlobalEnv();
 
   // Initialize components
   const injector = new InputInjector(config.tmuxSession);

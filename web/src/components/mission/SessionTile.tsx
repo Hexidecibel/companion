@@ -3,7 +3,7 @@ import type { PendingPrompt, SessionSummary } from '../../types';
 import { normalizeOptions } from '../QuestionBlock';
 import { StuckBadge } from '../stuck/StuckBadge';
 import { BabysitBadge } from '../babysit/BabysitBadge';
-import { ProfileBadge } from '../ProfilePicker';
+import { ApiKeyBadge, ProfileBadge } from '../ProfilePicker';
 import { ContextMenu, type ContextMenuEntry } from '../ContextMenu';
 import { useStuckFindings } from '../../hooks/useStuck';
 import { backgroundWorkLabel } from '../../utils/backgroundWork';
@@ -188,6 +188,7 @@ export const SessionTile = memo(function SessionTile({
         <span className="mission-tile__name">{name}</span>
         {session.agent === 'codex' && <span className="session-agent-label">Codex</span>}
         {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
+        <ApiKeyBadge auth={session.auth} />
         <StuckBadge serverId={serverId} sessionId={session.id} />
         <BabysitBadge serverId={serverId} sessionId={session.id} />
         {unseen && <span className="mission-tile__unseen" title="New activity" aria-label="New activity" />}

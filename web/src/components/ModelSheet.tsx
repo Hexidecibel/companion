@@ -5,9 +5,13 @@ import type {
   SessionModelState,
   SetSessionModelResponse,
 } from '../types/model';
+import type { SessionAuth } from '../types/profiles';
+import { API_KEY_OVERRIDE_TEXT } from './ProfilePicker';
 
 interface ModelSheetProps {
   state: SessionModelState | null;
+  /** What the session signs in with (absent = unknown, nothing shown). */
+  auth?: SessionAuth;
   /** null while loading. */
   options: ModelOptionsResponse | null;
   onApply: (req: { model?: string; effort?: string }) => Promise<SetSessionModelResponse | { error: string }>;
@@ -43,7 +47,7 @@ function effortsFor(opt: ModelOption | undefined, options: ModelOptionsResponse)
  * only (the daemon keeps the account default unchanged). Read-only when the
  * daemon says it cannot switch (canSwitch false).
  */
-export function ModelSheet({ state, options, onApply, onCancelPending, onClose }: ModelSheetProps) {
+export function ModelSheet({ state, auth, options, onApply, onCancelPending, onClose }: ModelSheetProps) {
   const [model, setModel] = useState<string | undefined>(state?.id);
   const [effort, setEffort] = useState<string | undefined>(state?.effort);
   const [busy, setBusy] = useState(false);
@@ -116,6 +120,12 @@ export function ModelSheet({ state, options, onApply, onCancelPending, onClose }
             Now: <strong>{state ? state.label : 'unknown'}</strong>
             {state?.effort ? ` · ${state.effort}` : ''}
           </div>
+          {auth && (
+            <div className="model-sheet-now">
+              Signed in with: <strong>{auth.source === 'api_key' ? 'API key' : 'claude.ai login'}</strong>
+            </div>
+          )}
+          {auth?.overridesLogin && <div className="model-sheet-message">{API_KEY_OVERRIDE_TEXT}</div>}
           {pending && (
             <div className="model-sheet-pending">
               <span>

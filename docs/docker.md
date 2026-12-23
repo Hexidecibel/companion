@@ -119,6 +119,8 @@ There are two ways to give Companion secrets, such as `ANTHROPIC_API_KEY` for He
 - **The wizard** (Herald step): it saves them to `/home/companion/.companion/secrets.env` inside the `companion` volume, with mode 0600.
 - **A file next to the compose file:** create `./secrets.env` with `KEY=value` lines. Compose passes it in as environment variables, which take precedence over the volume's file. It is ignored by git.
 
+These keys are for Companion itself; coding sessions never get them. To run Claude Code on an API key instead of a login, put the key in `/home/companion/.companion/profiles/claude.env` (mode 0600).
+
 The images contain no secrets. You don't need cush-tools or Infisical.
 
 ## Remote access with Tailscale (optional)

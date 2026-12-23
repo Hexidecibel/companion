@@ -52,6 +52,13 @@ describe('SessionTile', () => {
     render(<SessionTile serverId="s1" session={bare} onOpen={() => {}} />);
   });
 
+  it('shows the API key badge only when a key overrides the login', () => {
+    const { container } = tile(sess({ auth: { source: 'api_key', overridesLogin: true } }));
+    expect(container.querySelector('.session-api-key-badge')).toBeTruthy();
+    const other = tile(sess({ auth: { source: 'login' } }));
+    expect(other.container.querySelector('.session-api-key-badge')).toBeNull();
+  });
+
   it('done (unseen): calm green, shows lastMessage, no prompt or waiting time', () => {
     const { container, onOpen } = tile(
       sess({ status: 'waiting', attention: 'done', waitingSince: NOW - 3 * 60_000, lastMessage: 'Shipped it.' }),

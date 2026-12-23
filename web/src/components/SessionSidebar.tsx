@@ -28,7 +28,7 @@ import { SkeletonSessionCard } from './Skeleton';
 import { HeraldLauncher } from './herald/HeraldLauncher';
 import { AgentsNavButton } from './agents/AgentsNavButton';
 import { useConnectionHealth, ServerHealth } from '../hooks/useConnectionHealth';
-import { ProfileBadge } from './ProfilePicker';
+import { ApiKeyBadge, ProfileBadge } from './ProfilePicker';
 import { SessionRecap } from './SessionRecap';
 import { nestChildSessions, sessionTitle } from '../utils/threadTree';
 import { shownStatus } from '../services/connectionDisplay';
@@ -794,6 +794,7 @@ export function SessionSidebar({
                               <span className="session-agent-label" title="OpenAI Codex CLI session"> Codex</span>
                             )}
                             {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
+                            <ApiKeyBadge auth={session.auth} />
                             {sessionBells ? (
                               <SessionBellIcon bell={bellFor(sessionBells, session.id)} />
                             ) : mutedSessions?.has(session.id) && (
