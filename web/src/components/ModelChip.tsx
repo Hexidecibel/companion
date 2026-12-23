@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSessionModel } from '../hooks/useSessionModel';
 import type { SessionModelState } from '../types/model';
+import type { SessionAuth } from '../types/profiles';
 import { ModelSheet } from './ModelSheet';
 
 /** "Opus 5.5 · high" (effort left out when unknown). */
@@ -14,11 +15,13 @@ interface ModelChipProps {
   sessionId: string | null;
   /** From the session summary (newer daemons). */
   model?: SessionModelState;
+  /** What the session signs in with; shown in the sheet. */
+  auth?: SessionAuth;
   className?: string;
 }
 
 /** Header chip: the session's model + effort; tap for the per-chat chooser. */
-export function ModelChip({ serverId, sessionId, model, className }: ModelChipProps) {
+export function ModelChip({ serverId, sessionId, model, auth, className }: ModelChipProps) {
   const m = useSessionModel(serverId, sessionId, model);
   const [open, setOpen] = useState(false);
   if (!m.supported || !sessionId) return null;
@@ -46,6 +49,7 @@ export function ModelChip({ serverId, sessionId, model, className }: ModelChipPr
       {open && (
         <ModelSheet
           state={m.state}
+          auth={auth}
           options={m.options}
           onApply={(req) => m.setModel({ ...req, whenIdle: true })}
           onCancelPending={() => m.setModel({ cancel: true })}

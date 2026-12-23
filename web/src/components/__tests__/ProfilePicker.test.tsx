@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ProfileBadge, ProfilePicker, pickProfile, profileButtonLabel } from '../ProfilePicker';
+import { ApiKeyBadge, ProfileBadge, ProfilePicker, pickProfile, profileButtonLabel } from '../ProfilePicker';
 import type { AccountProfileInfo } from '../../types/profiles';
 
 const P: AccountProfileInfo[] = [
@@ -36,5 +36,15 @@ describe('ProfilePicker', () => {
     expect(container.textContent).toBe('');
     rerender(<ProfileBadge label="Work" />);
     expect(container.textContent).toBe('Work');
+  });
+  it('API key badge only when a key overrides the login, and says what to do', () => {
+    const { container, rerender } = render(<ApiKeyBadge />);
+    rerender(<ApiKeyBadge auth={{ source: 'login' }} />);
+    expect(container.textContent).toBe('');
+    rerender(<ApiKeyBadge auth={{ source: 'api_key' }} />);
+    expect(container.textContent).toBe('');
+    rerender(<ApiKeyBadge auth={{ source: 'api_key', overridesLogin: true }} />);
+    expect(container.textContent).toBe('API key');
+    expect(screen.getByLabelText(/connectors are off.*billed to the key.*new session/i)).toBeTruthy();
   });
 });

@@ -53,10 +53,13 @@ const RESERVED_ENV = new Set([
 const UNSAFE_PATH_RE = /['\\\n\r\0]/;
 
 /** Variable naming an API key per agent (login state `api_key`). */
-const API_KEY_VARS: Record<ProfileAgent, string[]> = {
+export const API_KEY_VARS: Record<ProfileAgent, string[]> = {
   claude: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN'],
   codex: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
 };
+
+/** The one of those that is a claude.ai subscription login, not a billed key. */
+export const SUBSCRIPTION_TOKEN_VAR = 'CLAUDE_CODE_OAUTH_TOKEN';
 
 /** Variable that points the agent at a profile home. */
 export const HOME_ENV_VAR: Record<ProfileAgent, string> = {

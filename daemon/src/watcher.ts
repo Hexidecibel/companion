@@ -77,7 +77,14 @@ import { buildPendingPrompt, lastAssistantLine, summaryAttention } from './pendi
 import { stripAnsi } from './prompt-guard';
 import { LiveChoiceWatch } from './live-choice-watch';
 import type { PendingPrompt, SummaryAttention } from './types';
-import { ProcEnvCache, ProfileRegistry, type AgentProfile } from './profiles';
+import {
+  API_KEY_VARS,
+  ProcEnvCache,
+  ProfileRegistry,
+  SessionAuthResolver,
+  type AgentProfile,
+  type SessionAuth,
+} from './profiles';
 
 /**
  * Parse a feedback prompt from tmux terminal output.
@@ -246,8 +253,18 @@ export class SessionWatcher extends EventEmitter {
   private sessionProfiles: Map<string, string> = new Map();
   /** tmux session name -> profile the app launched it with (until the process is seen). */
   private profileHints: Map<string, string> = new Map();
-  /** CLAUDE_CONFIG_DIR / CODEX_HOME of agent and pane processes (/proc environ, cached). */
-  private procEnv = new ProcEnvCache(['CLAUDE_CONFIG_DIR', 'CODEX_HOME']);
+  /** tmux session name -> what its Claude process signs in with (absent = unknown). */
+  private sessionAuth: Map<string, SessionAuth> = new Map();
+  private authResolver: SessionAuthResolver;
+  /**
+   * CLAUDE_CONFIG_DIR / CODEX_HOME of agent and pane processes (/proc environ,
+   * cached); of the Claude auth variables only that they are set.
+   */
+  private procEnv = new ProcEnvCache(
+    ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'],
+    undefined,
+    API_KEY_VARS.claude
+  );
   /** chokidar patterns watched for non-default Claude profiles. */
   private profileRootPatterns = new Set<string>();
   /** tmux session name -> agent, for sessions that do not run Claude (Codex). */
@@ -363,6 +380,7 @@ export class SessionWatcher extends EventEmitter {
       opts.profiles ??
       new ProfileRegistry({ codeHome, codexHome: opts.codexHome, configPath: null });
     this.profiles.on('changed', () => this.syncProfileRoots());
+    this.authResolver = new SessionAuthResolver(this.profiles);
     this.inputInjector = inputInjector || null;
     this.loadPersistedMappings();
     this.loadPersistedSessions();
@@ -780,6 +798,7 @@ export class SessionWatcher extends EventEmitter {
       const nextIdentity = new Map<string, SessionIdentity>();
       const nextAgents = new Map<string, AgentId>();
       const nextProfiles = new Map<string, string>();
+      const nextAuth = new Map<string, SessionAuth>();
       const livePids: number[] = [];
       const codexPanes: Array<{ name: string; pid: number; profile: AgentProfile }> = [];
 
@@ -807,8 +826,10 @@ export class SessionWatcher extends EventEmitter {
             this.agentHints.delete(name);
             started = await processStartMs(claudePid);
             livePids.push(claudePid);
-            const env = await this.procEnv.read(claudePid, started);
-            profile = this.profiles.forHome('claude', env.CLAUDE_CONFIG_DIR);
+            const env = await this.procEnv.tryRead(claudePid, started);
+            profile = this.profiles.forHome('claude', env?.CLAUDE_CONFIG_DIR);
+            const auth = await this.authResolver.resolve(profile, env);
+            if (auth) nextAuth.set(name, auth);
           } else {
             const codexPid = await findCodexPid(row.panePid);
             if (codexPid) {
@@ -875,6 +896,7 @@ export class SessionWatcher extends EventEmitter {
       swap(this.tmuxSessionIdentity, nextIdentity);
       swap(this.sessionAgents, nextAgents);
       swap(this.sessionProfiles, nextProfiles);
+      swap(this.sessionAuth, nextAuth);
       this.procEnv.retain(livePids);
       for (const hints of [this.agentHints, this.profileHints] as Array<Map<string, unknown>>) {
         for (const name of [...hints.keys()]) {
@@ -964,6 +986,7 @@ export class SessionWatcher extends EventEmitter {
       this.mappingIdentity.clear();
       this.sessionAgents.clear();
       this.sessionProfiles.clear();
+      this.sessionAuth.clear();
       this.codexBySession.clear();
       this.codexFiles.clear();
     }
@@ -3519,11 +3542,19 @@ export class SessionWatcher extends EventEmitter {
     return sessions;
   }
 
-  /** `profileId` + `profileLabel` of a live session under a non-default profile ({} otherwise). */
-  private profileFields(sessionId: string): { profileId?: string; profileLabel?: string } {
+  /** Of a live session: `profileId` + `profileLabel` (non-default profile only) and `auth` (when known). */
+  private profileFields(sessionId: string): {
+    profileId?: string;
+    profileLabel?: string;
+    auth?: SessionAuth;
+  } {
     if (!this.tmuxPathBySession.has(sessionId)) return {};
     const p = this.profileFor(sessionId);
-    return p.isDefault ? {} : { profileId: p.id, profileLabel: p.label };
+    const auth = this.sessionAuth.get(sessionId);
+    return {
+      ...(p.isDefault ? {} : { profileId: p.id, profileLabel: p.label }),
+      ...(auth ? { auth } : {}),
+    };
   }
 
   private snapProfileFields(snap: PersistedSessionSnapshot): {
@@ -3821,6 +3852,8 @@ export class SessionWatcher extends EventEmitter {
       /** Account profile when it is not the agent's default (optional). */
       profileId?: string;
       profileLabel?: string;
+      /** What a live Claude session signs in with (optional; absent = unknown). */
+      auth?: SessionAuth;
       /** ms epoch when status became 'waiting'; absent otherwise. */
       waitingSince?: number;
       /** Present only while waiting on a prompt. */
@@ -3861,6 +3894,8 @@ export class SessionWatcher extends EventEmitter {
       /** Account profile when it is not the agent's default (optional). */
       profileId?: string;
       profileLabel?: string;
+      /** What a live Claude session signs in with (optional; absent = unknown). */
+      auth?: SessionAuth;
       /** ms epoch when status became 'waiting'; absent otherwise. */
       waitingSince?: number;
       /** Present only while waiting on a prompt. */

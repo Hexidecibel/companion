@@ -1,5 +1,5 @@
 import type { CodingAgent } from '../types';
-import type { AccountProfileInfo } from '../types/profiles';
+import type { AccountProfileInfo, SessionAuth } from '../types/profiles';
 
 const PROFILE_STORAGE_PREFIX = 'new-session-profile:';
 
@@ -81,6 +81,24 @@ export function ProfilePicker({ profiles, value, onChange, disabled, className }
         </button>
       ))}
     </div>
+  );
+}
+
+export const API_KEY_OVERRIDE_TEXT =
+  'An API key is overriding the claude.ai login in this session: connectors are off and usage is billed to the key. To fix it, open a new session.';
+
+/** Amber warning: an API key the profile did not ask for hides the claude.ai login. */
+export function ApiKeyBadge({ auth, className }: { auth?: SessionAuth; className?: string }) {
+  if (!auth?.overridesLogin) return null;
+  return (
+    <span
+      className={`session-profile-badge session-api-key-badge${className ? ` ${className}` : ''}`}
+      role="img"
+      title={API_KEY_OVERRIDE_TEXT}
+      aria-label={API_KEY_OVERRIDE_TEXT}
+    >
+      API key
+    </span>
   );
 }
 

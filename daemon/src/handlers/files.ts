@@ -19,6 +19,7 @@ import {
   FUZZY_SCORE_LENGTH_MULTIPLIER,
 } from '../constants';
 import { BoundedMap } from '../utils';
+import { withoutDaemonSecrets } from '../daemon-secrets';
 
 // --- File tree cache and helpers (moved from WebSocketHandler) ---
 
@@ -470,6 +471,8 @@ export function registerFileHandlers(ctx: HandlerContext): Record<string, Messag
         const child = spawn(cmd, args, {
           detached: true,
           stdio: 'ignore',
+          // An editor's terminal can run an agent: never with the daemon's own secrets.
+          env: withoutDaemonSecrets(),
         });
         child.unref();
 

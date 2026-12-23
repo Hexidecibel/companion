@@ -809,6 +809,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
                   tmuxSessionName={activeSessionSummary?.tmuxSessionName}
                   agent={activeSessionSummary?.agent}
                   profileLabel={activeSessionSummary?.profileId ? activeSessionSummary.profileLabel || activeSessionSummary.profileId : undefined}
+                  auth={activeSessionSummary?.auth}
                   model={activeSessionSummary?.model}
                   workGroup={isForemanView ? activeWorkGroup : undefined}
                   onViewWorker={handleViewWorker}
@@ -928,6 +929,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
             tmuxSessionName={activeSessionSummary?.tmuxSessionName}
             agent={activeSessionSummary?.agent}
             profileLabel={activeSessionSummary?.profileId ? activeSessionSummary.profileLabel || activeSessionSummary.profileId : undefined}
+            auth={activeSessionSummary?.auth}
             model={activeSessionSummary?.model}
             projectPath={activeSessionSummary?.projectPath}
             workGroup={isForemanView ? activeWorkGroup : undefined}
@@ -983,6 +985,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
                 })()}
                 agent={summaries.get(secondarySession.serverId)?.sessions.find(s => s.id === secondarySession.sessionId)?.agent}
                 profileLabel={summaries.get(secondarySession.serverId)?.sessions.find(s => s.id === secondarySession.sessionId)?.profileLabel}
+                auth={summaries.get(secondarySession.serverId)?.sessions.find(s => s.id === secondarySession.sessionId)?.auth}
                 model={summaries.get(secondarySession.serverId)?.sessions.find(s => s.id === secondarySession.sessionId)?.model}
                 style={{ flex: `0 0 ${100 - (splitPreviewRatio ?? splitRatio)}%` }}
               />

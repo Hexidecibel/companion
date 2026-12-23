@@ -24,7 +24,7 @@ import { AgentsNavButton } from './agents/AgentsNavButton';
 import { SkeletonSessionCard } from './Skeleton';
 import { StuckBadge } from './stuck/StuckBadge';
 import { BabysitBadge } from './babysit/BabysitBadge';
-import { ProfileBadge } from './ProfilePicker';
+import { ApiKeyBadge, ProfileBadge } from './ProfilePicker';
 import { MissionControl } from './mission/MissionControl';
 import { nestChildSessions, sessionTitle } from '../utils/threadTree';
 import { shownStatus } from '../services/connectionDisplay';
@@ -482,6 +482,7 @@ function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onClose
           {sessionTitle(session)}
           {session.agent === 'codex' && <span className="session-agent-label"> Codex</span>}
           {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
+          <ApiKeyBadge auth={session.auth} />
           {bell && <SessionBellIcon bell={bell} />}
         </div>
         {session.thread?.pending ? (

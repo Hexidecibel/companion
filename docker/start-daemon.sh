@@ -13,7 +13,11 @@ SESSION="$(node -e '
 # /etc/tmux.conf sets COMPANION_APP=1 globally (the daemon only watches tagged
 # sessions); set it again in case a server was already running.
 if ! tmux has-session -t "=$SESSION" 2>/dev/null; then
-  tmux new-session -d -s "$SESSION" -c "${COMPANION_PROJECTS_DIR:-$HOME}"
+  # The daemon's own secrets (compose env_file) must not reach coding sessions.
+  # Same names as daemon/src/daemon-secrets.ts.
+  env -u ANTHROPIC_API_KEY -u HERALD_LLM_API_KEY \
+    -u APNS_KEY_P8 -u APNS_KEY_ID -u APNS_TEAM_ID -u APNS_TOPIC \
+    tmux new-session -d -s "$SESSION" -c "${COMPANION_PROJECTS_DIR:-$HOME}"
 fi
 tmux set-environment -g COMPANION_APP 1
 

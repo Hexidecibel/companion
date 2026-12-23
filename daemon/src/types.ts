@@ -1,4 +1,5 @@
 import type { SessionModelState } from './model/protocol';
+import type { SessionAuth } from './profiles/protocol';
 import type { HeraldConfigBlock } from './herald/config';
 import type { SubagentStatus, SubagentSummary } from './subagents/protocol';
 export interface OriginCredential {
@@ -301,6 +302,8 @@ export interface TmuxSession {
   /** Account profile when it is not the agent's default. */
   profileId?: string;
   profileLabel?: string;
+  /** What a live Claude session signs in with; absent when unknown. */
+  auth?: SessionAuth;
 }
 
 export interface WebSocketMessage {

@@ -1,7 +1,14 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ProfileRegistry, buildProfiles, envFileKeys, parseProfilesBlock } from '../registry';
+import { inspect } from 'util';
+import {
+  API_KEY_VARS,
+  ProfileRegistry,
+  buildProfiles,
+  envFileKeys,
+  parseProfilesBlock,
+} from '../registry';
 import { ProcEnvCache, pickEnviron } from '../environ';
 
 function tmp(): string {
@@ -225,5 +232,18 @@ describe('environ', () => {
     expect(await c.read(7)).toEqual({});
     c.retain([]);
     expect(await c.read(42, 2)).toEqual({ CODEX_HOME: '/b' });
+  });
+
+  it('presence keys: only that they are set, never the value; unreadable is null', async () => {
+    const root = tmp();
+    fs.mkdirSync(path.join(root, '42'));
+    fs.writeFileSync(
+      path.join(root, '42', 'environ'),
+      'CLAUDE_CONFIG_DIR=/a\0ANTHROPIC_API_KEY=fake-secret\0ANTHROPIC_AUTH_TOKEN=\0'
+    );
+    const c = new ProcEnvCache(['CLAUDE_CONFIG_DIR'], root, API_KEY_VARS.claude);
+    expect(await c.tryRead(42, 1)).toEqual({ CLAUDE_CONFIG_DIR: '/a', ANTHROPIC_API_KEY: 'set' });
+    expect(inspect(c, { depth: 9 })).not.toContain('fake-secret');
+    expect(await c.tryRead(7)).toBeNull();
   });
 });

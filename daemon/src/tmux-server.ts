@@ -15,14 +15,27 @@
  * (XDG_RUNTIME_DIR missing), COMPANION_TMUX_SCOPE=0, or when systemd-run itself
  * fails (the session is then created directly).
  *
+ * A tmux server hands the environment it was started with to every session, so
+ * all three ways of starting one run without the daemon's own secrets
+ * (daemon-secrets.ts), and a server that already carries them is cleaned
+ * (`scrubTmuxGlobalEnv`, at daemon startup and before each new session).
+ *
  * All subprocesses go through execFile (no shell) with SIGKILL timeouts.
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import { trySub } from './impact/sub';
 import { containerInfo } from './container';
+import {
+  DAEMON_SECRET_NAMES,
+  USER_SETTABLE_SECRET_NAMES,
+  withoutDaemonSecrets,
+} from './daemon-secrets';
+import { isSandbox } from './sandbox';
 
 const TMUX_TIMEOUT_MS = 5000;
+/** Cleaning is best effort: it may delay a new session by at most two of these. */
+const SCRUB_TIMEOUT_MS = 2000;
 
 export interface TmuxServerEnv {
   platform: NodeJS.Platform;
@@ -107,17 +120,91 @@ export async function tmuxServerRunning(): Promise<boolean> {
   return !r.error;
 }
 
+/**
+ * Which daemon secrets to remove, given `tmux show-environment -g` output
+ * (pure). A key the user set in tmux on purpose (a value other than the
+ * daemon's) stays; the app then shows that it overrides the login.
+ */
+export function leakedSecretNames(globalEnv: string, daemonEnv: NodeJS.ProcessEnv): string[] {
+  const lines = globalEnv.split('\n');
+  return DAEMON_SECRET_NAMES.filter((name) => {
+    const line = lines.find((l) => l.startsWith(`${name}=`));
+    if (line === undefined) return false;
+    if (!USER_SETTABLE_SECRET_NAMES.has(name)) return true;
+    const own = daemonEnv[name];
+    return !!own && line.slice(name.length + 1) === own;
+  });
+}
+
+/**
+ * A sandbox daemon may share the user's default tmux server with production:
+ * it only ever cleans a private one (own TMUX_TMPDIR, no inherited $TMUX).
+ */
+export function mayScrubTmuxServer(env: NodeJS.ProcessEnv): boolean {
+  return !isSandbox(env) || (!!env.TMUX_TMPDIR && !env.TMUX);
+}
+
+/**
+ * Remove the daemon's secrets from the running tmux server's global
+ * environment, so sessions created from now on do not inherit them (sessions
+ * already running keep what they have). Never throws and never logs a value;
+ * returns the names removed. No server running = nothing to do.
+ */
+export async function scrubTmuxGlobalEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  log: (line: string) => void = (l) => console.log(l)
+): Promise<string[]> {
+  try {
+    if (!mayScrubTmuxServer(env)) return [];
+    const opts = { timeoutMs: SCRUB_TIMEOUT_MS, env: withoutDaemonSecrets(env) };
+    const shown = await trySub(
+      'tmux:show-environment@server',
+      'tmux',
+      ['show-environment', '-g'],
+      opts
+    );
+    if (shown.error) {
+      if (shown.timedOut) log('TmuxServer: could not check the tmux environment (timed out)');
+      return [];
+    }
+    const names = leakedSecretNames(shown.stdout, env);
+    if (names.length === 0) return [];
+    const args = names.flatMap((n, i) => [...(i ? [';'] : []), 'set-environment', '-g', '-u', n]);
+    const r = await trySub('tmux:set-environment@server', 'tmux', args, opts);
+    if (r.error) {
+      log(`TmuxServer: could not remove ${names.join(', ')} from the tmux environment`);
+      return [];
+    }
+    log(`TmuxServer: removed ${names.join(', ')} from the running tmux server's environment`);
+    return names;
+  } catch {
+    log('TmuxServer: could not clean the tmux environment');
+    return [];
+  }
+}
+
 export interface StartSessionDeps {
   serverRunning?: () => Promise<boolean>;
-  run?: (cmd: string, args: string[]) => Promise<{ ok: boolean; stderr: string }>;
+  /** Runs a command that may start a tmux server, with exactly `env`. */
+  run?: (
+    cmd: string,
+    args: string[],
+    env: NodeJS.ProcessEnv
+  ) => Promise<{ ok: boolean; stderr: string }>;
+  /** Clean a server that is already running (default: the real one, unless `run` is faked). */
+  scrub?: (env: NodeJS.ProcessEnv) => Promise<unknown>;
   sessionExists?: (name: string) => Promise<boolean>;
   env?: TmuxServerEnv;
   log?: (line: string) => void;
 }
 
-async function defaultRun(cmd: string, args: string[]): Promise<{ ok: boolean; stderr: string }> {
+async function defaultRun(
+  cmd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv
+): Promise<{ ok: boolean; stderr: string }> {
   const kind = cmd === 'tmux' ? 'tmux:new-session' : 'systemd-run:tmux';
-  const r = await trySub(kind, cmd, args, { timeoutMs: TMUX_TIMEOUT_MS * 2 });
+  const r = await trySub(kind, cmd, args, { timeoutMs: TMUX_TIMEOUT_MS * 2, env });
   return { ok: !r.error, stderr: r.stderr || (r.error ? String(r.error.message || r.error) : '') };
 }
 
@@ -141,9 +228,18 @@ export async function startTmuxSession(
   const run = deps.run || defaultRun;
   const log = deps.log || ((l: string) => console.log(l));
   const tmuxArgs = ['new-session', ...newSessionArgs];
-  const running = scopeUsable(env) ? await (deps.serverRunning || tmuxServerRunning)() : true; // unused when no scope is possible
+  const running = scopeUsable(env) ? await (deps.serverRunning || tmuxServerRunning)() : true; // no scope possible: may or may not run
+  if (running) {
+    const scrub = deps.scrub || (deps.run ? null : (e: NodeJS.ProcessEnv) => scrubTmuxGlobalEnv(e));
+    try {
+      await scrub?.(env.env);
+    } catch {
+      // best effort: never blocks the session
+    }
+  }
   const c = newSessionCommand(tmuxArgs, running, env);
-  const first = await run(c.cmd, c.args);
+  const childEnv = withoutDaemonSecrets(env.env);
+  const first = await run(c.cmd, c.args, childEnv);
   if (first.ok) {
     if (c.scoped)
       log(`TmuxServer: started a new tmux server in its own systemd scope (${c.args[4].slice(7)})`);
@@ -156,7 +252,7 @@ export async function startTmuxSession(
     log(
       `TmuxServer: systemd-run failed (${first.stderr.trim().slice(0, 200)}); starting tmux directly`
     );
-    const second = await run('tmux', tmuxArgs);
+    const second = await run('tmux', tmuxArgs, childEnv);
     if (second.ok) return { scoped: false };
     throw new Error(second.stderr.trim() || 'tmux new-session failed');
   }

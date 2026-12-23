@@ -25,3 +25,12 @@ env -u TMUX -u TMUX_PANE TMUX_TMPDIR=$T COMPANION_PROFILE_LOGIN_TEST_DIR=$T/fake
 env -u TMUX -u TMUX_PANE node daemon/scripts/profile-login-probe.js --tmux-tmpdir $T
 bin/herald-sandbox --instance probe stop; rm -rf $T
 ```
+
+### Which login a session uses, and the daemon's own secrets
+
+**Rule: the daemon's secrets never reach a coding session.** The names are one list, `daemon/src/daemon-secrets.ts` (`ANTHROPIC_API_KEY`, `HERALD_LLM_API_KEY`, `APNS_*`), shared with the `secrets.env` loader; a new daemon secret goes there (and in `docker/start-daemon.sh`, a test checks). Claude Code prefers `ANTHROPIC_API_KEY` over the claude.ai login, and a tmux server hands the environment it was started with to every session, so:
+- Anything that can start a tmux server (`startTmuxSession`, all three paths; `docker/start-daemon.sh`), `remote_exec` and "open in editor" run with `withoutDaemonSecrets()`. `process.env` itself is never changed (Herald and APNs read it).
+- A tmux server that already carries them is cleaned (`scrubTmuxGlobalEnv`: at daemon startup and before each new session). `APNS_*` / `HERALD_*` always go; `ANTHROPIC_API_KEY` only when its value is the daemon's own, so a key you set in tmux on purpose stays. A sandbox daemon only cleans a private tmux server. Sessions already running keep the key until they are reopened.
+- To give a profile a key on purpose, use its env file (`bin/companion profile env-path <id>`; the default login's is `~/.companion/profiles/claude.env`).
+
+**Auth on sessions:** optional `auth: {source: 'api_key' | 'login', overridesLogin?}` (`SessionAuth`) on live Claude sessions, from the agent's `/proc/<pid>/environ` (only whether the variables are set is kept) plus the profile's login state and variable names (cached 30 s per profile, `profiles/session-auth.ts`). `overridesLogin` = a key is in the environment, a claude.ai login exists (`CLAUDE_CODE_OAUTH_TOKEN` counts as a login), and the profile does not set that key itself. Absent = unknown (macOS, unreadable, Codex). The app shows an amber "API key" badge in the session lists and header only for `overridesLogin`; the model sheet (tap the model chip) always says what the session signs in with. Not seen: a key from `apiKeyHelper` / `settings.json` `env`, and a key the user declined in Claude Code's own prompt (that session still shows the badge).

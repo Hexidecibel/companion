@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import { startTmuxSession } from '../tmux-server';
+import { withoutDaemonSecrets } from '../daemon-secrets';
 import { execSync, spawn, spawnSync } from 'child_process';
 import { HandlerContext, MessageHandler, AuthenticatedClient } from '../handler-context';
 import { appVersion } from '../version';
@@ -745,6 +746,8 @@ export function registerRemoteHandlers(ctx: HandlerContext): Record<string, Mess
       const child = spawn('/bin/sh', ['-c', command], {
         cwd: cwd || process.cwd(),
         detached: true,
+        // May start tmux or an agent: never with the daemon's own secrets.
+        env: withoutDaemonSecrets(),
       });
 
       let stdoutBuf = Buffer.alloc(0);

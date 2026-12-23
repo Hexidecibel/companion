@@ -3,6 +3,7 @@ import { useDraggable } from '../hooks/useDraggable';
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { PendingAttachment, WorkGroup } from '../types';
 import type { CodingAgent } from '../types';
+import type { SessionAuth } from '../types/profiles';
 import { useConversation, describeSendError, type SendOutcome } from '../hooks/useConversation';
 import { useTasks } from '../hooks/useTasks';
 import { useSubAgents } from '../hooks/useSubAgents';
@@ -50,7 +51,7 @@ import { ChangeStrip } from './review/ChangeStrip';
 import { ReviewShell } from './review/ReviewShell';
 import { ReviewHeaderButton } from './review/ReviewHeaderButton';
 import { useReviewSummary } from '../hooks/useReviewSummary';
-import { ProfileBadge } from './ProfilePicker';
+import { ApiKeyBadge, ProfileBadge } from './ProfilePicker';
 import { ModelChip } from './ModelChip';
 import type { SessionModelState } from '../types/model';
 
@@ -73,6 +74,8 @@ interface SessionViewProps {
   agent?: CodingAgent;
   /** Account profile label when not the default login (from the summary). */
   profileLabel?: string;
+  /** What the session signs in with (from the summary; absent = unknown). */
+  auth?: SessionAuth;
   /** Model + effort from the summary (newer daemons): header chip. */
   model?: SessionModelState;
   onToggleSidebar?: () => void;
@@ -98,6 +101,7 @@ export function SessionView({
   projectPath,
   agent,
   profileLabel,
+  auth,
   model,
   onToggleSidebar,
   headerChip,
@@ -793,7 +797,7 @@ export function SessionView({
   );
 
   const modelChip = (
-    <ModelChip serverId={serverId} sessionId={tmuxSessionName || sessionId} model={model} />
+    <ModelChip serverId={serverId} sessionId={tmuxSessionName || sessionId} model={model} auth={auth} />
   );
 
   // Activity row: WaitingIndicator + WorkGroupBar (null when neither shows).
@@ -916,6 +920,7 @@ export function SessionView({
           </span>
         )}
         <ProfileBadge label={profileLabel} className="session-header-agent" />
+        <ApiKeyBadge auth={auth} className="session-header-agent" />
         {!mobile && modelChip}
         {mobile ? mobileActionButtons : actionButtons}
       </div>

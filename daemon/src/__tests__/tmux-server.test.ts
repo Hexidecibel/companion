@@ -7,13 +7,19 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
+  leakedSecretNames,
+  mayScrubTmuxServer,
   newSessionCommand,
+  scrubTmuxGlobalEnv,
   scopeUsable,
   scopeUnitName,
   startTmuxSession,
   type TmuxServerEnv,
 } from '../tmux-server';
 import { claudeCommand } from '../tmux-manager';
+import { DAEMON_SECRET_NAMES, withoutDaemonSecrets } from '../daemon-secrets';
+import { LOADABLE } from '../setup/secrets';
+import * as sub from '../impact/sub';
 import { createClaudeSession, SPAWN_PERMISSION_MODE } from '../session-spawn';
 
 const linux = (over: Partial<TmuxServerEnv> = {}): TmuxServerEnv => ({
@@ -82,7 +88,10 @@ describe('startTmuxSession', () => {
       serverRunning,
     });
     expect(serverRunning).not.toHaveBeenCalled();
-    expect(run.mock.calls[0]).toEqual(['tmux', ['new-session', '-d', '-s', 'x']]);
+    expect((run.mock.calls[0] as unknown[]).slice(0, 2)).toEqual([
+      'tmux',
+      ['new-session', '-d', '-s', 'x'],
+    ]);
   });
 
   it('falls back to plain tmux when systemd-run fails and no session was made', async () => {
@@ -98,7 +107,7 @@ describe('startTmuxSession', () => {
       log: () => {},
     });
     expect(r.scoped).toBe(false);
-    expect(run.mock.calls[1]).toEqual(['tmux', ['new-session', '-d', '-s', 'x']]);
+    expect(run.mock.calls[1].slice(0, 2)).toEqual(['tmux', ['new-session', '-d', '-s', 'x']]);
   });
 
   it('throws when tmux itself fails (duplicate session)', async () => {
@@ -109,6 +118,152 @@ describe('startTmuxSession', () => {
         serverRunning: async () => true,
       })
     ).rejects.toThrow('duplicate session');
+  });
+});
+
+describe('daemon secrets never reach a tmux server', () => {
+  const FAKE = Object.fromEntries(DAEMON_SECRET_NAMES.map((n) => [n, `fake-${n}`]));
+  const base = { XDG_RUNTIME_DIR: '/run/user/1000', PATH: '/usr/bin', KEEP: 'yes' };
+  const envWith = () => linux({ env: { ...base, ...FAKE } });
+  const saved = { ...process.env };
+  afterEach(() => {
+    jest.restoreAllMocks();
+    process.env = { ...saved };
+  });
+
+  it('one list: the secrets loader, the Docker start script and the manifest agree', () => {
+    expect([...LOADABLE]).toEqual([...DAEMON_SECRET_NAMES]);
+    const root = path.join(__dirname, '../../..');
+    const sh = fs.readFileSync(path.join(root, 'docker/start-daemon.sh'), 'utf-8');
+    const unset = [...sh.matchAll(/ -u ([A-Z0-9_]+)/g)].map((m) => m[1]);
+    expect(unset.sort()).toEqual([...DAEMON_SECRET_NAMES].sort());
+    const manifest = fs.readFileSync(path.join(root, '.cush-secrets'), 'utf-8');
+    const refs = manifest.slice(manifest.indexOf('[secrets]'));
+    for (const m of refs.matchAll(/^([A-Z][A-Z0-9_]*)\s*=/gm)) {
+      expect(DAEMON_SECRET_NAMES).toContain(m[1]);
+    }
+  });
+
+  it('withoutDaemonSecrets copies', () => {
+    const env = { ...base, ...FAKE };
+    expect(withoutDaemonSecrets(env)).toEqual(base);
+    expect(env).toEqual({ ...base, ...FAKE });
+  });
+
+  it('strips them on the scoped, plain and fallback paths; the source env is unchanged', async () => {
+    const ok = { ok: true, stderr: '' };
+    const e = envWith();
+    const run = jest.fn(async (_cmd: string, _args: string[], _env: NodeJS.ProcessEnv) => ok);
+    const args = ['-d', '-s', 'x'];
+    const deps = { run, sessionExists: async () => false, log: () => {} };
+    await startTmuxSession('x', args, { ...deps, env: e, serverRunning: async () => false });
+    await startTmuxSession('x', args, { ...deps, env: e, serverRunning: async () => true });
+    run.mockResolvedValueOnce({ ok: false, stderr: 'no bus' });
+    await startTmuxSession('x', args, { ...deps, env: e, serverRunning: async () => false });
+    expect(run.mock.calls.map((c) => c[0])).toEqual(['systemd-run', 'tmux', 'systemd-run', 'tmux']);
+    for (const c of run.mock.calls) expect(c[2]).toEqual(base);
+    expect(e.env).toEqual({ ...base, ...FAKE });
+  });
+
+  it('the real runner passes the stripped env and leaves process.env alone', async () => {
+    Object.assign(process.env, FAKE);
+    const trySub = jest
+      .spyOn(sub, 'trySub')
+      .mockResolvedValue({ stdout: '', stderr: '', code: 0, timedOut: false, error: null });
+    await startTmuxSession('x', ['-d', '-s', 'x'], {
+      env: linux({ env: process.env }),
+      serverRunning: async () => false,
+      log: () => {},
+    });
+    const env = trySub.mock.calls[0][3]?.env;
+    expect(env?.PATH).toBe(process.env.PATH);
+    for (const n of DAEMON_SECRET_NAMES) {
+      expect(env).not.toHaveProperty(n);
+      expect(process.env[n]).toBe(FAKE[n]);
+    }
+  });
+
+  it('cleans a running server first, and a failing cleanup does not block the session', async () => {
+    const order: string[] = [];
+    const run = async () => {
+      order.push('run');
+      return { ok: true, stderr: '' };
+    };
+    const scrub = async () => {
+      order.push('scrub');
+      throw new Error('boom');
+    };
+    const deps = { env: envWith(), run, scrub, log: () => {} };
+    await startTmuxSession('x', [], { ...deps, serverRunning: async () => true });
+    expect(order).toEqual(['scrub', 'run']);
+    order.length = 0;
+    await startTmuxSession('x', [], { ...deps, serverRunning: async () => false });
+    expect(order).toEqual(['run']);
+  });
+
+  it('removes APNS_* / HERALD_* always, ANTHROPIC_API_KEY only when it is the daemon key', () => {
+    const shown =
+      'A=1\n-APNS_TOPIC\nAPNS_KEY_P8=other\nHERALD_LLM_API_KEY=x\nANTHROPIC_API_KEY=k1\n';
+    const always = ['HERALD_LLM_API_KEY', 'APNS_KEY_P8'];
+    expect(leakedSecretNames(shown, { ANTHROPIC_API_KEY: 'k1' })).toEqual([
+      'ANTHROPIC_API_KEY',
+      ...always,
+    ]);
+    expect(leakedSecretNames(shown, { ANTHROPIC_API_KEY: 'k2' })).toEqual(always);
+    expect(leakedSecretNames(shown, {})).toEqual(always);
+    expect(leakedSecretNames('ANTHROPIC_API_KEY=\n', { ANTHROPIC_API_KEY: '' })).toEqual([]);
+    expect(leakedSecretNames('A=1\n', FAKE)).toEqual([]);
+  });
+
+  it('scrubTmuxGlobalEnv: names only in argv and logs, failures tolerated', async () => {
+    const res = (over: object = {}) => ({
+      stdout: '',
+      stderr: '',
+      code: 0,
+      timedOut: false,
+      error: null,
+      ...over,
+    });
+    const shown = Object.entries(FAKE)
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+    const logs: string[] = [];
+    const log = (l: string) => void logs.push(l);
+    const trySub = jest.spyOn(sub, 'trySub');
+
+    trySub.mockResolvedValueOnce(res({ stdout: shown })).mockResolvedValueOnce(res());
+    expect(await scrubTmuxGlobalEnv({ ...base, ...FAKE }, log)).toEqual([...DAEMON_SECRET_NAMES]);
+    expect(trySub.mock.calls[1][2].slice(0, 5)).toEqual([
+      'set-environment',
+      '-g',
+      '-u',
+      'ANTHROPIC_API_KEY',
+      ';',
+    ]);
+    const err = new Error(`failed near ${FAKE.ANTHROPIC_API_KEY}`);
+    trySub
+      .mockResolvedValueOnce(res({ stdout: shown }))
+      .mockResolvedValueOnce(res({ error: err, stderr: FAKE.APNS_KEY_P8 }));
+    expect(await scrubTmuxGlobalEnv({ ...base, ...FAKE }, log)).toEqual([]);
+    trySub.mockResolvedValueOnce(res({ error: err }));
+    expect(await scrubTmuxGlobalEnv({ ...base, ...FAKE }, log)).toEqual([]);
+    trySub.mockRejectedValueOnce(err);
+    expect(await scrubTmuxGlobalEnv({ ...base, ...FAKE }, log)).toEqual([]);
+
+    const seen = JSON.stringify([logs, trySub.mock.calls.map((c) => c[2])]);
+    expect(logs).toHaveLength(3);
+    expect(seen).not.toContain('fake-');
+  });
+
+  it('a sandbox daemon only cleans a private tmux server', async () => {
+    const sb = { ...base, COMPANION_SANDBOX: '1' };
+    expect(mayScrubTmuxServer(base)).toBe(true);
+    expect(mayScrubTmuxServer(sb)).toBe(false);
+    expect(mayScrubTmuxServer({ ...sb, TMUX_TMPDIR: '/tmp/p' })).toBe(true);
+    expect(mayScrubTmuxServer({ ...sb, TMUX_TMPDIR: '/tmp/p', TMUX: '/tmp/d,1,0' })).toBe(false);
+    const trySub = jest.spyOn(sub, 'trySub');
+    expect(await scrubTmuxGlobalEnv({ ...sb, ...FAKE }, () => {})).toEqual([]);
+    expect(trySub).not.toHaveBeenCalled();
   });
 });
 

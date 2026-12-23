@@ -11,6 +11,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { DAEMON_SECRET_NAMES } from '../daemon-secrets';
 import type { SecretName, SecretStatus } from './protocol';
 import { SETUP_LIMITS } from './protocol';
 
@@ -22,15 +23,9 @@ export const SECRET_ENV_KEYS: Record<SecretName, string> = {
 /**
  * Keys the daemon loads from the file: the writable ones, the local-LLM key,
  * and the APNs (iOS push) key set for self-hosters / Docker (not wizard-writable).
+ * The same list is kept out of every coding session (daemon-secrets.ts).
  */
-export const LOADABLE: ReadonlySet<string> = new Set([
-  'ANTHROPIC_API_KEY',
-  'HERALD_LLM_API_KEY',
-  'APNS_KEY_P8',
-  'APNS_KEY_ID',
-  'APNS_TEAM_ID',
-  'APNS_TOPIC',
-]);
+export const LOADABLE: ReadonlySet<string> = new Set(DAEMON_SECRET_NAMES);
 const KEY_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 export function secretsFilePath(env: NodeJS.ProcessEnv = process.env): string {

@@ -10193,6 +10193,11 @@ button.status-line-main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.session-api-key-badge {
+  border-color: #f59e0b;
+  color: #f59e0b;
+  flex-shrink: 0;
+}
 
 .profiles-card .settings-card-row {
   padding: 0;

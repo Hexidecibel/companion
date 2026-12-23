@@ -116,6 +116,18 @@ describe('ModelSheet', () => {
     expect(onApply).toHaveBeenCalledWith({ model: 'gpt-6-luna', effort: 'max' });
   });
 
+  it('says what the session signs in with, and explains an overriding key', () => {
+    const props = { state: current, options: claude, onApply: vi.fn(), onCancelPending: vi.fn(), onClose: vi.fn() };
+    const { rerender } = render(<ModelSheet {...props} />);
+    expect(screen.queryByText(/Signed in with/)).toBeNull();
+    rerender(<ModelSheet {...props} auth={{ source: 'login' }} />);
+    expect(screen.getByText('claude.ai login')).toBeTruthy();
+    expect(screen.queryByText(/overriding/)).toBeNull();
+    rerender(<ModelSheet {...props} auth={{ source: 'api_key', overridesLogin: true }} />);
+    expect(screen.getByText('API key')).toBeTruthy();
+    expect(screen.getByText(/overriding the claude.ai login/)).toBeTruthy();
+  });
+
   it('loading state', () => {
     setup(null);
     expect(screen.getByText(/Loading models/)).toBeTruthy();
