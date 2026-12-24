@@ -9,11 +9,11 @@
  *   bin/theme-shots --scenes raw <theme> <out.png> [query for dev/scene-lab.html]
  * Speed is that of this machine's processor when no graphics chip can be reached: the first line says what draws.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { SHOWPIECES, pin, start } from './app.mjs';
+import { GL, SHOWPIECES, findWindowed, pin, start } from './app.mjs';
 
 const [what = 'check', name, outArg, query = ''] = process.argv.slice(2);
 const out = outArg && resolve(outArg);
@@ -38,13 +38,12 @@ async function raw(path, params) {
 }
 
 /** Processor seconds used so far by the browser and its helpers (Linux). */
-function cpu() {
+function cpu(root) {
   const all = readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map((d) => { try { const t = readFileSync(`/proc/${d}/stat`, 'utf8'); const f = t.slice(t.lastIndexOf(')') + 2).split(' '); return { pid: +d, up: +f[1], used: (+f[11] + +f[12]) / 100, name: t }; } catch { return null; } }).filter(Boolean);
-  const mine = new Set([process.pid]);
+  const mine = new Set([root]);
   for (let i = 0; i < 6; i++) for (const p of all) if (mine.has(p.up)) mine.add(p.pid);
-  return all.filter((p) => mine.has(p.pid) && p.pid !== process.pid && p.name.includes('chrom')).reduce((n, p) => n + p.used, 0);
+  return all.filter((p) => mine.has(p.pid)).reduce((n, p) => n + p.used, 0);
 }
-const share = async (page, ms) => { const a = cpu(); await page.waitForTimeout(ms); return ((cpu() - a) / ms) * 1e5; };
 
 const jobs = {
   async measure() {
@@ -115,18 +114,43 @@ const jobs = {
     }
   },
 
+  /**
+   * A tab that is truly hidden: another one is in front of it. Playwright always keeps its pages visible, so
+   * it only sets the page up and lets go; the rest is said to the browser directly. Needs a display (xvfb-run).
+   */
   async hidden() {
-    for (const options of [{ theme: 'midnight' }, ...SHOWPIECES.map((spec) => ({ spec }))]) {
-      const page = await app.open({ ...options });
-      if (options.spec) await ready(page);
-      await page.waitForTimeout(2500);
-      const seen = await share(page, 3000);
-      await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
-      await page.waitForTimeout(500);
-      const from = options.spec ? await frames(page) : 0;
-      const hidden = await share(page, 5000);
-      console.log(`${options.spec?.name ?? 'Midnight'}: ${seen.toFixed(0)}% of one core while seen (idle list), ${hidden.toFixed(1)}% hidden, ${options.spec ? (await frames(page)) - from : 0} frames hidden`);
-      await page.context().close();
+    const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+    for (const options of [{ theme: 'midnight' }, ...(name ? [spec] : SHOWPIECES).map((s) => ({ spec: s }))]) {
+      const dir = mkdtempSync(join(tmpdir(), 'hidden-'));
+      const chrome = spawn(findWindowed(), ['--no-sandbox', '--no-first-run', `--user-data-dir=${dir}`, '--remote-debugging-port=0', '--window-size=500,900', ...GL, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
+      try {
+        const at = await new Promise((go) => { let text = ''; chrome.stderr.on('data', (d) => { text += d; const m = text.match(/127\.0\.0\.1:(\d+)/); if (m) go(`http://127.0.0.1:${m[1]}`); }); });
+        const own = await start({ attach: at });
+        await own.open(options);
+        await wait(2500);
+        await own.browser.close(); // only lets go
+        const target = (await (await fetch(`${at}/json/list`)).json()).find((t) => t.url.includes('/web/'));
+        const ws = new WebSocket(target.webSocketDebuggerUrl);
+        await new Promise((go) => { ws.onopen = go; });
+        let id = 0;
+        const ask = (expression) => new Promise((go) => { const n = ++id; const hear = (e) => { const m = JSON.parse(e.data); if (m.id === n) { ws.removeEventListener('message', hear); go(m.result.result.value); } }; ws.addEventListener('message', hear); ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression } })); });
+        const used = async (ms) => { const a = cpu(chrome.pid); await wait(ms); return ((cpu(chrome.pid) - a) / ms) * 1e5; };
+        await fetch(`${at}/json/activate/${target.id}`);
+        await wait(1000);
+        const [seen, before] = [await used(4000), await ask('document.visibilityState')];
+        await fetch(`${at}/json/new?about:blank`, { method: 'PUT' });
+        await wait(2500);
+        const state = await ask('document.visibilityState'), f = await ask('window.__scene?.frames ?? 0');
+        const hidden = await used(6000);
+        const drawn = (await ask('window.__scene?.frames ?? 0')) - f;
+        check(before === 'visible' && state === 'hidden' && drawn === 0 && hidden < 5, `${options.spec?.name ?? 'Midnight'}: ${seen.toFixed(0)}% of one core while ${before}, ${hidden.toFixed(1)}% while ${state}, ${drawn} frames`);
+        ws.close();
+        await own.server.close();
+      } finally {
+        try { process.kill(-chrome.pid); } catch { /* gone */ }
+        await wait(300);
+        rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      }
     }
   },
 
@@ -207,8 +231,9 @@ const jobs = {
       await hide(page, 'visible');
       check((await during(page, 1500)) > 5, 'visible again: moves');
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.waitForTimeout(100);
-      check((await during(page, 1500)) === 0 && (await page.locator('.scene-canvas').count()) === 1, 'reduced motion: one still frame');
+      await page.waitForTimeout(700); // the one still frame
+      const still = await during(page, 1500);
+      check(still === 0 && (await page.locator('.scene-canvas').count()) === 1, `reduced motion: one still frame (${still.toFixed(1)} a second after it)`);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.emulateMedia({ forcedColors: 'active' });
       await page.waitForTimeout(100);
@@ -230,9 +255,9 @@ const jobs = {
         window.ext = c.getContext('webgl').getExtension('WEBGL_lose_context');
         window.ext.loseContext();
       });
-      await page.waitForTimeout(900);
+      await page.waitForFunction(() => +getComputedStyle(document.querySelector('.scene-canvas')).opacity === 0, null, { timeout: 5000 }).catch(() => undefined);
       const lost = await page.evaluate(() => ({ on: 'sceneOn' in document.documentElement.dataset, canvas: +getComputedStyle(document.querySelector('.scene-canvas')).opacity, glow: getComputedStyle(document.body, '::before').content }));
-      check(!lost.on && lost.canvas === 0 && lost.glow !== 'none', 'lost context: the still gradient shows');
+      check(!lost.on && lost.canvas === 0 && lost.glow !== 'none', `lost context: the still gradient shows (${JSON.stringify(lost)})`);
       await page.evaluate(() => window.ext.restoreContext());
       await page.waitForFunction(() => 'sceneOn' in document.documentElement.dataset);
       check((await page.locator('.scene-canvas').count()) === 1 && (await during(page, 1500)) > 4, 'context back: the scene is back');
@@ -253,7 +278,7 @@ const jobs = {
     })(), (async () => {
       const page = await app.open({ spec, init: () => { HTMLCanvasElement.prototype.getContext = () => null; } });
       await page.waitForTimeout(1500);
-      const s = await page.evaluate(() => ({ n: document.querySelectorAll('canvas').length, on: 'sceneOn' in document.documentElement.dataset, image: getComputedStyle(document.body).backgroundImage }));
+      const s = await page.evaluate(() => ({ n: document.querySelectorAll('canvas').length, on: 'sceneOn' in document.documentElement.dataset, image: getComputedStyle(document.body).backgroundImage + getComputedStyle(document.body, '::before').backgroundImage }));
       check(s.n === 0 && !s.on && s.image.includes('gradient') && page.errors.length === 0, 'no WebGL: a still gradient, no canvas, no error');
       await page.context().close();
     })(), (async () => {

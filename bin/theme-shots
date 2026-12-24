@@ -22,7 +22,7 @@ if [ "${1:-}" = --sheet ]; then shift; exec node "$ROOT/web/e2e/theme-shots/shee
 # "--gallery [dir]": use the gallery and try-on like a person, measure speed and memory.
 if [ "${1:-}" = --gallery ]; then shift; exec node "$ROOT/web/e2e/theme-shots/gallery-check.mjs" "$@"; fi
 # "--scenes check | measure | perf | hidden | strip | clip | raw ...": the living backgrounds, their limits and frame strips (scenes.mjs).
-if [ "${1:-}" = --scenes ]; then shift; exec node "$ROOT/web/e2e/theme-shots/scenes.mjs" "$@"; fi
+if [ "${1:-}" = --scenes ]; then shift; run=(); [ "${1:-}" = hidden ] && run=(xvfb-run -a); exec "${run[@]}" node "$ROOT/web/e2e/theme-shots/scenes.mjs" "$@"; fi
 # "--ref" alone means the default folder.
 args=()
 while [ $# -gt 0 ]; do

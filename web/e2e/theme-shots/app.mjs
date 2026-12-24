@@ -18,24 +18,30 @@ export function findShell() {
   return process.env.CHROME || dirs.reverse().map((d) => join(base, d, 'chrome-headless-shell-linux64/chrome-headless-shell')).find(existsSync);
 }
 
+/** The full browser: only that one has tabs, so only there a page can really be hidden. */
+export function findWindowed() {
+  const base = join(homedir(), '.cache/ms-playwright');
+  return readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse().map((d) => join(base, d, 'chrome-linux64/chrome')).find(existsSync);
+}
+
 /**
  * The browser puts the page together through OpenGL, as on a phone. Without a graphics chip it can reach,
  * Mesa draws on the processor (llvmpipe). Without these switches Chromium stacks the layers in its old
  * software way, which leaves out parts of a WebGL canvas under see-through bars.
  */
 export const GL = ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'];
-export async function start({ args = [] } = {}) {
+export async function start({ args = [], attach = null } = {}) {
   process.chdir(web);
   const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
   const { createServer } = await import('vite');
   const server = await createServer({ root: web, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null, proxy: {} } });
   await server.listen();
   const base = `http://127.0.0.1:${server.httpServer.address().port}/web/`;
-  const browser = await chromium.launch({ executablePath: findShell(), args: ['--no-sandbox', '--force-color-profile=srgb', ...GL, ...args] });
+  const browser = attach ? await chromium.connectOverCDP(attach) : await chromium.launch({ executablePath: findShell(), args: ['--no-sandbox', '--force-color-profile=srgb', ...GL, ...args] });
 
   async function open({ size = 390, screen = 'list', spec = null, theme = 'midnight', flair = 'full', dpr = 1, storage = {}, init = null, context: more = {} }) {
     const { height, mobile } = SIZES[size];
-    const context = await browser.newContext({ viewport: { width: Number(size), height }, deviceScaleFactor: dpr, hasTouch: mobile, isMobile: mobile, locale: 'en-US', ...more });
+    const context = attach ? browser.contexts()[0] : await browser.newContext({ viewport: { width: Number(size), height }, deviceScaleFactor: dpr, hasTouch: mobile, isMobile: mobile, locale: 'en-US', ...more });
     const page = await context.newPage();
     page.errors = [];
     page.on('pageerror', (e) => page.errors.push(String(e)));
@@ -50,7 +56,7 @@ export async function start({ args = [] } = {}) {
     await SCREENS[screen]?.open?.(page, SIZES[size]);
     return page;
   }
-  return { open, browser, base, stop: async () => { await browser.close(); await server.close(); } };
+  return { open, browser, server, base, stop: async () => { await browser.close(); await server.close(); } };
 }
 
 /** Holds the scene at one second and waits until it is on screen. */
