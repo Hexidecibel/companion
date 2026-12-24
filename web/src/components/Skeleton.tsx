@@ -8,7 +8,7 @@ interface SkeletonProps {
   style?: React.CSSProperties;
 }
 
-export function Skeleton({ width = '100%', height = 16, borderRadius = 4, style }: SkeletonProps) {
+export function Skeleton({ width = '100%', height = 16, borderRadius = 'var(--radius-xs)', style }: SkeletonProps) {
   return (
     <div
       className="skeleton-shimmer"

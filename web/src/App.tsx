@@ -184,14 +184,14 @@ export function App() {
               <StatusPage />
             )}
             {screen.name === 'settings' && (
-              <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: '#9ca3af' }}>Loading...</div>}>
+              <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--panel-text-2)' }}>Loading...</div>}>
                 <SettingsScreen
                   onBack={() => setScreen({ name: 'dashboard' })}
                 />
               </Suspense>
             )}
             {screen.name === 'concierge' && (
-              <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: '#9ca3af' }}>Loading...</div>}>
+              <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--panel-text-2)' }}>Loading...</div>}>
                 <ConciergeView
                   serverId={screen.serverId}
                   sessionId={screen.sessionId}

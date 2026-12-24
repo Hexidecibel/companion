@@ -402,9 +402,9 @@ function EscalationTab({
                 }}
                 style={{
                   padding: '4px 12px',
-                  borderRadius: '14px',
+                  borderRadius: 'var(--radius-2xl)',
                   border: active ? '1px solid var(--accent-amber)' : '1px solid var(--border-color)',
-                  backgroundColor: active ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
+                  backgroundColor: active ? 'rgba(var(--status-waiting-rgb), 0.15)' : 'transparent',
                   color: active ? 'var(--accent-amber)' : 'var(--text-muted)',
                   cursor: 'pointer',
                   fontSize: '0.8rem',

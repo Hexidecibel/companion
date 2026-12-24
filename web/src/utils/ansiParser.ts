@@ -8,35 +8,13 @@ export interface AnsiSpan {
   inverse?: boolean;
 }
 
-// Standard 8 colors (GitHub dark terminal theme)
-const STANDARD_COLORS: Record<number, string> = {
-  0: '#484f58', // black
-  1: '#ff7b72', // red
-  2: '#3fb950', // green
-  3: '#d29922', // yellow
-  4: '#58a6ff', // blue
-  5: '#bc8cff', // magenta
-  6: '#39d2d2', // cyan
-  7: '#c9d1d9', // white
-};
-
-// Bright variants
-const BRIGHT_COLORS: Record<number, string> = {
-  0: '#6e7681', // bright black
-  1: '#ffa198', // bright red
-  2: '#56d364', // bright green
-  3: '#e3b341', // bright yellow
-  4: '#79c0ff', // bright blue
-  5: '#d2a8ff', // bright magenta
-  6: '#56d4dd', // bright cyan
-  7: '#f0f6fc', // bright white
-};
+// The 16 named colors belong to the theme: 0-7 standard, 8-15 bright (theme-tokens.css)
+const named = (n: number) => `var(--ansi-${n})`;
 
 // 256-color palette: 0-7 standard, 8-15 bright, 16-231 6x6x6 cube, 232-255 grayscale
-function color256ToHex(n: number): string | undefined {
+function color256(n: number): string | undefined {
   if (n < 0 || n > 255) return undefined;
-  if (n < 8) return STANDARD_COLORS[n];
-  if (n < 16) return BRIGHT_COLORS[n - 8];
+  if (n < 16) return named(n);
   if (n < 232) {
     // 6x6x6 color cube
     const idx = n - 16;
@@ -106,12 +84,12 @@ function parseSGR(params: number[], state: AnsiState): void {
       state.inverse = false;
     } else if (code >= 30 && code <= 37) {
       // Standard foreground
-      state.fg = STANDARD_COLORS[code - 30];
+      state.fg = named(code - 30);
     } else if (code === 38) {
       // Extended foreground
       if (i + 1 < params.length && params[i + 1] === 5 && i + 2 < params.length) {
         // 256-color: \e[38;5;Nm
-        state.fg = color256ToHex(params[i + 2]);
+        state.fg = color256(params[i + 2]);
         i += 2;
       } else if (i + 1 < params.length && params[i + 1] === 2 && i + 4 < params.length) {
         // True color: \e[38;2;R;G;Bm
@@ -125,11 +103,11 @@ function parseSGR(params: number[], state: AnsiState): void {
       state.fg = undefined;
     } else if (code >= 40 && code <= 47) {
       // Standard background
-      state.bg = STANDARD_COLORS[code - 40];
+      state.bg = named(code - 40);
     } else if (code === 48) {
       // Extended background
       if (i + 1 < params.length && params[i + 1] === 5 && i + 2 < params.length) {
-        state.bg = color256ToHex(params[i + 2]);
+        state.bg = color256(params[i + 2]);
         i += 2;
       } else if (i + 1 < params.length && params[i + 1] === 2 && i + 4 < params.length) {
         const r = params[i + 2];
@@ -142,10 +120,10 @@ function parseSGR(params: number[], state: AnsiState): void {
       state.bg = undefined;
     } else if (code >= 90 && code <= 97) {
       // Bright foreground
-      state.fg = BRIGHT_COLORS[code - 90];
+      state.fg = named(code - 90 + 8);
     } else if (code >= 100 && code <= 107) {
       // Bright background
-      state.bg = BRIGHT_COLORS[code - 100];
+      state.bg = named(code - 100 + 8);
     }
 
     i++;

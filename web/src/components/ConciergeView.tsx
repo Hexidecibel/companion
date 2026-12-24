@@ -68,8 +68,8 @@ export function ConciergeView({ serverId, sessionId, onBack }: ConciergeViewProp
           alignItems: 'center',
           gap: 8,
           padding: '8px 12px',
-          borderBottom: '1px solid #374151',
-          background: '#1f2937',
+          borderBottom: '1px solid var(--panel-border)',
+          background: 'var(--panel-card)',
         }}
       >
         <button
@@ -79,7 +79,7 @@ export function ConciergeView({ serverId, sessionId, onBack }: ConciergeViewProp
           style={{
             background: 'transparent',
             border: 'none',
-            color: '#f3f4f6',
+            color: 'var(--panel-text)',
             cursor: 'pointer',
             fontSize: 18,
             padding: '2px 8px',
@@ -88,15 +88,15 @@ export function ConciergeView({ serverId, sessionId, onBack }: ConciergeViewProp
           &#x2190;
         </button>
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span style={{ color: '#f3f4f6', fontWeight: 600 }}>Concierge</span>
-          <span style={{ color: '#9ca3af', fontSize: 12 }}>
+          <span style={{ color: 'var(--panel-text)', fontWeight: 600 }}>Concierge</span>
+          <span style={{ color: 'var(--panel-text-2)', fontSize: 12 }}>
             Fans out across your servers
           </span>
         </div>
       </div>
 
       {(error || choiceNotice || sendError) && (
-        <div role="alert" style={{ color: '#ef4444', padding: '8px 12px', fontSize: 13 }}>
+        <div role="alert" style={{ color: 'var(--status-error)', padding: '8px 12px', fontSize: 13 }}>
           {error || choiceNotice || sendError}
         </div>
       )}

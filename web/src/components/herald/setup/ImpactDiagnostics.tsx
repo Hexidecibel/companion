@@ -79,7 +79,7 @@ function Sparkline({ label, history, pick, unit }: { label: string; history: Imp
       <dt>{label}</dt>
       <dd>
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${label}, 24 h`} style={{ display: 'block', maxWidth: '100%' }}>
-          <path d={d} fill="none" stroke="#3b82f6" strokeWidth={1.5} />
+          <path d={d} fill="none" stroke="var(--panel-accent)" strokeWidth={1.5} />
         </svg>
         <span className="hd-val">peak {peak === null ? 'n/a' : `${peak.toFixed(1)} ${unit}`}</span>
       </dd>

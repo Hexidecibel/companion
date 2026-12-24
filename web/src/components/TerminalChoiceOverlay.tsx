@@ -23,11 +23,11 @@ export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalCho
         left: 8,
         right: 8,
         bottom: 8,
-        background: '#1f2937',
-        border: '1px solid #374151',
-        borderRadius: 8,
+        background: 'var(--panel-card)',
+        border: '1px solid var(--panel-border)',
+        borderRadius: 'var(--radius-md)',
         padding: '8px 10px',
-        boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+        boxShadow: '0 4px 16px rgba(var(--shade-rgb), 0.5)',
         zIndex: 10,
         maxHeight: '45%',
         overflowY: 'auto',
@@ -44,7 +44,7 @@ export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalCho
       >
         <span
           style={{
-            color: '#9ca3af',
+            color: 'var(--panel-text-2)',
             fontSize: 12,
             whiteSpace: 'nowrap',
             overflow: 'hidden',
@@ -60,7 +60,7 @@ export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalCho
             flexShrink: 0,
             background: 'transparent',
             border: 'none',
-            color: '#9ca3af',
+            color: 'var(--panel-text-2)',
             cursor: 'pointer',
             fontSize: 16,
             lineHeight: 1,
@@ -88,21 +88,21 @@ export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalCho
               alignItems: 'center',
               gap: 8,
               textAlign: 'left',
-              background: '#111827',
-              border: '1px solid #374151',
-              borderRadius: 6,
-              color: '#f3f4f6',
+              background: 'var(--panel-bg)',
+              border: '1px solid var(--panel-border)',
+              borderRadius: 'var(--radius-sm)',
+              color: 'var(--panel-text)',
               padding: '7px 9px',
               cursor: 'pointer',
               fontSize: 13,
             }}
             onMouseEnter={e => {
-              e.currentTarget.style.borderColor = '#3b82f6';
-              e.currentTarget.style.background = '#172033';
+              e.currentTarget.style.borderColor = 'var(--panel-accent)';
+              e.currentTarget.style.background = 'var(--panel-accent-wash)';
             }}
             onMouseLeave={e => {
-              e.currentTarget.style.borderColor = '#374151';
-              e.currentTarget.style.background = '#111827';
+              e.currentTarget.style.borderColor = 'var(--panel-border)';
+              e.currentTarget.style.background = 'var(--panel-bg)';
             }}
           >
             <span
@@ -110,9 +110,9 @@ export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalCho
                 flexShrink: 0,
                 width: 18,
                 height: 18,
-                borderRadius: 4,
-                background: '#3b82f6',
-                color: '#f3f4f6',
+                borderRadius: 'var(--radius-xs)',
+                background: 'var(--panel-accent)',
+                color: 'var(--panel-text)',
                 fontSize: 11,
                 fontWeight: 600,
                 display: 'inline-flex',
