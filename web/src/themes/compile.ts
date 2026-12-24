@@ -265,12 +265,24 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   // ---- Accent as a fill, with one text colour for all of them ----------------
   const darkText = fromLch({ l: 0.17, c: Math.min(A.c, 0.03), h: A.h });
   // Opposite hues meet in a grey: a gradient runs only part of the way round.
-  const B2 = kin(A, B, 80);
-  const C2 = kin(B2, C, 80);
-  const [lightText, onAccent] = pickFillText([A, B2, C2], WHITE, darkText);
+  const wished = kin(A, B, 80);
+  const third = kin(wished, C, 80);
+  const [lightText, onAccent] = pickFillText([A, wished, third], WHITE, darkText);
   const fillOn = new Backdrop([onAccent]);
   const fillStep = lightText ? -0.05 : 0.05;
-  const fills = [A, B2, C2].map((c) => readable(c, fillOn, MIN.normal, !lightText));
+  const asFill = (c: Lch) => readable(c, fillOn, MIN.normal, !lightText);
+  // Gold next to green, or any yellow under white text, ends up olive or brown: then a shade of the first colour instead.
+  const olive = (c: Rgb) => { const x = toLch(c); return x.c > 0.04 && x.h > (x.l < 0.57 ? 46 : 62) && x.h < 138 && x.l < (x.h > 98 ? 0.8 : x.h > 74 ? 0.76 : 0.66); };
+  const clean = (from: Lch, to: Lch): Lch => {
+    const [f, t] = [asFill(from), asFill(to)];
+    // Two colours that lose half their strength on the way meet in grey.
+    const pale = toLch(over(f, t, 0.5)).c < 0.55 * Math.min(toLch(f).c, toLch(t).c);
+    const ends = pale || olive(t) || [0.35, 0.5, 0.65].some((x) => olive(over(f, t, x)));
+    return ends && !olive(f) ? { ...from, l: from.l + (lightText ? -0.06 : 0.05), h: from.h > 45 && from.h < 110 ? from.h - 12 : from.h } : to;
+  };
+  const B2 = clean(A, wished);
+  const C2 = clean(B2, B2 === wished ? third : kin(B2, C, 50));
+  const fills = [A, B2, C2].map(asFill);
   settle(fills, [[0, 1], [1, 2]], onAccent, fillStep);
   const [fillA, fillB, fillC] = fills;
   const press = (c: Rgb): Rgb => { const x = toLch(c); return fromLch({ ...x, l: clamp(x.l + fillStep, 0, 1) }); };

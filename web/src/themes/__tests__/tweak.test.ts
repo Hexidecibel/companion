@@ -50,7 +50,7 @@ describe('darker, calmer, wilder', () => {
       ] as const) {
         let at: ThemeSpec | null = s;
         let n = 0;
-        while (at && n < 14) {
+        while (at && n < 20) {
           const next: ThemeSpec | null = step(at);
           if (!next) break;
           ok(next);
@@ -61,7 +61,7 @@ describe('darker, calmer, wilder', () => {
           at = next;
           n++;
         }
-        expect(n, `${name} ${s.name} never ends`).toBeLessThan(14);
+        expect(n, `${name} ${s.name} never ends`).toBeLessThan(20);
       }
     }
   });

@@ -110,7 +110,9 @@ export function wilder(s: ThemeSpec): ThemeSpec | null {
     colors: { ...s.colors, bg: change(s.colors.bg, (x) => ({ c: Math.min(0.09, Math.max(0.02, x.c * 1.5)) })), accent: strong(s.colors.accent), accent2: strong(s.colors.accent2, hueDistance(a.h, b.h) < 85 ? way : 0), spark: strong(s.colors.spark) },
   };
   const more = named(mend(next));
-  if (s.motion !== 'pulse' || s.textureStrength < 3 || difference(s, more) > 0.03) return more;
+  // Mending may take back what was just added; that would go round for ever.
+  const stronger = lch(more.colors.accent).c > a.c - 0.005 && lch(more.colors.accent2).c > b.c - 0.005;
+  if (s.motion !== 'pulse' || s.textureStrength < 3 || (stronger && difference(s, more) > 0.03)) return more;
   // Colours, pattern and motion are at their loudest: only a living background is left.
   return s.scene || s.mode === 'light' ? null : named({ ...more, scene: sceneFor(s) });
 }

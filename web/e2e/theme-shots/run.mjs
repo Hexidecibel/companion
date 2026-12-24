@@ -30,6 +30,7 @@ const HELP = `bin/theme-shots [options]
                     e2e/theme-shots/samples.json has six; --theme then picks from them by id
   --audit           also measure the contrast of all visible text as painted, and look for text that is
                     cut off; failures in <out>/audit.txt and exit 1
+  --state a,b       with --audit: measure again with every button and link in this state: hover, active, focus
   --textures [dir]  (alone) paint every texture, compare it with what the contrast tests assume, and try
                     the theme lab (web/dev/theme-lab.html; picture in dir)
   --flair a,b       off, subtle, full (default: off,full)
@@ -49,7 +50,7 @@ const { values: opt } = parseArgs({
   allowNegative: true,
   options: {
     out: { type: 'string' }, ref: { type: 'string' }, 'compare-only': { type: 'boolean' },
-    screen: { type: 'string' }, theme: { type: 'string' }, spec: { type: 'string' }, audit: { type: 'boolean' }, flair: { type: 'string' }, size: { type: 'string' },
+    screen: { type: 'string' }, theme: { type: 'string' }, spec: { type: 'string' }, audit: { type: 'boolean' }, state: { type: 'string' }, flair: { type: 'string' }, size: { type: 'string' },
     font: { type: 'string' }, time: { type: 'string' }, work: { type: 'boolean' }, storage: { type: 'string', multiple: true }, root: { type: 'string' },
     workers: { type: 'string' }, 'full-height': { type: 'boolean', default: true }, help: { type: 'boolean' },
   },
@@ -160,6 +161,22 @@ async function shoot(browser, base, review, job) {
     writeFileSync(join(OUT, job.name), last);
     if (opt.audit) clipped.set(job.name.replace('.png', ''), { ...job, list: await page.evaluate(auditClipped) });
     if (opt.audit && SPECS.has(job.theme)) audits.push(...(await page.evaluate(auditContrast)).map((x) => ({ job: job.name.replace('.png', ''), ...x })));
+    if (opt.audit && SPECS.has(job.theme) && opt.state) {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('DOM.enable');
+      await cdp.send('CSS.enable');
+      const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+      const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'button:not(:disabled), a, [role=button], [role=menuitem], summary, .mobile-session-item, .session-item' });
+      for (const state of list(opt.state, [])) {
+        const forcedPseudoClasses = { hover: ['hover'], active: ['hover', 'active'], focus: ['focus', 'focus-visible'] }[state];
+        for (const nodeId of nodeIds) await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses });
+        await page.evaluate(freeze);
+        await page.waitForTimeout(100);
+        await page.evaluate(freeze);
+        audits.push(...(await page.evaluate(auditContrast)).map((x) => ({ job: `${job.name.replace('.png', '')}:${state}`, ...x })));
+        writeFileSync(join(OUT, job.name.replace('.png', `-${state}.png`)), await page.screenshot({ caret: 'hide' }));
+      }
+    }
     return await page.evaluate(() => [...window.__unhandled]);
   } catch (e) {
     await page.screenshot({ path: join(OUT, `FAILED-${job.name}`) }).catch(() => {});

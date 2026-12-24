@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { parseHex, toLch } from '../color';
 import { compileTheme } from '../compile';
-import { difference, ENDLESS_SCENES, EndlessFeed, endlessTheme, familiesFor, FILTERS, isGoodTheme, LOOK_BACK, OPPOSITES, themeFromSeed, themeLike, TOO_ALIKE, type Filter } from '../endless';
+import { difference, ENDLESS_SCENES, EndlessFeed, endlessTheme, familiesFor, FILTERS, isGoodTheme, IDEA_BACK, LOOK_BACK, OPPOSITES, sameIdea, themeFromSeed, themeLike, TOO_ALIKE, type Filter } from '../endless';
 import { FAMILIES } from '../families';
 import { PRESETS } from '../presets';
 import { MAX_DESCRIPTION, MAX_NAME, validateSpec } from '../spec';
@@ -46,7 +47,7 @@ describe('themeFromSeed', () => {
     expect(moving.length / all.length).toBeGreaterThan(0.105);
     expect(moving.length / all.length).toBeLessThan(0.145);
     expect(moving.every((s) => s.mode === 'dark')).toBe(true);
-    for (const id of ENDLESS_SCENES) expect(moving.filter((s) => s.scene === id).length, id).toBeGreaterThan(moving.length / 12);
+    for (const id of ENDLESS_SCENES) expect(moving.filter((s) => s.scene === id).length, id).toBeGreaterThan(moving.length / 16);
   });
 
   it('300 seeds keep every readability rule', () => {
@@ -87,6 +88,28 @@ describe('EndlessFeed', () => {
         const gap = difference(feed.get(i).spec, feed.get(j).spec);
         if (gap < TOO_ALIKE) throw new Error(`cards ${j} and ${i} differ by ${gap.toFixed(3)}`);
       }
+    }
+  });
+
+  it('neighbours differ at a glance: no idea twice within seven cards, no name twice within sixty', () => {
+    const feed = new EndlessFeed(2024);
+    const row = Array.from({ length: 1000 }, (_, i) => feed.get(i).spec);
+    const again = row.filter((s, i) => row.slice(Math.max(0, i - IDEA_BACK), i).some((r) => sameIdea(r, s)));
+    const names = row.filter((s, i) => row.slice(Math.max(0, i - 60), i).some((r) => r.name === s.name));
+    // The rare exception is a card for which 120 draws found nothing better.
+    expect(again.length).toBeLessThanOrEqual(10);
+    expect(names.length).toBeLessThanOrEqual(10);
+    // No colour of page takes over: of the dark ones with a hue, no sixth of the circle has more than a third.
+    const pages = row.filter((s) => s.mode === 'dark').map((s) => toLch(parseHex(s.colors.bg))).filter((c) => c.c > 0.022);
+    for (let from = 0; from < 360; from += 60) expect(pages.filter((c) => c.h >= from && c.h < from + 60).length / pages.length, `${from}`).toBeLessThan(0.34);
+  });
+
+  it('a scene only gets colours that suit it, and earthy themes none', () => {
+    const themes = seeds(4000, 88).map(endlessTheme);
+    for (const { spec, family } of themes.filter((t) => t.spec.scene)) {
+      const [a, b] = [spec.colors.accent, spec.colors.accent2].map((c) => toLch(parseHex(c)));
+      expect(family).not.toBe('earthy');
+      for (const c of [a, b]) if (c.c > 0.05) expect(c.h > 95 && c.h < 135, `${spec.scene} ${JSON.stringify(spec.colors)}`).toBe(false);
     }
   });
 

@@ -14,11 +14,25 @@ import { FAMILIES, WORD_HUES, type Family, type Plan, type Range, type Tone } fr
 import { FONTS, type SceneId, type ThemeSpec } from './spec';
 import { random } from './texture';
 
-/** Scenes Endless may use, in about one theme in eight. */
-export const ENDLESS_SCENES: readonly SceneId[] = ['blackhole', 'borealis', 'chrome', 'deepsea', 'holo', 'neonrain'];
-const SCENE_SHARE = 0.125;
-/** Light themes have no scene (every scene is night), so the dark ones get a little more than their share. */
-const SCENE_CHANCE = (SCENE_SHARE * FAMILIES.reduce((n, f) => n + f.weight, 0)) / FAMILIES.reduce((n, f) => n + (f.mode === 'dark' ? f.weight : 0), 0);
+/**
+ * Scenes Endless may use, in about one theme in eight, and the hues of the two
+ * accents each looks good in (from, width). A scene mixes them as light, and
+ * anything around olive turns to mud there, so gold is only for the fire of the
+ * black hole and yellow-green for none.
+ */
+export const SCENE_HUES: Readonly<Record<SceneId, readonly [Range, Range]>> = {
+  blackhole: [[-160, 240], [-160, 240]], borealis: [[140, 200], [140, 220]], chrome: [[185, 175], [185, 175]],
+  deepsea: [[150, 170], [150, 190]], holo: [[175, 190], [175, 190]], neonrain: [[180, 190], [180, 190]],
+};
+export const ENDLESS_SCENES = Object.keys(SCENE_HUES) as readonly SceneId[];
+/** Of the dark themes whose colours suit a scene; comes out at one in eight of all (a test counts). */
+const SCENE_CHANCE = 0.265;
+
+/** The scenes these colours suit. A grey second accent suits all. */
+export function scenesFor(accent: Lch, second: Lch): SceneId[] {
+  const within = (h: number, [from, width]: Range) => (((h - from) % 360) + 360) % 360 <= width;
+  return ENDLESS_SCENES.filter((id) => within(accent.h, SCENE_HUES[id][0]) && (second.c < 0.035 || within(second.h, SCENE_HUES[id][1])));
+}
 
 export const FILTERS = ['dark', 'light', 'calm', 'loud', 'neon', 'retro', 'moving'] as const;
 export type Filter = (typeof FILTERS)[number];
@@ -83,7 +97,7 @@ function bubblesFor(rnd: Rnd, family: Family, accentHue: number): ThemeSpec['bub
 }
 
 /** One draw; may still be refused by isGoodTheme. */
-function draw(rnd: Rnd, seed: number, family: Family): ThemeSpec {
+function draw(rnd: Rnd, seed: number, family: Family, sceneChance: number): ThemeSpec {
   const plan: Plan = pick(rnd, family.plans);
   const tone = (t: Tone, over: Partial<Tone> | undefined, h: number): Lch => ({ l: between(rnd, over?.l ?? t.l), c: between(rnd, over?.c ?? t.c), h });
   const accentHue = between(rnd, plan.hue);
@@ -102,8 +116,8 @@ function draw(rnd: Rnd, seed: number, family: Family): ThemeSpec {
     corners: pick(rnd, family.corners), font: pick(rnd, family.fonts), texture, textureStrength: strength,
     seed, surfaceStyle: pick(rnd, family.surfaces), bubbles: bubblesFor(rnd, family, accentHue), motion: pick(rnd, family.motions),
   };
-  const scene = rnd();
-  if (family.mode === 'dark' && scene < SCENE_CHANCE) spec.scene = ENDLESS_SCENES[Math.floor((scene / SCENE_CHANCE) * ENDLESS_SCENES.length)];
+  const suits = family.scenes === false || family.mode === 'light' ? [] : scenesFor(accent, second);
+  if (rnd() < sceneChance && suits.length) spec.scene = pick(rnd, suits);
   return spec;
 }
 
@@ -131,13 +145,13 @@ export function isGoodTheme(s: ThemeSpec): boolean {
 /** Endless loops are impossible: after this many refusals the last draw is taken (a test says it never comes to that). */
 const TRIES = 24;
 
-function make(seed: number, among: readonly Family[]): EndlessTheme {
+function make(seed: number, among: readonly Family[], sceneChance = SCENE_CHANCE): EndlessTheme {
   const total = among.reduce((sum, f) => sum + f.weight, 0);
   let at = random(seed)() * total;
   const family = among.find((f) => (at -= f.weight) < 0) ?? among[among.length - 1];
   let spec!: ThemeSpec;
   for (let i = 0; i < TRIES; i++) {
-    spec = draw(random((seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0), seed, family);
+    spec = draw(random((seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0), seed, family, sceneChance);
     if (isGoodTheme(spec)) break;
   }
   return { spec, seed, family: family.id, tags: tagsOf(spec, family.tags) };
@@ -175,9 +189,36 @@ export const TOO_ALIKE = 0.24;
 /** How many of the last themes a new one is compared with. */
 export const LOOK_BACK = 12;
 
+/** Within so many cards the same idea does not come back, nor the same name. */
+export const IDEA_BACK = 7;
+const NAME_BACK = 60;
+
 /** Which themes a set of filters lets through; null = no family could ever match. */
 export function familiesFor(filters: readonly Filter[]): Family[] {
-  return FAMILIES.filter((f) => filters.every((x) => (x === 'moving' ? f.mode === 'dark' : x === 'dark' || x === 'light' ? f.mode === x : x === 'neon' || x === 'retro' ? f.tags.includes(x) : true)));
+  return FAMILIES.filter((f) => filters.every((x) => (x === 'moving' ? f.mode === 'dark' && f.scenes !== false : x === 'dark' || x === 'light' ? f.mode === x : x === 'neon' || x === 'retro' ? f.tags.includes(x) : true)));
+}
+
+/** Hues this close are one colour when two themes are next to each other. */
+const ONE_HUE = 32;
+/**
+ * The same idea to somebody who scrolls past: same time of day, same colour of
+ * page and same colour of accent. Numbers for lightness and chroma say little
+ * here: a navy and a teal page are "dark blue with orange" both.
+ */
+export function sameIdea(a: ThemeSpec, b: ThemeSpec): boolean {
+  if (a.mode !== b.mode || (!!a.scene && !!b.scene && a.scene !== b.scene)) return false;
+  const alike = (k: 'bg' | 'accent', grey: number, by: number) => {
+    const [x, y] = [lch(a.colors[k]), lch(b.colors[k])];
+    return x.c < grey || y.c < grey ? x.c < grey && y.c < grey : hueDistance(x.h, y.h) < by;
+  };
+  return alike('bg', 0.022, ONE_HUE * 1.4) && alike('accent', 0.035, ONE_HUE);
+}
+/** Neighbours in the row: not even one of the two colours may be the same. */
+function neighbourly(a: ThemeSpec, b: ThemeSpec): boolean {
+  if (a.mode !== b.mode) return hueDistance(lch(a.colors.accent).h, lch(b.colors.accent).h) >= 15;
+  const [p, q, x, y] = [lch(a.colors.bg), lch(b.colors.bg), lch(a.colors.accent), lch(b.colors.accent)];
+  const page = p.c < 0.022 || q.c < 0.022 ? (p.c < 0.022) !== (q.c < 0.022) || Math.abs(p.l - q.l) > 0.08 : hueDistance(p.h, q.h) >= ONE_HUE;
+  return page && hueDistance(x.h, y.h) >= ONE_HUE;
 }
 
 export class EndlessFeed {
@@ -204,18 +245,21 @@ export class EndlessFeed {
     let best: EndlessTheme | null = null;
     let bestGap = -1;
     // Usually one to three rounds. When a narrow filter leaves little room, the most different one wins.
-    for (let i = 0; i < 120; i++) {
-      const one = make((this.start + Math.imul(this.step++, 0x9e3779b1)) >>> 0, this.among);
+    for (let i = 0; i < 120 || (!best && i < 5000); i++) {
+      const one = make((this.start + Math.imul(this.step++, 0x9e3779b1)) >>> 0, this.among, this.filters.includes('moving') ? 1 : undefined);
       if (!this.filters.every((f) => one.tags.includes(f))) continue;
       const gap = recent.reduce((least, r) => Math.min(least, difference(r.spec, one.spec)), Infinity);
       // The same family only again after a while, as long as there are others to choose from.
       const near = Math.min(3, this.among.length - 1);
       const repeats = near > 0 && recent.slice(-near).some((r) => r.family === one.family);
       const sameScene = !!one.spec.scene && recent.slice(-3).some((r) => r.spec.scene === one.spec.scene);
-      if (gap >= TOO_ALIKE && !repeats && !sameScene) return one;
-      const score = sameScene ? gap - 1 : gap;
+      const again = recent.slice(-IDEA_BACK).some((r) => sameIdea(r.spec, one.spec));
+      const flat = recent.slice(-2).some((r) => !neighbourly(r.spec, one.spec));
+      const named = this.items.slice(-NAME_BACK).some((r) => r.spec.name === one.spec.name) || recent.some((r) => r.spec.name.split(' ').some((w) => one.spec.name.split(' ').includes(w)));
+      if (gap >= TOO_ALIKE && !repeats && !sameScene && !again && !flat && !named) return one;
+      const score = gap - (sameScene ? 1 : 0) - (again ? 0.5 : 0) - (flat ? 0.2 : 0) - (named ? 0.1 : 0);
       if (score > bestGap || !best) [best, bestGap] = [one, score];
-      if (i > 60 && bestGap >= TOO_ALIKE) break;
+      if (i > 90 && bestGap >= TOO_ALIKE) break;
     }
     return best!;
   }

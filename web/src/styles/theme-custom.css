@@ -137,6 +137,7 @@
 .theme-custom .msg-time { font-variant-numeric: var(--figures); }
 
 /* Dimmed text that would fall below the minimum */
+.theme-custom .md-render a:active { opacity: 1; }
 .theme-custom .msg-copy-btn,
 .theme-custom .session-header-tools-chevron { opacity: 1; }
 .theme-custom .recap-card-time,
