@@ -1,12 +1,25 @@
 /**
  * A theme is data, never CSS. Everything in a spec is a closed list, a number
  * or an #rrggbb colour, except name and description, which are only ever shown
- * as text. compile.ts turns a spec into CSS variables. Rules: docs/themes.md.
+ * as text. web/src/themes/compile.ts turns a spec into CSS variables. Rules: docs/themes.md.
+ *
+ * Two identical copies, because both sides check for themselves: web/src/themes/spec.ts
+ * and daemon/src/theme/spec.ts (themeProtocolMirror.test.ts compares them).
  */
 
 export const CORNERS = ['sharp', 'soft', 'round'] as const;
 export const FONTS = ['system', 'mono', 'humanist', 'serif', 'grotesk', 'rounded'] as const;
-export const TEXTURES = ['none', 'aurora', 'grid', 'scanlines', 'grain', 'stars', 'contours', 'waves', 'halftone'] as const;
+export const TEXTURES = [
+  'none',
+  'aurora',
+  'grid',
+  'scanlines',
+  'grain',
+  'stars',
+  'contours',
+  'waves',
+  'halftone',
+] as const;
 export const SCENES = ['blackhole', 'chrome', 'neonrain', 'borealis', 'deepsea', 'holo'] as const;
 export const SURFACE_STYLES = ['flat', 'outlined', 'raised', 'inset'] as const;
 export const BUBBLES = ['filled', 'outlined', 'bar'] as const;
@@ -48,7 +61,14 @@ export interface ThemeSpec {
 export const MAX_NAME = 24;
 export const MAX_DESCRIPTION = 40;
 /** The ids of the six themes that live in CSS files: a spec may not take one. */
-export const CLASSIC_IDS: readonly string[] = ['midnight', 'ocean', 'forest', 'warm', 'rose', 'graphite'];
+export const CLASSIC_IDS: readonly string[] = [
+  'midnight',
+  'ocean',
+  'forest',
+  'warm',
+  'rose',
+  'graphite',
+];
 /** Letters, digits and single dashes, so it is safe in a class name, a key or a file name. */
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const HEX = /^#[0-9a-f]{6}$/;
@@ -71,7 +91,11 @@ function hex(value: unknown): string | null {
 function text(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
   // Control and invisible direction characters out. The slice keeps huge input cheap; Array.from keeps an emoji whole.
-  const clean = value.slice(0, max * 8).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const clean = value
+    .slice(0, max * 8)
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   return Array.from(clean).slice(0, max).join('').trim();
 }
 
@@ -112,13 +136,26 @@ export function validateSpec(input: unknown): ThemeSpec | null {
     }
 
     const spec: ThemeSpec = {
-      v: 1, id, name, description, mode, colors, corners, font, texture, textureStrength: strength, surfaceStyle, bubbles, motion,
+      v: 1,
+      id,
+      name,
+      description,
+      mode,
+      colors,
+      corners,
+      font,
+      texture,
+      textureStrength: strength,
+      surfaceStyle,
+      bubbles,
+      motion,
     };
     // Optional parts: a wrong one is left out, the theme still works without it.
     const scene = oneOf(SCENES, 'scene');
     if (scene) spec.scene = scene;
     const seed = get('seed');
-    if (typeof seed === 'number' && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff) spec.seed = seed;
+    if (typeof seed === 'number' && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
+      spec.seed = seed;
     const terminal = get('terminal');
     if (Array.isArray(terminal) && terminal.length === 16) {
       const list = Array.from({ length: 16 }, (_, i) => hex(own(terminal, String(i))));

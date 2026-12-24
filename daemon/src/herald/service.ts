@@ -36,7 +36,7 @@ import {
   PersistedHeraldState,
 } from './store';
 import type { SessionSnapshot, SessionSource } from './session-source';
-import { LlmError, LlmProvider } from './llm/provider';
+import { LlmError, LlmProvider, type LlmErrorCode, type LlmStopReason } from './llm/provider';
 import { raceAbort, runTurn, TURN_TIMEOUT_MS } from './brain';
 import { buildSystemPrompt, intentInstruction, replyStyleLine } from './prompt';
 import type { HeraldSelfInfo } from './self-info';
@@ -155,6 +155,26 @@ export class HeraldRequestError extends Error {
 }
 
 /** Code Review relay failure; `code` is a ReviewErrorCode. */
+/** `ask` was not allowed to call the brain. */
+export class HeraldAskError extends Error {
+  constructor(readonly reason: 'off' | 'no_provider' | 'budget' | 'offline') {
+    super(reason);
+    this.name = 'HeraldAskError';
+  }
+}
+
+/** Provider errors after which nothing was charged: the request never ran. */
+const FREE_FAILURES: ReadonlySet<LlmErrorCode> = new Set([
+  'unreachable',
+  'auth',
+  'rate_limited',
+  'credit',
+  'overloaded',
+  'bad_request',
+]);
+/** Rough on purpose, and rather too many than too few: about 3 characters each. */
+const roughTokens = (chars: number) => Math.ceil(chars / 3);
+
 export class HeraldRelayError extends Error {
   constructor(
     readonly code:
@@ -2267,6 +2287,72 @@ export class HeraldService {
       );
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /** Could `ask` call the brain now, and who would get the text? */
+  askStatus(): {
+    provider?: string;
+    model?: string;
+    reason: HeraldAskError['reason'] | null;
+  } {
+    if (!this.cfg.featureEnabled || this.disposed) return { reason: 'off' };
+    if (!this.provider) return { reason: 'no_provider' };
+    let provider = 'Anthropic';
+    if (this.cfg.provider !== 'anthropic') {
+      try {
+        provider = new URL(this.cfg.baseUrl ?? '').host; // host only: no login, no path
+      } catch {
+        provider = 'a local server';
+      }
+    }
+    const down = this.skipBrainReason();
+    const reason = down === null ? null : down === 'budget' ? 'budget' : 'offline';
+    return { provider, model: this.provider.model, reason };
+  }
+
+  /**
+   * One question to the brain for another part of the app (theme maker): no
+   * tools, no conversation, nothing logged. Metered and budget-gated like every
+   * other request, and also counted when it fails after the provider has begun:
+   * then by estimate, because a broken-off answer reports no usage.
+   * Throws HeraldAskError (not asked) or the provider's LlmError.
+   */
+  async ask(q: {
+    system: string;
+    text: string;
+    maxTokens: number;
+    signal: AbortSignal;
+  }): Promise<{ text: string; stopReason: LlmStopReason }> {
+    const { reason } = this.askStatus();
+    if (reason) throw new HeraldAskError(reason);
+    let streamed = 0;
+    const estimate = (): LlmUsage => ({
+      inputTokens: roughTokens(q.system.length + q.text.length),
+      outputTokens: roughTokens(streamed),
+    });
+    try {
+      const res = await this.provider!.chat({
+        system: q.system,
+        messages: [{ role: 'user', text: q.text }],
+        tools: [],
+        toolChoice: 'none',
+        maxTokens: q.maxTokens,
+        signal: q.signal,
+        onText: (delta) => {
+          streamed += delta.length;
+        },
+      });
+      const u = res.usage || {};
+      const known = u.inputTokens !== undefined || u.outputTokens !== undefined;
+      this.onUsage(known ? u : estimate());
+      return { text: res.text, stopReason: res.stopReason };
+    } catch (err) {
+      if (!(err instanceof LlmError && FREE_FAILURES.has(err.code))) this.onUsage(estimate());
+      throw err;
+    } finally {
+      // A turn in progress announces it with its own reply.
+      if (!this.busy && !this.disposed) this.flushBudgetNotice();
     }
   }
 

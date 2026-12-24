@@ -19,6 +19,7 @@ import { registerThreadHandlers } from './threads';
 import { registerConnectionHandlers } from './connection';
 import { registerModelHandlers } from './model';
 import { registerPermissionModeHandlers } from './permission-mode';
+import { registerThemeHandlers } from './theme';
 import { wrapInteractionHandlers } from './interaction';
 
 export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHandler> {
@@ -44,6 +45,7 @@ export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHan
     registerConnectionHandlers(ctx),
     registerModelHandlers(ctx),
     registerPermissionModeHandlers(ctx),
+    registerThemeHandlers(ctx),
   ];
   for (const mod of modules) {
     for (const [type, handler] of Object.entries(mod)) {
