@@ -7,6 +7,7 @@ import { initSecureTokens } from './services/secureTokens';
 import { applySafeAreaInsets, initKeyboardHeightListener } from './utils/platform';
 import { installExternalLinkHandler } from './utils/externalLinks';
 import './styles/variables.css';
+import './styles/theme-tokens.css';
 import './styles/global.css';
 import './styles/herald.css';
 import './styles/herald-setup.css';

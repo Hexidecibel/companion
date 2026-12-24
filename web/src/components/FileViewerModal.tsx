@@ -3,7 +3,7 @@ import { connectionManager } from '../services/ConnectionManager';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { isTauriDesktop } from '../utils/platform';
 import hljs from 'highlight.js/lib/core';
-import 'highlight.js/styles/github-dark.css';
+import '../styles/code.css';
 
 // Register common languages
 import typescript from 'highlight.js/lib/languages/typescript';

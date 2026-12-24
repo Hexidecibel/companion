@@ -141,9 +141,9 @@
   background: var(--flair-accent-gradient);
   background-size: var(--flair-accent-size);
   border-color: transparent;
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: var(--flair-chip-glow);
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+  text-shadow: 0 1px 1px rgba(var(--shade-rgb), 0.3);
 }
 
 /* --------------------------------------------------------------------------
@@ -163,7 +163,7 @@
   background-size: var(--flair-accent-size);
   background-position: 0% 0;
   box-shadow: var(--flair-accent-shadow);
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+  text-shadow: 0 1px 1px rgba(var(--shade-rgb), 0.3);
   transition: background-position 0.5s ease, box-shadow 0.3s ease, opacity 0.15s, transform 0.2s;
 }
 
@@ -190,7 +190,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(110deg, transparent 32%, rgba(255, 255, 255, 0.38) 50%, transparent 68%);
+  background: linear-gradient(110deg, transparent 32%, rgba(var(--overlay-rgb), 0.38) 50%, transparent 68%);
   transform: translateX(-120%);
   opacity: var(--flair-sheen);
   transition: transform 0.7s ease;
@@ -277,7 +277,7 @@
   top: 10px;
   bottom: 10px;
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 var(--radius-xs-in) var(--radius-xs-in) 0;
   pointer-events: none;
   background: var(--flair-accent-gradient);
   box-shadow: var(--flair-edge-glow);
