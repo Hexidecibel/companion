@@ -61,6 +61,12 @@
   --card-line: var(--border-color);
   --card-shadow: none;
 
+  /* Accent as a fill under --on-accent (accent-blue itself is also text), and the edges of inputs and buttons */
+  --accent-fill: var(--accent-blue);
+  --accent-fill-hover: var(--accent-blue-hover);
+  --line-control: var(--border-color);
+  --panel-line-control: var(--panel-border);
+
   /* Text on a coloured fill */
   --on-accent: #ffffff;
   --on-status: #ffffff;
@@ -98,9 +104,14 @@
   --status-running-soft: #a7f3d0;
   --status-running-pale: #d1fae5;
   --status-done-rgb: 34, 197, 94;
+  /* Dots: bright in a light theme too, where the text colours are dark */
+  --dot-waiting: var(--accent-amber);
+  --dot-error: var(--accent-red);
+  --dot-done: var(--accent-green);
 
-  /* Overlays: overlay lightens a surface (hover), shade is shadows and backdrops */
+  /* Overlays: overlay lightens a surface (hover), gleam is a highlight on something shiny, shade is shadows and backdrops */
   --overlay-rgb: 255, 255, 255;
+  --gleam-rgb: 255, 255, 255;
   --shade: #000000;
   --shade-rgb: 0, 0, 0;
   --scrim-rgb: 3, 7, 18;
@@ -119,6 +130,7 @@
   --panel-border-rgb: 55, 65, 81;
   --panel-border-strong: #4b5563;
   --panel-border-strong-rgb: 75, 85, 99;
+  --panel-press: var(--panel-border-strong);
   --panel-text-3: #6b7280;
   --panel-text-3-rgb: 107, 114, 128;
   --panel-text-2: #9ca3af;
@@ -133,6 +145,8 @@
   --panel-accent: #3b82f6;
   --panel-accent-rgb: 59, 130, 246;
   --panel-accent-hover: #2563eb;
+  --panel-accent-ink: var(--panel-accent);
+  --panel-on-accent: var(--panel-text);
   --panel-accent-light: #60a5fa;
   --panel-accent-light-rgb: 96, 165, 250;
   --panel-accent-text: #93c5fd;
@@ -163,6 +177,11 @@
   --term-text: #c9d1d9;
   --term-link: #58a6ff;
   --term-link-rgb: 88, 166, 255;
+  /* The terminal may be dark in a light theme, so it has its own state colours */
+  --term-hint: var(--term-text-3);
+  --term-waiting: var(--accent-amber);
+  --term-error: var(--accent-red);
+  --term-running: var(--accent-green);
   --ansi-0: #484f58;
   --ansi-1: #ff7b72;
   --ansi-2: #3fb950;
@@ -208,6 +227,7 @@
   --rv-tone-pill: #1e3a5f;
   --rv-tone-chip-text: #cbd5e1;
   --rv-tone-range: #7f92b0;
+  --rv-tone-num: var(--panel-border-strong);
   --rv-tone-hunk: #93a4bd;
   --rv-tone-hunk-focus: #c7d7f0;
   --rv-tone-add-num: #3f7f68;
@@ -275,4 +295,6 @@
   --herald-hard-from-rgb: 60, 22, 30;
   --herald-hard-to-rgb: 33, 24, 34;
   --herald-hard-text: #e5c7c7;
+  --herald-hold-text: var(--on-status);
+  --herald-hold-fill: var(--status-error);
 }

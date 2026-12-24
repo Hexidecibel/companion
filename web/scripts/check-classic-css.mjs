@@ -6,7 +6,8 @@
  * Every declaration of every stylesheet, in every state and media query (so also
  * hover, focus, disabled, dialogs and screens no screenshot shows), is resolved
  * with the variables of each theme x Flair level and compared with the base.
- * Declarations that are new must be no-ops (NO_OPS). Inline colours in the
+ * Declarations that are new must be no-ops (NO_OPS), except in rules that only
+ * match below .theme-custom, which the classic themes never have. Inline colours in the
  * components are compared the same way. Exit 1 on any difference.
  */
 import { execFileSync } from 'node:child_process';
@@ -98,6 +99,16 @@ for (const files of [base, now]) {
   }
 }
 
+/** Local names with one value everywhere (--h-border, --rv-text) are aliases: looked through. */
+const aliases = new Map();
+for (const files of [base, now]) {
+  const values = new Map();
+  for (const root of files.values()) {
+    root.walkDecls(/^--/, (d) => { if (local.has(d.prop)) values.set(d.prop, (values.get(d.prop) ?? new Set()).add(d.value)); });
+  }
+  aliases.set(files, new Map([...values].filter(([, v]) => v.size === 1).map(([n, v]) => [n, [...v][0]])));
+}
+
 const UNSET = '<unset>';
 function resolve(value, env) {
   let out = '';
@@ -163,7 +174,7 @@ base.get('global.css').walkRules('body', (r) => r.walkDecls('font-family', (d) =
 const problems = new Set();
 const additions = new Set();
 let compared = 0;
-const envs = THEMES.flatMap((t) => FLAIRS.map((f) => ({ id: `${t}/${f}`, base: rootEnv(base, t, f), now: rootEnv(now, t, f) })));
+const envs = THEMES.flatMap((t) => FLAIRS.map((f) => ({ id: `${t}/${f}`, base: new Map([...aliases.get(base), ...rootEnv(base, t, f)]), now: new Map([...aliases.get(now), ...rootEnv(now, t, f)]) })));
 
 for (const [file, was] of base) {
   const is = now.get(file);
@@ -198,7 +209,9 @@ for (const [file, root] of now) {
   if (base.has(file)) continue;
   for (const [key, decls] of flatten(root)) if (key !== ':root') decls.forEach((x) => added(file, key, x));
 }
+function customOnly(key) { return key.split(' { ').pop().split(',').every((s) => /\.theme-custom(?![\w-])/.test(s)); }
 function added(file, key, d) {
+  if (customOnly(key)) return;
   const values = new Set(envs.map((e) => computed(d.prop, d.value, e.now)));
   const heading = d.prop === 'font-family' && key === 'h1, h2, h3' && [...values].every((v) => v === computed('font-family', bodyFont, envs[0].base));
   if (heading || [...values].every((v) => NO_OPS[d.prop]?.includes(v))) additions.add(`${file}: ${key} { ${d.prop}: ${d.value} }`);

@@ -241,7 +241,7 @@ h1, h2, h3 {
   width: 100%;
   padding: 14px 16px;
   background-color: var(--bg-primary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-lg);
   color: var(--text-primary);
   font-size: 15px;
@@ -655,7 +655,7 @@ h1, h2, h3 {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-size: 11px;
   font-weight: 700;
@@ -677,7 +677,7 @@ h1, h2, h3 {
 }
 
 .status-dot-green {
-  background-color: var(--accent-green);
+  background-color: var(--dot-done);
 }
 
 .status-dot-blue {
@@ -689,7 +689,7 @@ h1, h2, h3 {
 }
 
 .status-dot-red {
-  background-color: var(--accent-red);
+  background-color: var(--dot-error);
 }
 
 .status-dot-pulse {
@@ -742,7 +742,7 @@ h1, h2, h3 {
 }
 
 .sidebar-font-btn.active {
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -955,7 +955,7 @@ h1, h2, h3 {
   height: 36px;
   border-radius: 50%;
   border: none;
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   color: var(--on-accent);
   cursor: pointer;
   display: flex;
@@ -968,7 +968,7 @@ h1, h2, h3 {
 }
 
 .scroll-to-bottom-btn:hover {
-  background: var(--accent-blue-hover);
+  background: var(--accent-fill-hover);
   color: var(--on-accent);
 }
 
@@ -1263,7 +1263,7 @@ h1, h2, h3 {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: var(--bg-secondary);
   color: var(--text-muted);
   font-size: 10px;
@@ -1346,7 +1346,7 @@ h1, h2, h3 {
   top: 4px;
   right: 4px;
   background: rgba(var(--overlay-rgb), 0.1);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-muted);
   font-size: 11px;
   padding: 2px 6px;
@@ -1442,7 +1442,7 @@ h1, h2, h3 {
 .msg-option-btn {
   background: var(--bg-tertiary);
   color: var(--text-primary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-md);
   padding: 6px 14px;
   font-size: 13px;
@@ -1489,8 +1489,8 @@ h1, h2, h3 {
 }
 
 .msg-option-btn.always:hover {
-  background: var(--accent-blue);
-  border-color: var(--accent-blue);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -1755,7 +1755,7 @@ h1, h2, h3 {
 .input-bar-textarea {
   flex: 1;
   background-color: var(--bg-primary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-lg);
   padding: 10px 14px;
   color: var(--text-primary);
@@ -1812,7 +1812,7 @@ h1, h2, h3 {
 .sidebar-new-session-btn {
   margin-left: auto;
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   font-size: 14px;
   font-weight: 600;
@@ -1835,7 +1835,7 @@ h1, h2, h3 {
 
 .sidebar-tmux-btn {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 700;
@@ -2014,7 +2014,7 @@ h1, h2, h3 {
   gap: 6px;
   padding: 8px 12px;
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
   font-size: 13px;
@@ -2053,7 +2053,7 @@ h1, h2, h3 {
   height: 18px;
   padding: 0 6px;
   border-radius: var(--radius-lg-in);
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-size: 11px;
   font-weight: 700;
@@ -2120,7 +2120,7 @@ h1, h2, h3 {
   min-width: 0;
   padding: 8px 10px;
   background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-family: var(--font-mono);
@@ -2148,7 +2148,7 @@ h1, h2, h3 {
   flex-shrink: 0;
   width: 36px;
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-md);
   color: var(--text-secondary);
   font-size: 16px;
@@ -2229,7 +2229,7 @@ h1, h2, h3 {
 
 .new-session-recent-card:hover:not(:disabled) {
   background: var(--bg-tertiary);
-  border-color: var(--border-color);
+  border-color: var(--line-control);
 }
 
 .new-session-recent-card:active:not(:disabled) {
@@ -2356,7 +2356,7 @@ h1, h2, h3 {
   flex-shrink: 0;
   padding: 4px 10px;
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-md);
   color: var(--text-secondary);
   font-size: 12px;
@@ -2910,7 +2910,7 @@ html {
 
 .msg-tools-toggle {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
@@ -3361,7 +3361,7 @@ html {
 
 .dispatch-show-all {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   font-size: 12px;
   padding: 4px 12px;
@@ -3532,7 +3532,7 @@ html {
 
 .msg-artifact-btn {
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--accent-blue);
   padding: 4px 12px;
   border-radius: var(--radius-sm);
@@ -3572,7 +3572,7 @@ html {
 .file-viewer-back-btn {
   flex-shrink: 0;
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-sm);
   color: var(--accent-blue);
   font-size: 16px;
@@ -3991,7 +3991,7 @@ html {
 
 .md-code-copy-btn {
   background: rgba(var(--overlay-rgb), 0.08);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-muted);
   font-size: 11px;
   padding: 2px 8px;
@@ -4310,7 +4310,7 @@ html {
 .search-bar-input {
   flex: 1;
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-xs);
   color: var(--text-primary);
   font-size: 13px;
@@ -4333,7 +4333,7 @@ html {
 
 .search-bar-nav {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   font-size: 10px;
   padding: 4px 6px;
@@ -4518,7 +4518,7 @@ html {
 
 .file-tab-close-all {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-muted);
   font-size: 10px;
   font-weight: 600;
@@ -4650,7 +4650,7 @@ html {
 
 .conversation-search-back {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
@@ -4868,7 +4868,7 @@ html {
   width: 100%;
   padding: 8px 10px;
   background-color: var(--bg-primary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-family: var(--font-mono);
@@ -5161,7 +5161,7 @@ html {
   text-align: left;
   background: var(--bg-tertiary);
   color: var(--text-primary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-md);
   cursor: pointer;
   font-size: 14px;
@@ -5197,7 +5197,7 @@ html {
 }
 
 .live-auq-option.checked .live-auq-mark {
-  color: var(--panel-accent);
+  color: var(--panel-accent-ink);
 }
 
 .live-auq-text {
@@ -5221,7 +5221,7 @@ html {
 }
 
 .live-auq-more {
-  color: var(--panel-accent);
+  color: var(--panel-accent-ink);
   cursor: pointer;
 }
 
@@ -5246,7 +5246,7 @@ html {
   min-height: 40px;
   padding: 8px 10px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 14px;
@@ -5266,7 +5266,7 @@ html {
   border-radius: var(--radius-md);
   font-size: 14px;
   cursor: pointer;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: var(--bg-tertiary);
   color: var(--text-primary);
 }
@@ -5395,8 +5395,8 @@ html {
 }
 
 .msg-option-btn.selected {
-  background-color: var(--accent-blue);
-  border-color: var(--accent-blue);
+  background-color: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -5430,7 +5430,7 @@ html {
 
 .question-block-other-toggle {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-muted);
   border-radius: var(--radius-md);
   padding: 6px 14px;
@@ -5454,7 +5454,7 @@ html {
   flex: 1;
   padding: 6px 10px;
   background-color: var(--bg-primary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: 13px;
@@ -5512,7 +5512,7 @@ html {
 
 .tool-card-copy-btn {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-muted);
   font-size: 10px;
   font-weight: 600;
@@ -5764,7 +5764,7 @@ html {
   width: 18px;
   height: 18px;
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: 50%;
   color: var(--text-secondary);
   font-size: 10px;
@@ -5826,7 +5826,7 @@ html {
   width: 18px;
   height: 18px;
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: 50%;
   color: var(--text-secondary);
   font-size: 10px;
@@ -5992,7 +5992,7 @@ html {
   font-weight: 600;
   padding: 2px 8px;
   border-radius: var(--radius-lg);
-  color: var(--on-accent);
+  color: var(--on-status);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -6091,7 +6091,7 @@ html {
 }
 
 .notif-toggle input:checked + .notif-toggle-slider {
-  background-color: var(--accent-blue);
+  background-color: var(--accent-fill);
 }
 
 .notif-toggle input:checked + .notif-toggle-slider::before {
@@ -6113,7 +6113,7 @@ html {
 .notif-input,
 .notif-select {
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 13px;
@@ -6158,7 +6158,7 @@ html {
 
 .notif-time-input {
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 13px;
@@ -6299,15 +6299,15 @@ html {
   flex: 1;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: transparent;
   color: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 .settings-bell-row button[aria-pressed='true'] {
-  background: var(--accent-blue);
-  border-color: var(--accent-blue);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -6376,7 +6376,7 @@ html {
 
 .terminal-toolbar-btn.active {
   background-color: rgba(var(--status-waiting-rgb), 0.15);
-  color: var(--accent-amber);
+  color: var(--term-waiting);
   border-color: rgba(var(--status-waiting-rgb), 0.3);
 }
 
@@ -6422,7 +6422,7 @@ html {
 .terminal-error {
   padding: 6px 12px;
   font-size: 12px;
-  color: var(--accent-red);
+  color: var(--term-error);
   background: rgba(var(--status-error-rgb), 0.1);
   flex-shrink: 0;
 }
@@ -6509,12 +6509,12 @@ html {
 
 .ssh-command-copy.copied {
   background-color: rgba(var(--status-running-rgb), 0.2);
-  color: var(--accent-green);
+  color: var(--term-running);
 }
 
 .ssh-command-hint {
   font-size: 11px;
-  color: var(--term-text-3);
+  color: var(--term-hint);
   font-style: italic;
 }
 
@@ -6915,7 +6915,7 @@ html {
 
 .workgroup-panel-confirm-no {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   border-radius: var(--radius-xs);
   padding: 4px 12px;
@@ -7048,7 +7048,7 @@ html {
 
 .worker-card-option-btn {
   background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-primary);
   border-radius: var(--radius-xs);
   padding: 4px 10px;
@@ -7071,7 +7071,7 @@ html {
 .worker-card-custom-input input {
   flex: 1;
   background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-primary);
   border-radius: var(--radius-xs);
   padding: 4px 8px;
@@ -7160,7 +7160,7 @@ html {
 
 /* Green status dot for completed workers in sidebar */
 .status-dot-green {
-  background-color: var(--accent-green);
+  background-color: var(--dot-done);
 }
 
 /* ========================================
@@ -7249,7 +7249,7 @@ html {
 }
 
 .settings-font-btn.active {
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -7265,7 +7265,7 @@ html {
 
 .settings-action-btn {
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--accent-blue);
   font-size: 12px;
   font-weight: 600;
@@ -7296,7 +7296,7 @@ html {
 
 .settings-toggle-btn {
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   padding: 4px 14px;
   border-radius: var(--radius-sm);
@@ -7457,7 +7457,7 @@ html {
 }
 
 .flair-seg-btn.active {
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -7540,7 +7540,7 @@ html {
 /* 16px: iOS zooms the page when a smaller input takes the focus. */
 .confirm-dialog-input {
   background-color: var(--panel-bg);
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   border-radius: var(--radius-md);
   box-sizing: border-box;
   color: var(--panel-text);
@@ -7566,7 +7566,7 @@ html {
 
 .confirm-dialog-btn {
   background-color: var(--panel-border);
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   border-radius: var(--radius-md);
   color: var(--panel-text);
   cursor: pointer;
@@ -7593,7 +7593,7 @@ html {
 .confirm-dialog-btn-danger {
   background-color: var(--status-error);
   border-color: var(--status-error);
-  color: var(--on-accent);
+  color: var(--on-status);
 }
 
 .context-menu {
@@ -8135,7 +8135,7 @@ html {
 .mobile-server-new-btn,
 .mobile-server-tmux-btn {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
@@ -8153,7 +8153,7 @@ html {
 
 .mobile-server-toggle-btn {
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
@@ -8357,7 +8357,7 @@ html {
 }
 
 .mobile-add-server-btn {
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   color: var(--on-accent);
   border: none;
   border-radius: var(--radius-lg);
@@ -8372,7 +8372,7 @@ html {
   width: 100%;
   padding: 14px;
   background: none;
-  border: 1px dashed var(--border-color);
+  border: 1px dashed var(--line-control);
   border-radius: var(--radius-xl);
   color: var(--text-muted);
   font-size: 14px;
@@ -8442,7 +8442,7 @@ html {
   width: 100%;
   padding: 8px 12px;
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 14px;
@@ -8465,7 +8465,7 @@ html {
 .skill-category-btn {
   padding: 4px 10px;
   border-radius: var(--radius-xl);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
@@ -8475,8 +8475,8 @@ html {
 }
 
 .skill-category-btn.active {
-  background: var(--accent-blue);
-  border-color: var(--accent-blue);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -8498,7 +8498,7 @@ html {
   font-size: 12px;
   padding: 3px 10px;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   background: var(--panel-card);
   color: var(--panel-text-2);
   cursor: pointer;
@@ -8506,7 +8506,7 @@ html {
 
 .skill-target-btn.active {
   background: var(--panel-accent);
-  color: var(--panel-text);
+  color: var(--panel-on-accent);
   border-color: var(--panel-accent);
 }
 
@@ -8626,13 +8626,13 @@ html {
 }
 
 .skill-card-btn-install {
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
 .skill-card-btn-remove {
   background: transparent;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
 }
 
@@ -8741,7 +8741,7 @@ html {
 
 .input-bar-esc-btn {
   padding: 4px 8px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-xs);
   background: var(--bg-tertiary);
   color: var(--text-secondary);
@@ -8902,7 +8902,7 @@ html {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: var(--bg-secondary);
   color: var(--text-muted);
   font-size: 11px;
@@ -8989,7 +8989,7 @@ html {
   gap: 12px;
   padding: 12px 16px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: var(--bg-secondary);
   cursor: pointer;
   text-align: left;
@@ -9206,7 +9206,7 @@ html {
 
 .wizard-footer .btn-secondary {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
   padding: 8px 16px;
   border-radius: var(--radius-sm);
@@ -10037,7 +10037,7 @@ button.status-line-main {
 }
 
 .update-banner-action {
-  background: var(--accent-blue);
+  background: var(--accent-fill);
   border: none;
   color: var(--on-accent);
   padding: 5px 12px;
@@ -10064,7 +10064,7 @@ button.status-line-main {
 
 .update-banner-action--secondary {
   background: transparent;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   color: var(--text-primary);
 }
 
@@ -10110,7 +10110,7 @@ button.status-line-main {
 .input-bar-unsent-btn {
   flex-shrink: 0;
   background: transparent;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   border-radius: var(--radius-sm);
   color: inherit;
   font-size: 12px;
@@ -10162,7 +10162,7 @@ button.status-line-main {
 .new-session-agent-btn {
   padding: 4px 12px;
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
   font-size: 12px;
@@ -10353,7 +10353,7 @@ button.status-line-main {
   min-width: 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 16px;
@@ -10443,11 +10443,11 @@ button.status-line-main {
 .trust-card-btn-yes {
   background: var(--panel-accent);
   border: 1px solid var(--panel-accent);
-  color: var(--panel-text);
+  color: var(--panel-on-accent);
 }
 .trust-card-btn-no {
   background: transparent;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   color: var(--panel-text);
 }
 .trust-card-hint {
@@ -10544,7 +10544,7 @@ button.status-line-main {
   gap: 4px;
   margin-left: 4px;
   padding: 0 6px;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   border-radius: var(--radius-pill);
   background: var(--panel-card);
   color: var(--panel-text-2);
@@ -10655,7 +10655,7 @@ button.status-line-main {
   justify-content: space-between;
   align-items: center;
   padding: 10px 12px;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   border-radius: var(--radius-md);
   background: var(--panel-card);
   color: var(--panel-text);
@@ -10696,7 +10696,7 @@ button.status-line-main {
   padding: 0;
   border: none;
   background: none;
-  color: var(--panel-accent);
+  color: var(--panel-accent-ink);
   font-size: 12px;
   cursor: pointer;
 }
@@ -10715,7 +10715,7 @@ button.status-line-main {
 }
 .model-sheet-actions .btn-secondary {
   padding: 8px 14px;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--panel-text);
@@ -10724,7 +10724,7 @@ button.status-line-main {
 .new-session-model-select {
   padding: 4px 8px;
   background: var(--panel-card);
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   border-radius: var(--radius-sm);
   color: var(--panel-text);
   font-size: 12px;
@@ -10895,7 +10895,7 @@ button.status-line-main {
   min-width: 32px;
   height: 32px;
   padding: 0 6px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-secondary);

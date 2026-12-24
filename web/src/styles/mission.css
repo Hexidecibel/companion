@@ -156,7 +156,7 @@
 }
 .mission-tile__dot--working { background: var(--accent-blue); }
 .mission-tile__dot--waiting {
-  background: var(--accent-amber);
+  background: var(--dot-waiting);
   animation: mission-dot-pulse 1.8s ease-in-out infinite;
 }
 @keyframes mission-dot-pulse {

@@ -35,7 +35,7 @@
   font-weight: 700;
   text-align: center;
 }
-.agents-nav__badge--alert { background: var(--status-error); color: var(--on-accent); }
+.agents-nav__badge--alert { background: var(--status-error); color: var(--on-status); }
 
 /* --- Page shell --- */
 .agents-page {
@@ -160,7 +160,7 @@
 .agents-open-btn {
   flex: 0 0 auto;
   background: var(--panel-card);
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-line-control);
   border-radius: var(--radius-sm);
   color: var(--panel-text);
   font-size: 12px;
@@ -188,7 +188,7 @@
   font-size: 11px;
   line-height: 1;
 }
-.agents-dot--running { color: var(--panel-accent); }
+.agents-dot--running { color: var(--panel-accent-ink); }
 .agents-dot--waiting { color: var(--panel-accent-light); }
 .agents-dot--stuck { color: var(--status-waiting); font-weight: 800; }
 .agents-dot--done { color: var(--status-running); }

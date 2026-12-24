@@ -277,7 +277,7 @@
   height: 32px;
   padding: 0 13px;
   border-radius: var(--radius-lg-in);
-  border: 1px solid var(--rv-border);
+  border: 1px solid var(--panel-line-control);
   background: var(--rv-card);
   color: var(--rv-text);
   font: inherit;
@@ -647,7 +647,7 @@
   padding: 0;
   border: 0;
   background: var(--rv-gutter);
-  color: var(--panel-border-strong);
+  color: var(--rv-tone-num);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -722,7 +722,7 @@
   height: 28px;
   padding: 0 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--rv-border);
+  border: 1px solid var(--panel-line-control);
   background: var(--rv-bg);
   color: var(--rv-text);
   font: inherit;
@@ -737,7 +737,7 @@
   height: 34px;
   padding: 0 12px;
   border-radius: var(--radius-lg-in);
-  border: 1px dashed var(--rv-border);
+  border: 1px dashed var(--panel-line-control);
   background: transparent;
   color: var(--rv-text-2);
   font: inherit;
@@ -917,7 +917,7 @@
   height: 24px;
   padding: 0 9px 0 6px;
   border-radius: var(--radius-md-in);
-  border: 1px solid var(--rv-border);
+  border: 1px solid var(--panel-line-control);
   background: var(--rv-card);
   color: var(--rv-text);
   font-family: var(--rv-mono);
@@ -1040,7 +1040,7 @@
   margin: 2px 16px 0;
   padding: 9px 10px;
   border-radius: var(--radius-lg-in);
-  border: 1px solid var(--rv-border);
+  border: 1px solid var(--panel-line-control);
   background: var(--rv-bg);
   color: var(--rv-text);
   font: inherit;
@@ -1113,8 +1113,8 @@
 
 /* ---------- Herald inbox: risky-change chips ---------- */
 
-.herald-chip.herald-chip--review-high { --chip: var(--status-error); --chip-rgb: 239, 68, 68; }
-.herald-chip.herald-chip--review-medium { --chip: var(--status-waiting); --chip-rgb: 245, 158, 11; }
+.herald-chip.herald-chip--review-high { --chip: var(--status-error); --chip-rgb: var(--status-error-rgb); }
+.herald-chip.herald-chip--review-medium { --chip: var(--status-waiting); --chip-rgb: var(--status-waiting-rgb); }
 .herald-chip__review {
   flex-shrink: 0;
   padding: 1px 6px;

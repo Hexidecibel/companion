@@ -190,7 +190,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(110deg, transparent 32%, rgba(var(--overlay-rgb), 0.38) 50%, transparent 68%);
+  background: linear-gradient(110deg, transparent 32%, rgba(var(--gleam-rgb), 0.38) 50%, transparent 68%);
   transform: translateX(-120%);
   opacity: var(--flair-sheen);
   transition: transform 0.7s ease;
@@ -314,7 +314,7 @@
 
 :root[data-flair]:not([data-flair="off"]) .status-dot-waiting {
   position: relative;
-  background-color: var(--accent-amber);
+  background-color: var(--dot-waiting);
   animation: none;
   box-shadow: var(--flair-glow-waiting);
 }

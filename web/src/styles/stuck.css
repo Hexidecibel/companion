@@ -121,7 +121,7 @@
   height: 28px;
   padding: 0 11px;
   border-radius: var(--radius-md-in);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: rgba(var(--overlay-rgb), 0.03);
   color: var(--text-primary);
   font-size: 12px;
@@ -151,7 +151,7 @@
   height: 26px;
   padding: 0 6px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-control);
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 12px;
@@ -164,7 +164,7 @@
 .stuck-settings__error { color: var(--status-error-text); margin-top: 6px; }
 
 /* Herald inbox chip for a stuck session */
-.herald-chip.herald-chip--stuck { --chip: var(--status-waiting); --chip-rgb: 245, 158, 11; }
+.herald-chip.herald-chip--stuck { --chip: var(--status-waiting); --chip-rgb: var(--status-waiting-rgb); }
 .herald-chip__stuck {
   flex-shrink: 0;
   padding: 1px 6px;
@@ -177,8 +177,8 @@
 }
 
 /* Herald inbox chips: a turn that ended on an error, a device that wants to pair */
-.herald-chip.herald-chip--error { --chip: var(--status-error); --chip-rgb: 239, 68, 68; }
-.herald-chip.herald-chip--pairing { --chip: var(--panel-accent); --chip-rgb: 59, 130, 246; }
+.herald-chip.herald-chip--error { --chip: var(--status-error); --chip-rgb: var(--status-error-rgb); }
+.herald-chip.herald-chip--pairing { --chip: var(--panel-accent); --chip-rgb: var(--panel-accent-rgb); }
 .herald-chip__error,
 .herald-chip__pairing {
   flex-shrink: 0;

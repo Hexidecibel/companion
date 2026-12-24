@@ -112,7 +112,7 @@ export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalCho
                 height: 18,
                 borderRadius: 'var(--radius-xs)',
                 background: 'var(--panel-accent)',
-                color: 'var(--panel-text)',
+                color: 'var(--panel-on-accent)',
                 fontSize: 11,
                 fontWeight: 600,
                 display: 'inline-flex',

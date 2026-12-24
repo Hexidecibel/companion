@@ -293,7 +293,7 @@
   text-align: left;
   cursor: pointer;
 }
-.hs-toggle:hover { border-color: var(--h-border); }
+.hs-toggle:hover { border-color: var(--panel-line-control); }
 .hs-toggle > span:first-child { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .hs-toggle__label { font-size: 13.5px; font-weight: 600; }
 .hs-toggle__hint { font-size: 12px; line-height: 1.4; color: var(--h-text-3); }
@@ -761,7 +761,7 @@
   height: 28px;
   padding: 0 11px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--h-border);
+  border: 1px solid var(--panel-line-control);
   background: transparent;
   color: var(--panel-text-body);
   font-size: 12.5px;
