@@ -63,7 +63,7 @@ const SESSION = 'orchard';
 const SPECS = new Map(list(opt.spec, []).flatMap((f) => JSON.parse(readFileSync(resolve(f), 'utf8'))).map((s) => [s.id, s]));
 
 const jobs = [];
-for (const screen of list(opt.screen, Object.keys(SCREENS))) {
+for (const screen of list(opt.screen, Object.keys(SCREENS).filter((s) => !SCREENS[s].extra))) {
   if (!SCREENS[screen]) throw new Error(`unknown screen: ${screen}`);
   for (const size of list(opt.size, Object.keys(SIZES))) {
     if (!SIZES[size]) throw new Error(`unknown size: ${size}`);

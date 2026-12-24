@@ -11,6 +11,7 @@ import { IosTestflightBanner } from './components/IosTestflightBanner';
 import { CommandPalette, CommandAction } from './components/CommandPalette';
 import { PairingHost } from './components/PairingHost';
 import { SetupHost } from './components/setup/SetupHost';
+import { ThemeStudioHost } from './components/themes/ThemeStudioHost';
 import { BackExitHint } from './components/BackExitHint';
 import { useBackLayer } from './hooks/useBackLayer';
 import { BACK_LEVEL, isNativeBackActive } from './services/backStack';
@@ -105,6 +106,8 @@ export function App() {
     });
   }, []);
 
+  useEffect(() => eventBus.on('go-dashboard', () => setScreen({ name: 'dashboard' })), []);
+
   const focusInput = useCallback(() => {
     const textarea = document.querySelector('.input-bar-textarea') as HTMLTextAreaElement | null;
     textarea?.focus();
@@ -131,6 +134,12 @@ export function App() {
       label: 'Go to Settings',
       icon: '\u2731',
       execute: () => navigateTo('settings'),
+    },
+    {
+      id: 'themes',
+      label: 'Themes',
+      icon: '\u25D0',
+      execute: () => eventBus.emit('open-themes', {}),
     },
     {
       id: 'notifications',
@@ -205,6 +214,7 @@ export function App() {
             <IosTestflightBanner />
             <PairingHost />
             <SetupHost />
+            <ThemeStudioHost />
             <BackExitHint />
 
             {showCommandPalette && (

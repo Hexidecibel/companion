@@ -17,6 +17,10 @@ fi
 export PLAYWRIGHT_CORE NODE_ENV=development
 # "--textures [dir]": paint every texture and compare it with what the contrast tests assume; try the theme lab.
 if [ "${1:-}" = --textures ]; then shift; exec node "$ROOT/web/e2e/theme-shots/texture-check.mjs" "$@"; fi
+# "--sheet out.png ...": contact sheets of the hand-made or of endless themes (options in sheet.mjs).
+if [ "${1:-}" = --sheet ]; then shift; exec node "$ROOT/web/e2e/theme-shots/sheet.mjs" "$@"; fi
+# "--gallery [dir]": use the gallery and try-on like a person, measure speed and memory.
+if [ "${1:-}" = --gallery ]; then shift; exec node "$ROOT/web/e2e/theme-shots/gallery-check.mjs" "$@"; fi
 # "--ref" alone means the default folder.
 args=()
 while [ $# -gt 0 ]; do

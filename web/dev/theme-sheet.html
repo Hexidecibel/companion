@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" data-flair="full">
+<head>
+  <meta charset="UTF-8">
+  <title>Theme sheet</title>
+  <style>
+    html, body { height: auto !important; overflow: visible !important; position: static !important; }
+    body { background: rgb(128, 128, 128) !important; }
+    #sheet { display: grid; gap: 14px 12px; padding: 12px; }
+    .cell { min-width: 0; font: 12px/16px sans-serif; color: rgb(0, 0, 0); }
+    .cell p { margin: 3px 0 0; white-space: nowrap; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <!-- Contact sheets for judging taste: bin/theme-shots --sheet. Only served by "npm run dev". ?presets or ?seed=1&from=0&count=30&cols=5&filter=neon -->
+  <div id="sheet"></div>
+  <script type="module" src="./theme-sheet.tsx"></script>
+</body>
+</html>

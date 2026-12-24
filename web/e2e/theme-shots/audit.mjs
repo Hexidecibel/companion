@@ -5,6 +5,7 @@
  * texture and glow with every colour in them. Returns what is below its minimum
  * (4.5:1; 3:1 for muted text, line numbers and the two terminal blacks; no rule for backgrounds a terminal program chose).
  */
+/** Pictures of classic themes in the gallery (.tc[data-classic]) show those themes' own colours, which are frozen: left out. */
 export function auditContrast() {
   const parse = (s) => {
     const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[,/ ]+([\d.]+))?\)/.exec(s);
@@ -103,7 +104,7 @@ export function auditClipped() {
   while (walker.nextNode()) {
     const node = walker.currentNode;
     const el = node.parentElement;
-    if (!node.nodeValue.trim() || !el || /^(SCRIPT|STYLE|OPTION)$/.test(el.tagName) || el.closest('.sr-only')) continue;
+    if (!node.nodeValue.trim() || !el || /^(SCRIPT|STYLE|OPTION)$/.test(el.tagName) || el.closest('.sr-only, .sr-status, .tc[data-classic]')) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const box = range.getBoundingClientRect();

@@ -1,0 +1,84 @@
+/**
+ * "Yours": themes kept on this device, newest first, as full specs. Never as a
+ * seed: a later version may draw another theme from it.
+ */
+import { KEPT_THEMES_KEY } from '../services/storageKeys';
+import { syncToStore } from '../services/persistentStorage';
+import { validateSpec, type ThemeSpec } from './spec';
+
+export const MAX_KEPT = 30;
+
+export function loadKept(): ThemeSpec[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(KEPT_THEMES_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(list)) return [];
+    const ids = new Set<string>();
+    return list.slice(0, MAX_KEPT * 2).map(validateSpec)
+      .filter((s): s is ThemeSpec => !!s && s.id.startsWith('c-') && !ids.has(s.id) && !!ids.add(s.id)).slice(0, MAX_KEPT);
+  } catch {
+    return [];
+  }
+}
+
+function save(list: ThemeSpec[]): boolean {
+  const text = JSON.stringify(list);
+  try {
+    localStorage.setItem(KEPT_THEMES_KEY, text);
+  } catch {
+    return false; // full or blocked
+  }
+  syncToStore(KEPT_THEMES_KEY, text);
+  return true;
+}
+
+/** Same look, same id: keeping it twice does nothing. The name is not part of the look. */
+export function keptId(spec: ThemeSpec): string {
+  const { id: _id, name: _name, description: _description, ...look } = validateSpec(spec) ?? spec;
+  const text = JSON.stringify(look);
+  let a = 2166136261;
+  let b = 5381;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+    b = (Math.imul(b, 33) + text.charCodeAt(i)) | 0;
+  }
+  return `c-${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
+export type KeepResult = 'kept' | 'already' | 'full' | 'failed';
+
+/** Puts a theme in the list. `spec` is the copy to use from now on (its id is the kept one), whatever the result. */
+export function keepTheme(input: ThemeSpec): { result: KeepResult; spec: ThemeSpec } {
+  const spec = { ...input, id: keptId(input) };
+  const list = loadKept();
+  const old = list.find((s) => s.id === spec.id);
+  if (old) return { result: 'already', spec: old };
+  if (list.length >= MAX_KEPT) return { result: 'full', spec };
+  return { result: save([spec, ...list]) ? 'kept' : 'failed', spec };
+}
+
+/** Returns what was removed and where it was, for undo. */
+export function removeKept(id: string): { spec: ThemeSpec; at: number } | null {
+  const list = loadKept();
+  const at = list.findIndex((s) => s.id === id);
+  if (at < 0) return null;
+  const [spec] = list.splice(at, 1);
+  return save(list) ? { spec, at } : null;
+}
+
+export function restoreKept({ spec, at }: { spec: ThemeSpec; at: number }): boolean {
+  const list = loadKept();
+  if (list.some((s) => s.id === spec.id)) return true;
+  if (list.length >= MAX_KEPT) return false;
+  list.splice(at, 0, spec);
+  return save(list);
+}
+
+/** False when the name is empty or the theme is gone. */
+export function renameKept(id: string, name: string): boolean {
+  const list = loadKept();
+  const at = list.findIndex((s) => s.id === id);
+  const next = at < 0 ? null : validateSpec({ ...list[at], name });
+  if (!next) return false;
+  list[at] = next;
+  return save(list);
+}

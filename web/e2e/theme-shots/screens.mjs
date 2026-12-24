@@ -39,7 +39,14 @@ export const SCREENS = {
   diff: { file: FILE_PATHS.diff, open: openFile, ready: ['.file-viewer-diff-line.added'] },
   settings: {
     async open(page, { mobile }) { await page.locator(mobile ? '.mobile-settings-btn' : '.sidebar-settings-btn').click(); },
-    ready: ['.theme-selector-grid', 'text=Garden tablet'], heights: { 390: 2900, 1280: 2700 },
+    ready: ['.ts-now .tc-btn', 'text=Garden tablet'], heights: { 390: 2900, 1280: 2700 },
+  },
+  // extra: only when asked for by name (they are not in the reference folder).
+  gallery: { extra: true, open: openGallery, ready: ['.tg-card .tc-btn'], heights: { 390: 1700, 1280: 1200 } },
+  trying: {
+    extra: true,
+    async open(page, size) { await openGallery(page, size); await page.locator('.tg-card', { hasText: 'Contour' }).click(); await page.locator('.tb').waitFor(); },
+    ready: ['.tb-buttons', 'text=lighthouse'],
   },
   herald: {
     query: '?heraldDemo=1',
@@ -49,6 +56,12 @@ export const SCREENS = {
     ready: ['text=Two sessions are waiting on you'], heights: { 390: 1700, 1280: 1500 },
   },
 };
+
+async function openGallery(page, size) {
+  await SCREENS.settings.open(page, size);
+  await page.getByRole('button', { name: 'All themes' }).click();
+  await page.locator('.tg-card').first().waitFor();
+}
 
 async function openFile(page, size) {
   await openSession(page, size);

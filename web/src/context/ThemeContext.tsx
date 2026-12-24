@@ -43,7 +43,7 @@ interface ThemeContextValue {
   custom: ThemeSpec | null;
   /** Choose and save a compiled theme. Input is validated; false = not valid or it could not be loaded, nothing changed. */
   setCustomTheme: (spec: unknown) => Promise<boolean>;
-  /** Show a theme without saving it; null goes back to the saved one. */
+  /** Show a theme (a spec, or the id of a classic one) without saving it; null goes back to the saved one. */
   previewTheme: (spec: unknown) => Promise<boolean>;
   presets: ThemePreset[];
   flair: FlairLevel;
@@ -185,6 +185,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (mine) return !!(await show(mine));
       showClassic(id);
       return true;
+    }
+    if (typeof input === 'string') {
+      const known = THEME_PRESETS.some(p => p.id === input);
+      if (known) showClassic(input);
+      return known;
     }
     const spec = validateSpec(input);
     return !!spec && !!(await show(spec));

@@ -43,6 +43,26 @@ export const NEAR_DEGREES = 25;
 /** Below this chroma a colour is a grey: its hue says nothing. */
 const GREY = 0.035;
 
+/**
+ * The page glow is three soft lights in different places (bg-glow in
+ * flairTokens.ts), so they never add up in full. Each entry: the share of
+ * spark, second accent and accent at one spot; only spots no other spot beats.
+ */
+const GLOW_SPOTS: [number, number, number][] = (() => {
+  const lights = [[56, 80, 52, 30, 0.74], [76, 36, 44, 30, 0.72], [30, 22, 48, 34, 0.72]];
+  let best: [number, number, number][] = [];
+  for (let y = 0; y <= 100; y += 1.5) {
+    for (let x = 0; x <= 100; x += 1.5) {
+      const p = lights.map(([cx, cy, rx, ry, end]) => Math.min(1, 1.03 * Math.max(0, 1 - Math.hypot((x - cx) / rx, (y - cy) / ry) / end))) as [number, number, number];
+      if (best.some((q) => q.every((v, i) => v >= p[i]))) continue;
+      best = best.filter((q) => !p.every((v, i) => v >= q[i]));
+      best.push(p);
+    }
+  }
+  // Nearly the same spot twice says nothing new.
+  return best.filter((p, i) => !best.slice(0, i).some((q) => q.every((v, k) => Math.abs(v - p[k]) < 0.06)));
+})();
+
 const RADII = { '2xs': 2, 'xs-in': 3, xs: 4, 'sm-in': 5, sm: 6, 'md-in': 7, md: 8, 'lg-in': 9, lg: 10, 'xl-in': 11, xl: 12, '2xl-in': 13, '2xl': 14, '3xl-in': 15, '3xl': 16, '4xl': 18, '5xl': 20, '6xl': 22, '7xl': 32 };
 const CORNER: Record<Corners, (px: number) => number> = {
   sharp: (px) => (px >= 9 ? 1 : 0),
@@ -98,28 +118,45 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
 
   // ---- Page texture and glow: together never past the hover surface --------
   const limit = luminance(hover);
+  // The glow is wide and soft, never a line behind a letter: it may be brighter than the texture.
+  const glowLimit = dark
+    ? Math.max(limit, luminance(fromLch({ l: Math.min(0.365, cardL + 0.15), c: 0, h: 0 })))
+    : Math.min(limit, luminance(shadeOf(0.085, 0)));
   const inkL = dark ? 0.78 : 0.5;
   const ink = (c: Lch): Rgb => fromLch({ ...c, l: inkL });
   const glowInks: [Rgb, number][] = [[washC, 0.24], [washB, 0.34], [washA, 0.42]];
-  const glowOn = (under: Rgb, k: number) => glowInks.reduce<Rgb>((u, [c, a]) => over(u, c, Math.round(a * k * 1000) / 1000), under);
+  /** What the glow makes of one colour, at the spots where its three lights are strongest together. */
+  const glowOn = (under: Rgb, k: number): Rgb[] =>
+    GLOW_SPOTS.map((spot) => glowInks.reduce<Rgb>((u, [c, a], i) => over(u, c, Math.round(a * k * 1000) / 1000 * spot[i]), under));
+  const glowFor = (under: Rgb, max: number): number => {
+    const fits = (k: number) => glowOn(under, k).every((c) => (max - luminance(c)) * up >= 0);
+    if (fits(1)) return 1;
+    let [lo, hi] = [0, 1];
+    for (let i = 0; i < 9; i++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
   const paint = (max: number) => makeTexture(spec.texture, { bg, inks: [ink(A), ink(B), ink(C)], limit: max, strength: spec.textureStrength, seed: spec.seed ?? 1 });
   let texture = paint(limit);
   const farOf = (t: typeof texture) => t.worst.reduce((x, c) => ((luminance(c) - luminance(x)) * up > 0 ? c : x), bg);
   // The flair glow lies over the texture: it gets what the texture left. Bottom first: the first gradient in the CSS lies on top.
-  let glow = strongest(farOf(texture), glowInks, limit, 1);
+  let glow = glowFor(farOf(texture), glowLimit);
   if (dark && spec.texture === 'stars' && spec.textureStrength > 0) {
     // Stars are dots, not a layer: they may be brighter than any surface, and the glow keeps its full share.
-    const full = strongest(bg, glowInks, limit, 1);
+    const full = glowFor(bg, glowLimit * 0.75);
     const top = luminance(fromLch({ l: Math.min(0.365, cardL + 0.17), c: 0, h: 0 }));
     for (let l = 0.5; l > bgL + 0.05; l -= 0.01) {
       const bright = paint(luminance(fromLch({ l, c: 0, h: 0 })));
-      if (luminance(glowOn(farOf(bright), full)) > top) continue;
+      if (glowOn(farOf(bright), full).some((c) => luminance(c) > top)) continue;
       if (luminance(farOf(bright)) > luminance(farOf(texture))) [texture, glow] = [bright, full];
       break;
     }
   }
   // Every ink of the texture, not only the brightest: a wash over another hue ends up a little different.
-  const page: Rgb[] = texture.worst.flatMap((c) => [c, glowOn(c, glow)]);
+  const page: Rgb[] = texture.worst.flatMap((c) => [c, ...glowOn(c, glow)]);
   vars['--texture-image'] = texture.image;
   vars['--texture-size'] = texture.size;
 

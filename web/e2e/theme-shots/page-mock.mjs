@@ -2,11 +2,15 @@
  * Runs inside the page before any app code (page.addInitScript): a fake daemon
  * behind WebSocket, fixed randomness and clean storage. Self-contained on purpose.
  */
-export function installMock({ storage, replies, host }) {
+export function installMock({ storage, replies, host, keep }) {
   // The first-paint script in index.html reads localStorage, so fill it first.
-  localStorage.clear();
-  sessionStorage.clear();
-  for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
+  // keep: only the first time, so that a reload finds what the app saved.
+  if (!keep || window.name !== 'kept') {
+    localStorage.clear();
+    sessionStorage.clear();
+    for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
+    if (keep) window.name = 'kept';
+  }
   // No offline cache: the first frame must not depend on an earlier page.
   Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true });
 

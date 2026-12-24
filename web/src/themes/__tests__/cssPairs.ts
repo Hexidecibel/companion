@@ -249,6 +249,30 @@ export function texturePixels(image: string, bg: Px): Px[] {
   return out;
 }
 
+const spots = new Map<string, number[][]>();
+/** The page glow as painted: every light in its own place, sampled all over the page (percentages, so for any window). */
+export function glowPixels(css: string, under: Px): Px[] {
+  const lights = [...css.matchAll(/radial-gradient\((\d+)% (\d+)% at (\d+)% (\d+)%, (rgba\([^)]*\)) 0%, transparent (\d+)%\)/g)];
+  if (lights.length !== (css.match(/radial-gradient/g) ?? []).length || !lights.length) throw new Error(`glow not understood: ${css}`);
+  const shape = lights.map((m) => [+m[1], +m[2], +m[3], +m[4], +m[6]]);
+  const key = JSON.stringify(shape);
+  let list = spots.get(key);
+  if (!list) {
+    list = [];
+    for (let y = -10; y <= 110; y += 2) {
+      for (let x = -10; x <= 110; x += 2) {
+        const p = shape.map(([rx, ry, cx, cy, end]) => Math.max(0, 1 - Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2) / (end / 100)));
+        // Spots where another one has more of every light cannot be worse.
+        if (!list.some((q) => q.every((v, i) => v >= p[i]))) list = [...list.filter((q) => !p.every((v, i) => v >= q[i])), p];
+      }
+    }
+    spots.set(key, list);
+  }
+  const inks = lights.map((m) => parseColor(m[5])!);
+  // The first gradient lies on top.
+  return list.map((p) => inks.reduceRight<Px>((u, c, i) => mix([c[0], c[1], c[2], c[3] * p[i]], u), under));
+}
+
 const NUMBER = /^var\((--[\w-]+)\)$/;
 /** Checks all pairs for one set of variables; returns the failures. */
 export function failures(vars: Record<string, string>, pairs = cssPairs(), slack = 0): string[] {
@@ -268,7 +292,7 @@ export function failures(vars: Record<string, string>, pairs = cssPairs(), slack
   const special = new Map<string, Px[]>();
   special.set('@header', [...colorsOf(vars['--gradient-header']), ...(flair('header-bg') ? colorsOf(flair('header-bg')).slice(0, 3).map((c) => mix(c, parseColor(vars['--bg-secondary'])!)) : [])]);
   let page = texturePixels(vars['--texture-image'], bg);
-  if (flair('bg-glow')) page = [...page, ...page.map((p) => colorsOf(flair('bg-glow')).reverse().reduce((u, c) => mix(c, u), p))];
+  if (flair('bg-glow')) page = [...page, ...page.flatMap((p) => glowPixels(flair('bg-glow'), p))];
   special.set('@page', page);
   special.set('@hard', [parseColor(`rgb(${vars['--herald-hard-from-rgb']})`)!, parseColor(`rgb(${vars['--herald-hard-to-rgb']})`)!]);
   special.set('@bubble', withMiddle(colorsOf(vars['--bubble-user-bg'])));

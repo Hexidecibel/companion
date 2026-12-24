@@ -11,6 +11,11 @@ export const THEME_KEY = 'companion_theme';
 export const THEME_SPEC_KEY = 'companion_theme_spec';
 /** Its compiled variables, for the first-paint script in index.html. Made again when missing. */
 export const THEME_CACHE_KEY = 'companion_theme_cache';
+/** Kept themes ("Yours"): a list of full specs (themes/kept.ts). */
+export const KEPT_THEMES_KEY = 'companion_themes_kept';
+/** "New look every day" (themes/daily.ts), and when the app was last in use. */
+export const DAILY_THEME_KEY = 'companion_theme_daily';
+export const LAST_SEEN_KEY = 'companion_last_seen';
 /** Aurora flair level: 'off' | 'subtle' | 'full' (default full). */
 export const FLAIR_KEY = 'companion_flair';
 export const OPEN_FILES_KEY = 'companion_open_files';
