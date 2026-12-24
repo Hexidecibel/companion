@@ -180,7 +180,7 @@ export function ThemeMaker({ away, onTry, tried, onKeep, onAdjust, onClose }: Th
           {busy
             ? <button key="stop" type="button" className="tg-action" onClick={halt}>Stop</button>
             : <button key="go" type="submit" className="tg-action tg-action--main" disabled={!ready || !text.trim()}>{fromChosen && chosen ? 'Change it' : 'Make three'}</button>}
-          {busy && <span className="tg-busy">Making three themes, about ten seconds{'\u2026'}</span>}
+          {busy && <span className="tg-busy">Making three themes. This takes a few seconds{'\u2026'}</span>}
         </div>
       </form>
       {error && <p className="tg-error" role="alert">{error}</p>}

@@ -224,6 +224,10 @@ describe('reading the answer', () => {
       expect(readThemes(answer(one(bad)))).toEqual([]);
   });
 
+  it('a name that is also the name of a horror is not shown', () => {
+    expect(names(answer(one({ name: 'Kristallnacht' }), one({ name: 'Crystal Night' }), one({ name: 'Crystal Lake' })))).toEqual(['Unnamed', 'Unnamed', 'Crystal Lake']);
+  });
+
   it('hostile answers: nothing but known fields, never a crash, never slow', () => {
     const evil = one({ name: '<img src=x onerror=alert(1)>\u202e{}'.repeat(20), description: 'url(https://evil.invalid)', id: 'midnight', css: '}body{', terminal: ['x'], ['__proto__']: { polluted: 1 } });
     const [s] = readThemes(answer(evil));

@@ -9,6 +9,7 @@ import { lcg, randomSpec } from './randomSpec';
 const lch = (c: string) => toLch(parseHex(c));
 const seeds = Array.from({ length: 300 }, (_, i) => themeFromSeed(i * 7919));
 const all = [...PRESETS, ...seeds];
+const preset = (id: string) => PRESETS.find((p) => p.id === id)!;
 const strength = (s: ThemeSpec) => lch(s.colors.accent).c + lch(s.colors.accent2).c + lch(s.colors.spark).c;
 const grey = (s: ThemeSpec) => strength(s) < 0.15;
 const ok = (s: ThemeSpec) => { expect(validateSpec(s)).toEqual(s); expect(s.id).toMatch(/^c-/); };
@@ -74,7 +75,11 @@ describe('darker, calmer, wilder', () => {
 });
 
 describe('three to choose from', () => {
-  const apart = (l: ThemeSpec[]) => { for (const [i, a] of l.entries()) for (const b of l.slice(i + 1)) expect(difference(a, b), `${a.name} / ${b.name}`).toBeGreaterThanOrEqual(TOO_ALIKE); };
+  const apart = (l: ThemeSpec[]) => { for (const [i, a] of l.entries()) for (const b of l.slice(i + 1)) {
+    expect(difference(a, b), `${a.name} / ${b.name}`).toBeGreaterThanOrEqual(TOO_ALIKE);
+    // Not only other corners and dots: other colours.
+    expect(difference(a, { ...a, colors: b.colors }), `${a.name} / ${b.name}`).toBeGreaterThanOrEqual(0.15);
+  } };
 
   it('good, different ones pass as they are, with a description of ours', () => {
     const l = threeOf([PRESETS[0], PRESETS[7], PRESETS[9]]);
@@ -92,6 +97,32 @@ describe('three to choose from', () => {
         expect(new Set(l.map((x) => x.id)).size).toBe(3);
       }
     }
+  });
+
+  it('a near-duplicate keeps its name, hues, font and corners, in another light', () => {
+    const navy = { ...preset('blueprint'), colors: { ...preset('blueprint').colors, bg: '#0a1628', surface: '#13233c', accent: '#ff8c42' }, font: 'mono' } as ThemeSpec;
+    const l = threeOf([navy, { ...navy, name: 'Two' }, { ...navy, name: 'Three', texture: 'none' }]);
+    apart(l);
+    expect(l.map((s) => s.name)).toEqual(['Blueprint', 'Two', 'Three']);
+    for (const s of l) {
+      expect(s).toMatchObject({ font: 'mono', corners: 'sharp', mode: 'dark' });
+      expect(hueDistance(lch(s.colors.bg).h, lch(navy.colors.bg).h)).toBeLessThan(6);
+      expect(s.colors.accent).toBe(navy.colors.accent);
+    }
+  });
+
+  it('light themes get a button that is a colour, not beige or olive', () => {
+    const kettle = { ...preset('paper'), colors: { bg: '#fef9f3', surface: '#fffbf7', text: '#3d3429', accent: '#d4a574', accent2: '#6b8e7f', spark: '#ffd580' } };
+    const honey = { ...kettle, colors: { ...kettle.colors, accent2: '#b89968' } };
+    for (const s of [kettle, honey]) {
+      const { accent } = threeOf([s])[0].colors;
+      expect(lch(accent).c).toBeGreaterThan(0.1);
+      expect(lch(accent).l).toBeLessThan(0.56);
+      expect(lch(accent).h > 48 && lch(accent).h < 128).toBe(false);
+    }
+    const ink = { ...kettle, colors: { ...kettle.colors, accent: '#222222', accent2: '#777777', spark: '#aaaaaa' } };
+    expect(threeOf([ink])[0].colors.accent).toBe('#222222');
+    expect(threeOf([preset('phosphor')])[0].colors).toEqual(preset('phosphor').colors);
   });
 
   it('no theme in it: empty, whatever it is', () => {
