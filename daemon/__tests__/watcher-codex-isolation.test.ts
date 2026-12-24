@@ -184,7 +184,8 @@ describe('SessionWatcher: Codex sessions stay Codex', () => {
     const t0 = Date.now();
     const file = writeRollout(codexHome, project);
     // No refresh / nudge called by the test: the fs event does it.
-    while (w.getConversationIdsForSession('cdx1').length === 0 && Date.now() - t0 < 3000) {
+    // The id is known a moment before the file is loaded.
+    while (!w.getConversationInfo('cdx1')?.path && Date.now() - t0 < 3000) {
       await new Promise((r) => setTimeout(r, 50));
     }
     expect(w.getConversationIdsForSession('cdx1')).toEqual([

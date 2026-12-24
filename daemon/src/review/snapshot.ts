@@ -33,7 +33,12 @@ export async function snapshotTree(
   const tmpIndex = path.join(dir, 'index');
   try {
     try {
+      const { mtimeMs } = await fs.promises.stat(repo.indexPath);
       await fs.promises.copyFile(repo.indexPath, tmpIndex);
+      // Git trusts stat data only for files older than the index: with the copy's
+      // own (newer) time, a same-size edit in the instant of a commit goes unseen.
+      const keep = Math.floor(mtimeMs / 1000);
+      await fs.promises.utimes(tmpIndex, keep, keep);
     } catch {
       /* no index yet (fresh repo): git starts an empty one */
     }
