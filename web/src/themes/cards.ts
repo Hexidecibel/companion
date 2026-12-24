@@ -15,7 +15,7 @@ export const CARD_VARS = [
   '--gradient-header', '--flair-header-bg', '--flair-wordmark-gradient', '--gradient-text', '--border-color', '--card-fill', '--card-line',
   '--bubble-user-bg', '--bubble-user-border', '--bubble-user-text', '--bubble-user-bar', '--bubble-agent-bg', '--bubble-agent-border', '--bubble-agent-bar',
   '--bubble-radius', '--bubble-tail', '--radius-md', '--gradient-button', '--flair-accent-gradient', '--on-accent',
-  '--dot-waiting', '--dot-done',
+  '--dot-waiting', '--dot-done', '--scene-panel', '--scene-row',
 ] as const;
 
 export function cardStyle(theme: CompiledTheme, flair: FlairId): CardStyle {
@@ -65,7 +65,7 @@ interface Job { key: string; spec: ThemeSpec; flair: FlairId; tell: Set<(s: Card
 const queue = new Map<string, Job>();
 let running = false;
 
-const keyOf = (spec: ThemeSpec, flair: FlairId) => `${flair} ${JSON.stringify([spec.colors, spec.mode, spec.corners, spec.font, spec.texture, spec.textureStrength, spec.seed, spec.surfaceStyle, spec.bubbles])}`;
+const keyOf = (spec: ThemeSpec, flair: FlairId) => `${flair} ${JSON.stringify([spec.colors, spec.mode, spec.corners, spec.font, spec.texture, spec.textureStrength, spec.seed, spec.surfaceStyle, spec.bubbles, spec.scene])}`;
 
 export function readyCard(spec: ThemeSpec, flair: FlairId): CardStyle | null {
   return done.get(keyOf(spec, flair)) ?? null;

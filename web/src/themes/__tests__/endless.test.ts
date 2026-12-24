@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { compileTheme } from '../compile';
-import { difference, EndlessFeed, endlessTheme, familiesFor, FILTERS, isGoodTheme, LOOK_BACK, OPPOSITES, themeFromSeed, themeLike, TOO_ALIKE, type Filter } from '../endless';
+import { difference, ENDLESS_SCENES, EndlessFeed, endlessTheme, familiesFor, FILTERS, isGoodTheme, LOOK_BACK, OPPOSITES, themeFromSeed, themeLike, TOO_ALIKE, type Filter } from '../endless';
 import { FAMILIES } from '../families';
 import { PRESETS } from '../presets';
 import { MAX_DESCRIPTION, MAX_NAME, validateSpec } from '../spec';
@@ -38,6 +38,15 @@ describe('themeFromSeed', () => {
     expect(count.size).toBe(FAMILIES.length);
     expect(Math.max(...count.values())).toBeLessThan(500);
     expect(Math.min(...count.values())).toBeGreaterThan(80);
+  });
+
+  it('about one in eight has a scene, every scene its turn, never a light theme', () => {
+    const all = seeds(6000, 21).map(themeFromSeed);
+    const moving = all.filter((s) => s.scene);
+    expect(moving.length / all.length).toBeGreaterThan(0.105);
+    expect(moving.length / all.length).toBeLessThan(0.145);
+    expect(moving.every((s) => s.mode === 'dark')).toBe(true);
+    for (const id of ENDLESS_SCENES) expect(moving.filter((s) => s.scene === id).length, id).toBeGreaterThan(moving.length / 12);
   });
 
   it('300 seeds keep every readability rule', () => {
@@ -95,6 +104,12 @@ describe('EndlessFeed', () => {
       for (const g of got) for (const f of set) expect(g?.tags, set.join()).toContain(f);
       expect(new Set(got.map((g) => g.seed)).size, set.join()).toBe(30);
     }
+  });
+  it('"Moving" shows only scenes, and not the same one twice in a row', () => {
+    const feed = new EndlessFeed(5, ['moving']);
+    const row = Array.from({ length: 60 }, (_, i) => feed.get(i).spec.scene);
+    expect(row.every(Boolean)).toBe(true);
+    expect(row.filter((s, i) => s === row[i - 1])).toEqual([]);
   });
   it('opposites are mutual', () => {
     for (const a of FILTERS) for (const b of OPPOSITES[a]) expect(OPPOSITES[b], `${a} ${b}`).toContain(a);

@@ -1,5 +1,8 @@
 import type { SceneId } from '../spec';
 
+/** The brightest any colour channel of a scene can be. The shader clamps to it, the compiler checks the text against it. */
+export const SCENE_CAP = 0.86;
+
 /** What a scene is drawn from: made by the compiler, so the limit the text was checked against and the picture belong together. */
 export interface SceneLook {
   id: SceneId;

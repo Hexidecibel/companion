@@ -14,14 +14,17 @@ import { FAMILIES, WORD_HUES, type Family, type Plan, type Range, type Tone } fr
 import { FONTS, type SceneId, type ThemeSpec } from './spec';
 import { random } from './texture';
 
-/** Scenes Endless may use, about one theme in eight. Empty until there are scenes. */
-export const ENDLESS_SCENES: readonly SceneId[] = [];
+/** Scenes Endless may use, in about one theme in eight. */
+export const ENDLESS_SCENES: readonly SceneId[] = ['blackhole', 'borealis', 'chrome', 'deepsea', 'holo', 'neonrain'];
+const SCENE_SHARE = 0.125;
+/** Light themes have no scene (every scene is night), so the dark ones get a little more than their share. */
+const SCENE_CHANCE = (SCENE_SHARE * FAMILIES.reduce((n, f) => n + f.weight, 0)) / FAMILIES.reduce((n, f) => n + (f.mode === 'dark' ? f.weight : 0), 0);
 
 export const FILTERS = ['dark', 'light', 'calm', 'loud', 'neon', 'retro', 'moving'] as const;
 export type Filter = (typeof FILTERS)[number];
 /** Filters that rule each other out: choosing one lets go of the other. */
 export const OPPOSITES: Record<Filter, readonly Filter[]> = {
-  dark: ['light'], light: ['dark', 'neon'], calm: ['loud', 'neon'], loud: ['calm'], neon: ['light', 'calm', 'retro'], retro: ['neon', 'moving'], moving: ['retro'],
+  dark: ['light'], light: ['dark', 'neon', 'moving'], calm: ['loud', 'neon'], loud: ['calm'], neon: ['light', 'calm', 'retro'], retro: ['neon'], moving: ['light'],
 };
 
 export interface EndlessTheme {
@@ -99,9 +102,8 @@ function draw(rnd: Rnd, seed: number, family: Family): ThemeSpec {
     corners: pick(rnd, family.corners), font: pick(rnd, family.fonts), texture, textureStrength: strength,
     seed, surfaceStyle: pick(rnd, family.surfaces), bubbles: bubblesFor(rnd, family, accentHue), motion: pick(rnd, family.motions),
   };
-  // Always drawn, so the day scenes arrive the rest of the theme stays put.
   const scene = rnd();
-  if (ENDLESS_SCENES.length && scene < 0.125) spec.scene = ENDLESS_SCENES[Math.floor(scene * 8 * ENDLESS_SCENES.length)];
+  if (family.mode === 'dark' && scene < SCENE_CHANCE) spec.scene = ENDLESS_SCENES[Math.floor((scene / SCENE_CHANCE) * ENDLESS_SCENES.length)];
   return spec;
 }
 
@@ -151,8 +153,8 @@ export function tagsOf(s: ThemeSpec, given: readonly Filter[] = []): Filter[] {
   const loud = vivid > 0.155 && (s.textureStrength === 3 || s.motion === 'pulse' || lch(s.colors.bg).l < 0.05 || vivid > 0.21);
   if (loud) tags.push('loud');
   else if (vivid < 0.155 && s.motion !== 'pulse' && s.texture !== 'scanlines') tags.push('calm');
-  // What really moves today: the glow behind the page (drift, pulse), or a scene.
-  if (s.motion !== 'still' || s.scene) tags.push('moving');
+  // A drifting glow is hardly motion: only a scene counts.
+  if (s.scene && s.mode === 'dark') tags.push('moving');
   return tags;
 }
 
@@ -175,7 +177,7 @@ export const LOOK_BACK = 12;
 
 /** Which themes a set of filters lets through; null = no family could ever match. */
 export function familiesFor(filters: readonly Filter[]): Family[] {
-  return FAMILIES.filter((f) => filters.every((x) => (x === 'dark' || x === 'light' ? f.mode === x : x === 'neon' || x === 'retro' ? f.tags.includes(x) : true)));
+  return FAMILIES.filter((f) => filters.every((x) => (x === 'moving' ? f.mode === 'dark' : x === 'dark' || x === 'light' ? f.mode === x : x === 'neon' || x === 'retro' ? f.tags.includes(x) : true)));
 }
 
 export class EndlessFeed {
@@ -209,8 +211,10 @@ export class EndlessFeed {
       // The same family only again after a while, as long as there are others to choose from.
       const near = Math.min(3, this.among.length - 1);
       const repeats = near > 0 && recent.slice(-near).some((r) => r.family === one.family);
-      if (gap >= TOO_ALIKE && !repeats) return one;
-      if (gap > bestGap) [best, bestGap] = [one, gap];
+      const sameScene = !!one.spec.scene && recent.slice(-3).some((r) => r.spec.scene === one.spec.scene);
+      if (gap >= TOO_ALIKE && !repeats && !sameScene) return one;
+      const score = sameScene ? gap - 1 : gap;
+      if (score > bestGap || !best) [best, bestGap] = [one, score];
       if (i > 60 && bestGap >= TOO_ALIKE) break;
     }
     return best!;

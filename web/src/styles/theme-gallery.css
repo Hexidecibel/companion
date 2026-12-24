@@ -70,6 +70,11 @@
   color: var(--on-accent);
   font-weight: 600;
 }
+/* A theme with a scene: the picture is seen as in the app, through the header and between the panels. */
+.tc--scene { background-position: center; }
+.tc--scene .tc-head { background: none; }
+.tc--scene .tc-title { padding: 1px 7px; border-radius: var(--radius-md); background: var(--scene-panel); color: var(--text-primary); }
+.tc--scene .tc-row { background: var(--scene-row); }
 
 /* --- Gallery --- */
 .tg {

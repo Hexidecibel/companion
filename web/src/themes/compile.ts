@@ -8,6 +8,7 @@
  * kind of text is moved until it passes on all backgrounds the stylesheets put
  * under it (docs/themes.md lists them). The rules win over the wish.
  */
+import { SCENE_CAP } from './scenes/look';
 import { fromLch, hueDistance, luminance, over, parseHex, ratio, toHex, toLch, type Lch, type Rgb } from './color';
 import { Backdrop, MIN, readable } from './contrast';
 import { flairTokens, type FlairOptions, type FlairPalette } from './flairTokens';
@@ -67,7 +68,7 @@ const GLOW_SPOTS: [number, number, number][] = (() => {
 })();
 
 /** The brightest any colour channel of a scene can be; its shader clamps to it (scenes/common.ts). */
-export const SCENE_CAP = 0.86;
+export { SCENE_CAP };
 /** Chat, code, cards and rows over a scene are at least this solid. */
 export const SCENE_PANEL = 0.9;
 
