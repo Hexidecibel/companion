@@ -1,0 +1,17 @@
+{
+  "screen": "review",
+  "review": [
+    {
+      "question": "Food: main",
+      "answer": "Curry with a really long name that surely wraps on the review page since it is wider than the terminal allows at one hundred and twenty"
+    },
+    {
+      "question": "Sides ✔",
+      "answer": "Soup, Bread"
+    },
+    {
+      "question": "Submit",
+      "answer": "Tea"
+    }
+  ]
+}

@@ -380,7 +380,7 @@ export const MessageList = memo(function MessageList({
         if (!msg.toolCalls) return msg;
         return {
           ...msg,
-          toolCalls: msg.toolCalls.filter(t => t.status === 'pending' || t.name === 'ExitPlanMode'),
+          toolCalls: msg.toolCalls.filter(t => t.status === 'pending' || t.name === 'ExitPlanMode' || t.blocked),
         };
       }),
       editRows: hiddenEditRows(highlights),

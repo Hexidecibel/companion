@@ -1,3 +1,5 @@
+import { parseLaunchPermissionMode } from '../permission-mode/modes';
+import type { PermissionMode } from '../permission-mode/protocol';
 import * as path from 'path';
 import * as fs from 'fs';
 import { startTmuxSession } from '../tmux-server';
@@ -30,7 +32,7 @@ interface DispatchSpawnPayload {
   agent?: string;
   /** Account profile id (its agent wins; a disagreeing explicit agent is refused). */
   profileId?: string;
-  /** Interactive non-default launches: 'bypassPermissions' skips the agent's approvals. */
+  /** A PermissionMode (permission-mode/protocol.ts); 'default' or omitted = no launch flag. */
   permissionMode?: string;
 }
 
@@ -221,8 +223,15 @@ function shQuote(s: string): string {
 }
 
 /** Headless one-shot line per agent (`claude -p`, `codex exec`). */
-function oneShotCommand(agent: AgentId, bin: string, prompt: string): string {
-  return agent === 'codex' ? `${bin} exec ${shQuote(prompt)}` : `${bin} -p ${shQuote(prompt)}`;
+function oneShotCommand(
+  agent: AgentId,
+  bin: string,
+  prompt: string,
+  /** Allowlisted (parseLaunchPermissionMode); Claude only. */
+  mode?: PermissionMode
+): string {
+  if (agent === 'codex') return `${bin} exec ${shQuote(prompt)}`;
+  return `${bin}${mode ? ` --permission-mode ${mode}` : ''} -p ${shQuote(prompt)}`;
 }
 
 /**
@@ -320,12 +329,16 @@ export function registerRemoteHandlers(ctx: HandlerContext): Record<string, Mess
       };
 
       /**
-       * Codex, or a non-default account profile: the app's own spawn path
+       * Codex, a non-default account profile or a permission mode: the app's own spawn path
        * (createAgentSession: launch flags, CODEX_HOME / profile env, saved
        * config, missing-command check), the agent's own readiness, then the
        * prompt through the injector (the agent's text keys).
        */
-      const dispatchAgent = async (agent: AgentId, profile: AgentProfile | undefined) => {
+      const dispatchAgent = async (
+        agent: AgentId,
+        profile: AgentProfile | undefined,
+        launchMode: PermissionMode | undefined
+      ) => {
         const command = agent === 'codex' ? 'codex' : 'claude';
         let binPath = '';
         try {
@@ -352,7 +365,7 @@ export function registerRemoteHandlers(ctx: HandlerContext): Record<string, Mess
             ...(agent !== 'claude' ? { agent } : {}),
             ...launch,
             // Typed into the shell; the session ends with the run.
-            command: `${oneShotCommand(agent, binPath, prompt)}; exit`,
+            command: `${oneShotCommand(agent, binPath, prompt, launchMode)}; exit`,
           });
           if (!created.success) {
             sendError('tmux_create_failed', { detail: created.error });
@@ -382,10 +395,7 @@ export function registerRemoteHandlers(ctx: HandlerContext): Record<string, Mess
               name: tmuxSessionName,
               agent,
               ...(profile ? { profile } : {}),
-              permissionMode:
-                dispatchPayload.permissionMode === 'bypassPermissions'
-                  ? 'bypassPermissions'
-                  : 'default',
+              permissionMode: launchMode ?? 'default',
             }
           );
           if (!r.success) {
@@ -520,8 +530,14 @@ export function registerRemoteHandlers(ctx: HandlerContext): Record<string, Mess
         sendError('invalid_payload', { detail: ref.error });
         return;
       }
-      if (ref.agent !== 'claude' || (ref.profile && !ref.profile.isDefault)) {
-        await dispatchAgent(ref.agent, ref.profile);
+      const parsedMode = parseLaunchPermissionMode(dispatchPayload.permissionMode, ref.agent);
+      if ('error' in parsedMode) {
+        sendError('invalid_payload', { detail: parsedMode.error });
+        return;
+      }
+      const launchMode = parsedMode.mode === 'default' ? undefined : parsedMode.mode;
+      if (ref.agent !== 'claude' || (ref.profile && !ref.profile.isDefault) || launchMode) {
+        await dispatchAgent(ref.agent, ref.profile, launchMode);
         return;
       }
 
@@ -620,7 +636,11 @@ export function registerRemoteHandlers(ctx: HandlerContext): Record<string, Mess
           `[remote_dispatch_spawn] Claude readiness not detected in ${tmuxSessionName} after ${CLAUDE_READY_TIMEOUT_MS}ms; attempting injection anyway`
         );
       }
-      await ctx.injector.sendInput(prompt, tmuxSessionName);
+      const sent = await ctx.injector.sendInputDetailed(prompt, tmuxSessionName);
+      if (!sent.ok) {
+        sendError('agent_not_ready', { tmuxSessionName, detail: sent.message });
+        return;
+      }
 
       let sessionId = await ctx.watcher.waitForSessionInCwd(cwd, resolveTimeoutMs);
       if (!sessionId) {

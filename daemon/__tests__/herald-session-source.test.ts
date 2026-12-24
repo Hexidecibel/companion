@@ -68,6 +68,31 @@ function deps(overrides: Partial<LocalSourceDeps> = {}) {
 }
 
 describe('LocalSessionSource', () => {
+  it('an approval on screen is read out with what it approves', async () => {
+    const R = '─'.repeat(60);
+    const D = '╌'.repeat(60);
+    const box = [
+      R,
+      ' Bash command',
+      ' Clean up',
+      '',
+      D,
+      ' rm -rf ~/work',
+      D,
+      '',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      '',
+      ' tab to amend · esc to cancel',
+    ].join('\n');
+    const { d } = deps({ capturePane: jest.fn(async () => box) } as any);
+    const list = await new LocalSessionSource(d).listSessions();
+    const choice = list.find((s) => s.sessionId === 'companion')!.pendingChoice!;
+    expect(choice.question).toBe('Bash command: rm -rf ~/work. Do you want to proceed?');
+    expect(choice.signature).toBeTruthy();
+  });
+
   it('builds snapshots: live choice from the pane, approvals and questions from the transcript', async () => {
     const { d } = deps();
     const src = new LocalSessionSource(d);
@@ -144,8 +169,10 @@ describe('LocalSessionSource', () => {
     const src = new LocalSessionSource(d);
     expect(await src.sendText('companion', 'hello', 'herald-1')).toBe(true);
     expect(d.injector.sendInput).toHaveBeenCalledWith('hello', 'companion');
-    expect(await src.sendChoice('companion', 1, 4, false)).toBe(true);
-    expect(d.injector.sendChoice).toHaveBeenCalledWith([1], 4, false, undefined, 'companion');
+    expect(await src.sendChoice('companion', 1, 4, false, 'sig')).toBe(true);
+    expect(d.injector.sendChoice).toHaveBeenCalledWith([1], 4, false, undefined, 'companion', {
+      expectSignature: 'sig',
+    });
     expect(sent).toEqual(['companion|hello|herald-1', 'companion||choice']);
   });
 
@@ -165,5 +192,28 @@ describe('LocalSessionSource', () => {
   it('pre-send re-validation still reports a readable pane with no prompt as null', async () => {
     const { d } = deps({ capturePane: jest.fn(async () => 'normal output\n❯ ') });
     await expect(new LocalSessionSource(d).getLiveChoice('companion')).resolves.toBeNull();
+  });
+
+  it('a key nobody can tell the effect of is no "nothing was sent": it throws', async () => {
+    const { d, sent } = deps();
+    const answer = (r: object) => {
+      d.injector.sendChoiceDetailed = jest.fn(async () => r) as any;
+      return new LocalSessionSource(d).sendChoice('companion', 0, 2, false, 'sig');
+    };
+    await expect(answer({ ok: false, error: 'choice_unclear', message: 'unclear' })).rejects.toThrow('unclear');
+    await expect(answer({ ok: false, error: 'prompt_gone' })).resolves.toBe(false);
+    expect(sent).toEqual([]);
+    await expect(answer({ ok: true })).resolves.toBe(true);
+  });
+
+  it('the box read out has the same identity as in the app', async () => {
+    const { d } = deps();
+    d.watcher.identifyBox = (_s, box) => box && { ...box, appearance: { id: 'a.1', episode: 'e' } };
+    const one = (await new LocalSessionSource(d).getLiveChoice('companion'))!;
+    expect(one.episode).toBe('e');
+    d.watcher.identifyBox = (_s, box) => box && { ...box, appearance: { id: 'a.2', episode: 'e' } };
+    const two = (await new LocalSessionSource(d).getLiveChoice('companion'))!;
+    expect(two.signature).not.toBe(one.signature);
+    expect(two.episode).toBe(one.episode);
   });
 });

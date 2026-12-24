@@ -12,9 +12,16 @@ import {
   ConversationHighlight,
   TurnStats,
   type LiveAuqState,
+  type RunAnywayNotice,
   type TerminalChoicePrompt,
 } from '../types';
-import { normalizeChoice } from '../pending-prompt';
+import {
+  approvalForClient,
+  autoConfirmState,
+  boxSignature,
+  openTerminalState,
+  unreadableSource,
+} from '../pending-prompt';
 import { computeTurnStats } from '../turn-stats';
 import {
   SLOW_OPERATION_THRESHOLD_MS,
@@ -23,6 +30,7 @@ import {
   SEARCH_SNIPPET_CONTEXT_CHARS,
   DEFAULT_SEARCH_SNIPPET_LENGTH,
   DEFAULT_HIGHLIGHTS_LIMIT,
+  BOX_CAPTURE_LINES,
 } from '../constants';
 
 const execAsync = trackedExecAsync('session');
@@ -91,9 +99,16 @@ export function liveAuqState(choice: TerminalChoicePrompt, signature: string): L
 
 export function liveChoiceHighlightId(
   sessionId: string,
-  q: { header?: string; question?: string; options: { label: string }[] }
+  q: { header?: string; question?: string; options: { label: string }[] },
+  /** What a permission box is about: another command is another card. */
+  about = ''
 ): string {
-  const sig = [q.header || '', q.question || '', ...q.options.map((o) => o.label)].join('\0');
+  const sig = [
+    q.header || '',
+    q.question || '',
+    ...q.options.map((o) => o.label),
+    ...(about ? [about] : []),
+  ].join('\0');
   // FNV-1a -> base36: compact, deterministic, no crypto dependency.
   let h = 0x811c9dc5;
   for (let i = 0; i < sig.length; i++) {
@@ -327,10 +342,12 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
       //   - a pending AUQ from the transcript (questions, not live): still capture; a
       //     live AUQ box REPLACES that card (one card, driven by keys via send_choice).
       //     Without a live box the transcript card stays (the web never types labels).
-      //   - a non-AUQ transcript choice (tool approval options etc.): skip the capture.
+      //   - a tool approval from the transcript: its yes / always / no are a guess; the
+      //     rows of the box on screen take their place. Without a box they stay.
       // NOTE: do NOT gate this on sessionStatus.isWaitingForInput: while a buffered AUQ
       // box is on screen isWaitingForInput is false. Gate only on offset/tmux
       // availability and let detectActiveChoicePrompt decide.
+      let runAnyway: RunAnywayNotice | null = null;
       if (offset === 0 && tmuxNameForPending) {
         const lastHl = resultHighlights[resultHighlights.length - 1];
         const transcriptAuq =
@@ -340,74 +357,124 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
           (lastHl.questions?.length ?? 0) > 0
             ? lastHl
             : null;
-        const alreadyTappable =
-          !transcriptAuq &&
-          !!(
-            lastHl &&
-            lastHl.isWaitingForChoice &&
-            ((lastHl.questions?.length ?? 0) > 0 || (lastHl.options?.length ?? 0) > 0)
+        const toolCard =
+          !transcriptAuq && lastHl?.isWaitingForChoice && lastHl.options?.length ? lastHl : null;
+        try {
+          const paneText = await ctx.injector.captureTmuxPane(
+            tmuxNameForPending,
+            BOX_CAPTURE_LINES,
+            { ansi: true }
           );
-        if (!alreadyTappable) {
-          try {
-            const paneText = await ctx.injector.captureTmuxPane(tmuxNameForPending, 30, {
-              ansi: true,
-            });
-            // The capture also tells whether the agent's trust prompt is up (status).
-            if (paneText) ctx.watcher.noteStartupPane?.(tmuxNameForPending, paneText);
-            const choice = ctx.watcher
-              .agentFor(tmuxNameForPending)
-              .terminal.detectActiveChoicePrompt(paneText);
-            // With a transcript AUQ, only a live AUQ box may take its place.
-            if (choice && choice.options.length >= 2 && (!transcriptAuq || choice.auq)) {
-              const liveQuestion: Question = {
-                question: choice.question || 'Select an option',
-                header: choice.header || '',
-                options: choice.options.map((o) => ({
-                  label: o.label,
-                  description: o.description || '',
-                  ...(choice.auq && choice.multiSelect ? { selected: !!o.selected } : {}),
-                })),
-                multiSelect: choice.multiSelect || false,
-                ...(choice.kind ? { kind: choice.kind } : {}),
-              };
-              if (transcriptAuq) fillFromTranscript(liveQuestion, transcriptAuq.questions!);
-              if (choice.auq) {
-                const signature =
-                  ctx.watcher.pendingPromptFor?.(tmuxNameForPending)?.signature ??
-                  normalizeChoice(choice)?.signature ??
-                  '';
-                liveQuestion.live = liveAuqState(choice, signature);
-                ctx.watcher.followLiveChoice?.(tmuxNameForPending, choice);
-              }
-              const liveHighlight: ConversationHighlight = {
-                id: liveChoiceHighlightId(hlSessionId ?? tmuxNameForPending, liveQuestion),
-                type: 'assistant',
-                // A start-up prompt is all card (old clients read the question block).
-                content: choice.kind === 'trust' ? '' : liveQuestion.question,
-                timestamp: Date.now(),
-                isWaitingForChoice: true,
-                multiSelect: liveQuestion.multiSelect,
-                questions: [liveQuestion],
-                liveSourced: true,
-              };
-              if (transcriptAuq) {
-                // Replace, not append: one card. Keep the transcript's tool calls/time.
-                resultHighlights[resultHighlights.length - 1] = {
-                  ...liveHighlight,
-                  timestamp: transcriptAuq.timestamp,
-                  ...(transcriptAuq.toolCalls ? { toolCalls: transcriptAuq.toolCalls } : {}),
-                };
-              } else {
-                resultHighlights.push(liveHighlight);
-                total += 1;
-              }
-              console.log(
-                `WebSocket: get_highlights surfaced live choice prompt for ${hlSessionId} (${liveQuestion.options.length} options, multiSelect: ${liveQuestion.multiSelect}${transcriptAuq ? ', replaced transcript AUQ' : ''})`
-              );
-            }
-          } catch (err) {
-            // best-effort; ignore capture/parse failures
+          // The capture also tells whether the agent's trust prompt is up (status).
+          if (paneText) {
+            ctx.watcher.noteFooter?.(tmuxNameForPending, paneText);
+            ctx.watcher.noteStartupPane?.(tmuxNameForPending, paneText);
           }
+          const { terminal } = ctx.watcher.agentFor(tmuxNameForPending);
+          const seenBox = terminal.detectActiveChoicePrompt(paneText);
+          const choice =
+            ctx.watcher.identifyBox?.(tmuxNameForPending, seenBox, paneText) ?? seenBox;
+          runAnyway = terminal.parseRunAnyway?.(paneText) ?? null;
+          const auto = choice?.autoMode;
+          const unreadable = unreadableSource(choice);
+          // The box's own signature: the transcript may hold another prompt, or
+          // another question of the same picker.
+          const signature = boxSignature(choice) ?? '';
+          const prompt = ctx.watcher.pendingPromptFor?.(tmuxNameForPending);
+          const ordinary =
+            !choice || (!auto && !choice.auq && !unreadable && choice.kind !== 'trust');
+          if (toolCard && ordinary) {
+            const rows = (choice?.options.length ?? 0) >= 2 ? choice!.options : null;
+            resultHighlights[resultHighlights.length - 1] = {
+              ...toolCard,
+              ...(rows
+                ? {
+                    // The first one describes the action (web: above the buttons).
+                    options: rows.map((o, i) => ({
+                      label: o.label,
+                      description: (i === 0 && toolCard.options![0].description) || '',
+                    })),
+                    liveSourced: true,
+                  }
+                : {}),
+              ...(rows && choice!.approval
+                ? { approval: approvalForClient(choice!.approval) }
+                : {}),
+              ...(rows && choice!.appearance?.repeat ? { newRequest: true } : {}),
+              ...(rows
+                ? { promptSignature: signature }
+                : prompt?.kind === 'approval'
+                  ? { promptSignature: prompt.signature }
+                  : {}),
+            };
+          } else if (
+            choice &&
+            (choice.options.length >= 2 || unreadable) &&
+            // A transcript question gives way only to a box that is known for what it is.
+            (!transcriptAuq || choice.auq || auto || choice.approval)
+          ) {
+            const liveQuestion: Question = {
+              question: choice.question || 'Select an option',
+              header: choice.header || '',
+              options: choice.options.map((o) => ({
+                label: o.label,
+                description: o.description || '',
+                ...(choice.auq && choice.multiSelect ? { selected: !!o.selected } : {}),
+              })),
+              multiSelect: choice.multiSelect || false,
+              ...(choice.kind ? { kind: choice.kind } : {}),
+            };
+            if (ordinary || choice.kind === 'trust') liveQuestion.promptSignature = signature;
+            if (choice.appearance?.repeat) liveQuestion.newRequest = true;
+            if (choice.approval && !unreadable)
+              liveQuestion.approval = approvalForClient(choice.approval);
+            // Codex takes feedback in place of an approval; Claude's boxes take no text.
+            if (ordinary && terminal.requiresLiveChoiceBox) liveQuestion.allowOther = true;
+            if (transcriptAuq) fillFromTranscript(liveQuestion, transcriptAuq.questions!);
+            if (unreadable) {
+              liveQuestion.autoConfirm = openTerminalState(choice);
+            } else if (choice.auq) {
+              liveQuestion.live = liveAuqState(choice, signature);
+              ctx.watcher.followLiveChoice?.(tmuxNameForPending, choice);
+            }
+            if (auto && !unreadable) {
+              const seen = ctx.watcher.onScreenChoiceFor?.(tmuxNameForPending)?.autoMode ?? auto;
+              liveQuestion.autoConfirm = autoConfirmState(seen, signature);
+            }
+            const liveHighlight: ConversationHighlight = {
+              id: liveChoiceHighlightId(
+                hlSessionId ?? tmuxNameForPending,
+                liveQuestion,
+                choice.autoMode?.command ?? choice.identity
+              ),
+              type: 'assistant',
+              // A start-up prompt is all card (old clients read the question block).
+              content: choice.kind === 'trust' ? '' : liveQuestion.question,
+              timestamp: Date.now(),
+              isWaitingForChoice: true,
+              multiSelect: liveQuestion.multiSelect,
+              questions: [liveQuestion],
+              liveSourced: true,
+            };
+            const replaced = transcriptAuq ?? toolCard;
+            if (replaced) {
+              // Replace, not append: one card. Keep the transcript's text, tool calls and time.
+              resultHighlights[resultHighlights.length - 1] = {
+                ...liveHighlight,
+                timestamp: replaced.timestamp,
+                ...(toolCard ? { content: toolCard.content } : {}),
+                ...(replaced.toolCalls ? { toolCalls: replaced.toolCalls } : {}),
+              };
+            } else {
+              resultHighlights.push(liveHighlight);
+              total += 1;
+            }
+            console.log(
+              `WebSocket: get_highlights surfaced live choice prompt for ${hlSessionId} (${liveQuestion.options.length} options, multiSelect: ${liveQuestion.multiSelect}${transcriptAuq ? ', replaced transcript AUQ' : ''})`
+            );
+          }
+        } catch (err) {
+          // best-effort; ignore capture/parse failures
         }
       }
 
@@ -420,7 +487,13 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
       ctx.send(client.ws, {
         type: 'highlights',
         success: true,
-        payload: { highlights: resultHighlights, total, hasMore, ...(turn ? { turn } : {}) },
+        payload: {
+          highlights: resultHighlights,
+          total,
+          hasMore,
+          ...(turn ? { turn } : {}),
+          ...(runAnyway ? { runAnyway } : {}),
+        },
         sessionId: hlSessionId,
         requestId,
       } as WebSocketResponse);
@@ -1186,9 +1259,12 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
               existing = {};
             }
             const perms = (existing.permissions || {}) as Record<string, unknown>;
-            delete perms.defaultMode;
-            existing.permissions = perms;
-            fs.writeFileSync(settingsPath, JSON.stringify(existing, null, 2), 'utf-8');
+            // Another mode (plan, acceptEdits, ...) is not ours to remove.
+            if (perms.defaultMode === 'bypassPermissions') {
+              delete perms.defaultMode;
+              existing.permissions = perms;
+              fs.writeFileSync(settingsPath, JSON.stringify(existing, null, 2), 'utf-8');
+            }
           }
         }
 

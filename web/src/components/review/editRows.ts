@@ -15,7 +15,7 @@ export function hiddenEditRows(highlights: ReadonlyArray<ConversationHighlight>)
   for (const msg of highlights) {
     const ids = msg.type === 'assistant'
       ? (msg.toolCalls ?? [])
-          .filter((t) => EDIT_CHIP_TOOLS.has(t.name) && t.status !== 'pending' && t.id)
+          .filter((t) => EDIT_CHIP_TOOLS.has(t.name) && t.status !== 'pending' && !t.blocked && t.id)
           .map((t) => t.id)
       : [];
     if (ids.length) {

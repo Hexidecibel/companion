@@ -22,7 +22,7 @@ Events are decided in `daemon/src/escalation.ts` (`handleEvent`), in this order:
    - `needs_input` (a permission prompt, AskUserQuestion, plan approval, a pane approval box) can push. A plain finished turn (`waiting_for_input`, "done") pushes only with **Push when a turn finishes** (`pushOnDone`, default off). A session in bypass-permissions mode whose tool is just running is not a prompt.
    - **Being viewed**: a connected client reports the session on screen and the app visible + focused (`client_presence`).
    - **Session bell**: `on` pushes; `auto` (default) pushes only while armed; `work_group_ready` and `usage_warning` are not tied to a session and skip this check.
-   - **Rate limit** backstop per session (default 60 s, capped at 60 s on migration).
+   - **Rate limit** backstop per session (default 60 s, capped at 60 s on migration). A new prompt (`needs_input`) within the window is held, not dropped: one push when the window ends, for the last prompt, after a look whether it is still up. Answered, replaced, muted or being viewed = no push. Another session's push does not take a held one along: each waits for its own window and is looked at before it goes out. For a prompt in the terminal the episode is one appearance of its box (see `docs/permission-modes.md`): an identical request right after it is a new episode, the same box drawn again is not.
 5. **Grace delay** (`pushDelaySeconds`, default 45 s). The scheduled push is cancelled if you interact with the session or open it (presence) in the meantime, and re-checked against presence when it fires.
 6. **Quiet hours** suppress the push when it fires. Pushes pending at the same time are consolidated into one message.
 

@@ -121,7 +121,7 @@ export function LiveAuqCard({ question, onSelectChoice }: LiveAuqCardProps) {
 
   const errorLine = failed ? (
     <div className="live-auq-error" role="alert">
-      That did not go through: the terminal changed or did not react. The card shows what is on screen now.
+      That may not have gone through: the terminal changed or did not react. The card shows what is on screen now.
     </div>
   ) : null;
 

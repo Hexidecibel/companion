@@ -1,0 +1,17 @@
+{
+  "screen": "review",
+  "review": [
+    {
+      "question": "Food: main",
+      "answer": "Not answered"
+    },
+    {
+      "question": "Sides ✔",
+      "answer": "Not answered"
+    },
+    {
+      "question": "Submit",
+      "answer": "Not answered"
+    }
+  ]
+}

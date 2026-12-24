@@ -4,7 +4,10 @@ import { EventEmitter } from 'events';
 import { exec } from 'child_process';
 
 // Tmux session state for mock
-const tmuxSessions: Map<string, { workingDir: string; tagged: boolean; created?: string; panePid?: number }> = new Map();
+const tmuxSessions: Map<
+  string,
+  { workingDir: string; tagged: boolean; created?: string; panePid?: number }
+> = new Map();
 
 // Mock child_process with configurable tmux responses.
 // Node's real exec has a custom promisify that returns { stdout, stderr }.
@@ -72,7 +75,9 @@ jest.mock('child_process', () => {
       }
       let i = 0;
       const lines = Array.from(tmuxSessions.entries()).map(([name, s]) =>
-        [name, `$${i++}`, s.created ?? '', '0', '1', '1', '1', s.workingDir, s.panePid ?? ''].join('\t')
+        [name, `$${i++}`, s.created ?? '', '0', '1', '1', '1', s.workingDir, s.panePid ?? ''].join(
+          '\t'
+        )
       );
       return done(null, lines.join('\n') + '\n', '');
     }
@@ -158,7 +163,7 @@ async function startWatcher(w: SessionWatcher): Promise<void> {
   jest.useRealTimers();
   await w.start();
   // Give the async exec chain time to complete
-  await new Promise(resolve => setTimeout(resolve, 50));
+  await new Promise((resolve) => setTimeout(resolve, 50));
   jest.useFakeTimers();
 }
 
@@ -172,7 +177,11 @@ describe('SessionWatcher', () => {
     invalidateTmuxSnapshot();
     mockFs.existsSync.mockReturnValue(true);
     mockFs.readFileSync.mockReturnValue('');
-    mockFs.statSync.mockReturnValue({ mtimeMs: Date.now(), birthtimeMs: Date.now(), isDirectory: () => false } as any);
+    mockFs.statSync.mockReturnValue({
+      mtimeMs: Date.now(),
+      birthtimeMs: Date.now(),
+      isDirectory: () => false,
+    } as any);
     // The watcher now reads JSONL off the event loop via fs.promises in its
     // recurring hot paths. Delegate those to the synchronous mocks at call time
     // (do NOT reassign the promises object — modules share the reference captured
@@ -283,7 +292,7 @@ describe('SessionWatcher', () => {
       const sessions = watcher.getSessions();
       expect(sessions.length).toBe(2);
 
-      const names = sessions.map(s => s.id);
+      const names = sessions.map((s) => s.id);
       expect(names).toContain(TMUX_SESSION_A);
       expect(names).toContain(TMUX_SESSION_B);
     });
@@ -307,9 +316,7 @@ describe('SessionWatcher', () => {
       mockWatcher.emit('change', FILE_A1);
       await jest.advanceTimersByTimeAsync(200);
 
-      expect(updateSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ path: FILE_A1 })
-      );
+      expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ path: FILE_A1 }));
     });
 
     it('should emit conversation-update event on file add', async () => {
@@ -425,7 +432,11 @@ describe('SessionWatcher', () => {
     it('should detect waiting for input state', async () => {
       addTmuxSession(TMUX_SESSION_A, '/home/user/project-a');
       mockFs.readFileSync.mockReturnValue(
-        jsonlLine({ type: 'assistant', message: { content: 'What would you like me to do?' }, uuid: 'msg-1' })
+        jsonlLine({
+          type: 'assistant',
+          message: { content: 'What would you like me to do?' },
+          uuid: 'msg-1',
+        })
       );
 
       await startWatcher(watcher);
@@ -477,21 +488,36 @@ describe('SessionWatcher', () => {
 
   describe('error-detected (turn ended on an unresolved error)', () => {
     const J = (o: unknown) => JSON.stringify(o);
-    const prompt = J({ type: 'user', uuid: 'u1', message: { role: 'user', content: 'run the tests' } });
+    const prompt = J({
+      type: 'user',
+      uuid: 'u1',
+      message: { role: 'user', content: 'run the tests' },
+    });
     const call = (id: string, command: string) =>
       J({
         type: 'assistant',
         uuid: `a-${id}`,
-        message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] },
+        message: {
+          role: 'assistant',
+          stop_reason: 'tool_use',
+          content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }],
+        },
       });
     const result = (id: string, content: string, isError: boolean) =>
       J({
         type: 'user',
         uuid: `r-${id}`,
-        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content }] },
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content }],
+        },
       });
     const final = (text: string) =>
-      J({ type: 'assistant', uuid: 'a-final', message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] } });
+      J({
+        type: 'assistant',
+        uuid: 'a-final',
+        message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] },
+      });
 
     async function feed(content: string) {
       mockFs.readFileSync.mockReturnValue(content);
@@ -507,7 +533,13 @@ describe('SessionWatcher', () => {
 
       await feed(prompt);
       await feed(jsonlContent(prompt, call('t1', 'npm test')));
-      await feed(jsonlContent(prompt, call('t1', 'npm test'), result('t1', 'Exit code 1\nFAIL auth.test.ts', true)));
+      await feed(
+        jsonlContent(
+          prompt,
+          call('t1', 'npm test'),
+          result('t1', 'Exit code 1\nFAIL auth.test.ts', true)
+        )
+      );
       expect(spy).not.toHaveBeenCalled(); // mid-turn: Claude is still going
       const ended = jsonlContent(
         prompt,
@@ -555,7 +587,14 @@ describe('SessionWatcher', () => {
       await startWatcher(watcher);
       const spy = jest.fn();
       watcher.on('error-detected', spy);
-      await feed(jsonlContent(prompt, call('t1', 'make'), result('t1', 'Exit code 2\nmake: *** error', true), final('The build failed.')));
+      await feed(
+        jsonlContent(
+          prompt,
+          call('t1', 'make'),
+          result('t1', 'Exit code 2\nmake: *** error', true),
+          final('The build failed.')
+        )
+      );
       expect(spy).not.toHaveBeenCalled();
     });
   });
@@ -647,13 +686,15 @@ describe('SessionWatcher', () => {
       await jest.advanceTimersByTimeAsync(200);
 
       // Only provide tmux session for project A
-      const tmuxFilter = [{
-        name: TMUX_SESSION_A,
-        windows: 1,
-        attached: false,
-        tagged: true,
-        workingDir: '/home/user/project-a',
-      }];
+      const tmuxFilter = [
+        {
+          name: TMUX_SESSION_A,
+          windows: 1,
+          attached: false,
+          tagged: true,
+          workingDir: '/home/user/project-a',
+        },
+      ];
 
       const summary = await watcher.getServerSummary(tmuxFilter);
       expect(summary.sessions.length).toBe(1);
@@ -709,7 +750,11 @@ describe('SessionWatcher', () => {
       addTmuxSession(TMUX_SESSION_A, '/home/user/project-a');
       await startWatcher(watcher);
       mockFs.readFileSync.mockReturnValue(
-        jsonlLine({ type: 'assistant', message: { content: 'Looked around.\nWhat next?' }, uuid: 'msg-1' })
+        jsonlLine({
+          type: 'assistant',
+          message: { content: 'Looked around.\nWhat next?' },
+          uuid: 'msg-1',
+        })
       );
       mockWatcher.emit('add', FILE_A1);
       await jest.advanceTimersByTimeAsync(200);
@@ -735,7 +780,11 @@ describe('SessionWatcher', () => {
       expect(s.waitingSince).toBe(since); // same wait
 
       // Resumed: the user answered, the agent works again.
-      mockFs.statSync.mockReturnValue({ mtimeMs: Date.now() + 5, birthtimeMs: Date.now(), isDirectory: () => false } as any);
+      mockFs.statSync.mockReturnValue({
+        mtimeMs: Date.now() + 5,
+        birthtimeMs: Date.now(),
+        isDirectory: () => false,
+      } as any);
       mockFs.readFileSync.mockReturnValue(
         jsonlContent(
           jsonlLine({ type: 'assistant', message: { content: 'What next?' }, uuid: 'msg-1' }),
@@ -862,15 +911,35 @@ describe('SessionWatcher', () => {
     }
 
     it('keeps the mapping while the same tmux session runs', async () => {
-      persisted({ created: '1700000000', panePid: 4242, encodedPath: '-home-user-project-a', claudePid: null });
-      tmuxSessions.set(TMUX_SESSION_A, { workingDir: '/home/user/project-a', tagged: true, created: '1700000000', panePid: 4242 });
+      persisted({
+        created: '1700000000',
+        panePid: 4242,
+        encodedPath: '-home-user-project-a',
+        claudePid: null,
+      });
+      tmuxSessions.set(TMUX_SESSION_A, {
+        workingDir: '/home/user/project-a',
+        tagged: true,
+        created: '1700000000',
+        panePid: 4242,
+      });
       await restart();
       expect(ids(watcher).get(TMUX_SESSION_A)).toBe(FILE_UUID_1);
     });
 
     it('drops the stale mapping when a session with the same name was created again', async () => {
-      persisted({ created: '1700000000', panePid: 4242, encodedPath: '-home-user-project-a', claudePid: null });
-      tmuxSessions.set(TMUX_SESSION_A, { workingDir: '/home/user/project-b', tagged: true, created: String(Math.floor(Date.now() / 1000)), panePid: 5151 });
+      persisted({
+        created: '1700000000',
+        panePid: 4242,
+        encodedPath: '-home-user-project-a',
+        claudePid: null,
+      });
+      tmuxSessions.set(TMUX_SESSION_A, {
+        workingDir: '/home/user/project-b',
+        tagged: true,
+        created: String(Math.floor(Date.now() / 1000)),
+        panePid: 5151,
+      });
       await restart();
       expect(ids(watcher).has(TMUX_SESSION_A)).toBe(false);
       // Treated as new: no path fallback to an older transcript until its own appears.
@@ -878,8 +947,18 @@ describe('SessionWatcher', () => {
     });
 
     it('markSessionAsNew (app spawn with a reused name) clears the old mapping', async () => {
-      persisted({ created: '1700000000', panePid: 4242, encodedPath: '-home-user-project-a', claudePid: null });
-      tmuxSessions.set(TMUX_SESSION_A, { workingDir: '/home/user/project-a', tagged: true, created: '1700000000', panePid: 4242 });
+      persisted({
+        created: '1700000000',
+        panePid: 4242,
+        encodedPath: '-home-user-project-a',
+        claudePid: null,
+      });
+      tmuxSessions.set(TMUX_SESSION_A, {
+        workingDir: '/home/user/project-a',
+        tagged: true,
+        created: '1700000000',
+        panePid: 4242,
+      });
       await restart();
       expect(ids(watcher).get(TMUX_SESSION_A)).toBe(FILE_UUID_1);
       watcher.markSessionAsNew(TMUX_SESSION_A);
@@ -899,27 +978,48 @@ describe('SessionWatcher', () => {
     const line = (o: object) => JSON.stringify(o);
     const conv = (startIso: string, text: string) =>
       [
-        line({ type: 'user', message: { content: `${text} prompt` }, uuid: `${text}-u`, timestamp: startIso }),
-        line({ type: 'assistant', message: { content: `${text} reply` }, uuid: `${text}-a`, timestamp: startIso }),
+        line({
+          type: 'user',
+          message: { content: `${text} prompt` },
+          uuid: `${text}-u`,
+          timestamp: startIso,
+        }),
+        line({
+          type: 'assistant',
+          message: { content: `${text} reply` },
+          uuid: `${text}-a`,
+          timestamp: startIso,
+        }),
       ].join('\n');
     const LOGIN = [
       line({ type: 'mode', mode: 'normal', sessionId: FILE_UUID_2 }),
       line({
         type: 'user',
         isMeta: true,
-        message: { role: 'user', content: '<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user.</local-command-caveat>' },
+        message: {
+          role: 'user',
+          content:
+            '<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user.</local-command-caveat>',
+        },
         uuid: 'cav',
         timestamp: '2026-10-02T05:32:04.041Z',
       }),
       line({
         type: 'user',
-        message: { role: 'user', content: '<command-name>/login</command-name>\n            <command-message>login</command-message>\n            <command-args></command-args>' },
+        message: {
+          role: 'user',
+          content:
+            '<command-name>/login</command-name>\n            <command-message>login</command-message>\n            <command-args></command-args>',
+        },
         uuid: 'cmd',
         timestamp: '2026-10-02T05:32:04.040Z',
       }),
       line({
         type: 'user',
-        message: { role: 'user', content: '<local-command-stdout>Login successful</local-command-stdout>' },
+        message: {
+          role: 'user',
+          content: '<local-command-stdout>Login successful</local-command-stdout>',
+        },
         uuid: 'out',
         timestamp: '2026-10-02T05:32:04.040Z',
       }),
@@ -935,13 +1035,21 @@ describe('SessionWatcher', () => {
         if (f === undefined) throw new Error('ENOENT');
         return f;
       }) as any);
-      mockFs.existsSync.mockImplementation(((p: any) => String(p) in files || !String(p).endsWith('.jsonl')) as any);
+      mockFs.existsSync.mockImplementation(
+        ((p: any) => String(p) in files || !String(p).endsWith('.jsonl')) as any
+      );
       mockFs.openSync.mockImplementation(((p: any) => {
         if (!(String(p) in files)) throw new Error('ENOENT');
         fds.set(nextFd, String(p));
         return nextFd++;
       }) as any);
-      mockFs.readSync.mockImplementation(((fd: number, buf: Buffer, off: number, len: number, pos: number) => {
+      mockFs.readSync.mockImplementation(((
+        fd: number,
+        buf: Buffer,
+        off: number,
+        len: number,
+        pos: number
+      ) => {
         const data = Buffer.from(files[fds.get(fd) || ''] || '', 'utf-8');
         return data.copy(buf, off, pos, Math.min(data.length, pos + len));
       }) as any);
@@ -962,7 +1070,14 @@ describe('SessionWatcher', () => {
       await jest.advanceTimersByTimeAsync(200);
       expect(ids(watcher).get(TMUX_SESSION_A)).toBe(FILE_UUID_1);
 
-      files[FILE_A1] += '\n' + line({ type: 'user', message: { content: 'keep going' }, uuid: 'u2', timestamp: '2026-10-02T05:32:20.000Z' });
+      files[FILE_A1] +=
+        '\n' +
+        line({
+          type: 'user',
+          message: { content: 'keep going' },
+          uuid: 'u2',
+          timestamp: '2026-10-02T05:32:20.000Z',
+        });
       mockWatcher.emit('change', FILE_A1);
       await jest.advanceTimersByTimeAsync(200);
       expect(watcher.getConversationChain(TMUX_SESSION_A)).toEqual([FILE_A1]);
@@ -1146,7 +1261,15 @@ describe('SessionWatcher', () => {
 
     function spyAll(w: SessionWatcher) {
       const seen: string[] = [];
-      for (const ev of ['status-change', 'conversation-update', 'other-session-activity', 'pending-approval', 'compaction', 'session-completed', 'error-detected']) {
+      for (const ev of [
+        'status-change',
+        'conversation-update',
+        'other-session-activity',
+        'pending-approval',
+        'compaction',
+        'session-completed',
+        'error-detected',
+      ]) {
         w.on(ev, () => seen.push(ev));
       }
       return seen;
@@ -1187,7 +1310,13 @@ describe('SessionWatcher', () => {
       // Sessions that were running at the last daemon start are in the persisted
       // snapshot: missing from the live maps, they are listed as inactive.
       for (const id of [TMUX_SESSION_A, TMUX_SESSION_B])
-        (watcher as any).persistedSessions.set(id, { id, name: id, projectPath: '', lastActivity: 1, savedAt: 1 });
+        (watcher as any).persistedSessions.set(id, {
+          id,
+          name: id,
+          projectPath: '',
+          lastActivity: 1,
+          savedAt: 1,
+        });
 
       let done = false;
       const refresh = (watcher as any).refreshTmuxPaths().then(() => {
@@ -1198,8 +1327,12 @@ describe('SessionWatcher', () => {
       while (!done && looks < 500) {
         looks++;
         const { sessions } = await watcher.getServerSummary();
-        const live = sessions.filter((x) => !x.inactive).map((x) => x.id).sort();
-        if (live.join() !== [TMUX_SESSION_A, TMUX_SESSION_B].join()) bad.push(live.join() || '(none)');
+        const live = sessions
+          .filter((x) => !x.inactive)
+          .map((x) => x.id)
+          .sort();
+        if (live.join() !== [TMUX_SESSION_A, TMUX_SESSION_B].join())
+          bad.push(live.join() || '(none)');
       }
       await refresh;
       jest.useFakeTimers();
@@ -1232,7 +1365,10 @@ describe('SessionWatcher', () => {
         jest.useFakeTimers();
         watcher.persistSessions();
 
-        const written = [...mockFs.renameSync.mock.calls.map((c) => c[1]), ...mockFs.writeFileSync.mock.calls.map((c) => c[0])];
+        const written = [
+          ...mockFs.renameSync.mock.calls.map((c) => c[1]),
+          ...mockFs.writeFileSync.mock.calls.map((c) => c[0]),
+        ];
         expect(written).not.toContain(MAPPINGS_PATH);
         expect(written).not.toContain(SNAPSHOT_PATH);
       }
@@ -1299,10 +1435,7 @@ describe('SessionWatcher', () => {
       jest.useFakeTimers();
 
       // persistMappings uses atomicWriteFileSync: write to tmp, then rename to MAPPINGS_PATH.
-      expect(mockFs.renameSync).toHaveBeenCalledWith(
-        expect.any(String),
-        MAPPINGS_PATH
-      );
+      expect(mockFs.renameSync).toHaveBeenCalledWith(expect.any(String), MAPPINGS_PATH);
     });
 
     it('should not prune persisted mappings when JSONL file exists on disk', async () => {
@@ -1321,7 +1454,7 @@ describe('SessionWatcher', () => {
 
       // After construction + refreshTmuxPaths, mapping should survive
       jest.useRealTimers();
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
       jest.useFakeTimers();
 
       const mappings = (w as any).tmuxConversationIds as Map<string, string>;
@@ -1347,7 +1480,7 @@ describe('SessionWatcher', () => {
       const w = new SessionWatcher(CODE_HOME);
 
       jest.useRealTimers();
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
       jest.useFakeTimers();
 
       const mappings = (w as any).tmuxConversationIds as Map<string, string>;
@@ -1367,7 +1500,11 @@ describe('SessionWatcher', () => {
       const TMUX_NEW = 'companion-project-a-new';
       addTmuxSession(TMUX_EXISTING, '/home/user/project-a');
       addTmuxSession(TMUX_NEW, '/home/user/project-a');
-      const content = jsonlLine({ type: 'user', message: { content: 'Old message' }, uuid: 'msg-1' });
+      const content = jsonlLine({
+        type: 'user',
+        message: { content: 'Old message' },
+        uuid: 'msg-1',
+      });
       mockFs.readFileSync.mockReturnValue(content);
 
       await startWatcher(watcher);
@@ -1420,6 +1557,107 @@ describe('SessionWatcher', () => {
   // ========================================
   // Compaction re-mapping
   // ========================================
+
+  describe('captures it takes anyway feed the footer reading', () => {
+    const setup = () => {
+      const capture = jest.fn(async () => 'the pane');
+      const w = new SessionWatcher(CODE_HOME, { captureTmuxPane: capture } as never);
+      const noteCapture = jest.fn();
+      w.setBackgroundWork({ noteCapture } as never);
+      (w as any).tmuxPathBySession.set('s', '/tmp/x');
+      return { w, capture, noteCapture };
+    };
+
+    it('the start-up check', async () => {
+      const { w, capture, noteCapture } = setup();
+      await (w as any).captureStartup('s');
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(noteCapture).toHaveBeenCalledWith('s', 'the pane');
+      w.stop();
+    });
+
+    it('the feedback poll', async () => {
+      const { w, noteCapture } = setup();
+      (w as any).startFeedbackPolling('s');
+      await jest.advanceTimersByTimeAsync((SessionWatcher as any).FEEDBACK_POLL_INTERVAL_MS + 1);
+      expect(noteCapture).toHaveBeenCalledWith('s', 'the pane');
+      w.stop();
+    });
+  });
+
+  describe("auto mode's confirmation box", () => {
+    const box = (left: string) =>
+      [
+        '─'.repeat(60),
+        ' Bash command',
+        '╌'.repeat(60),
+        ' rm -rf /tmp/x',
+        '╌'.repeat(60),
+        ' │ Dangerous rm operation on working directory or its ancestor: /tmp/x',
+        ` ⚠ Claude Code will automatically block this request in ${left}, to avoid stalling`,
+        '',
+        ' Do you want to proceed?',
+        ' ❯ 1. Yes',
+        '   2. No',
+        '',
+        ' tab to amend · esc to cancel',
+      ].join('\n');
+
+    it('is announced at once, keeps one end time and goes away with the box', () => {
+      const w = new SessionWatcher(CODE_HOME, {
+        captureTmuxPane: async () => box('1:58'),
+      } as never);
+      const seen: string[] = [];
+      w.on('pane-choice', () => seen.push('pane-choice'));
+      w.on('conversation-update', () => seen.push('update'));
+      (w as any).tmuxPathBySession.set('s', '/tmp/x');
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      try {
+        w.noteStartupPane('s', box('1:58'));
+        expect(seen).toEqual(['pane-choice', 'update']);
+        expect(w.onScreenChoiceFor('s')?.autoMode?.expiresAt).toBe(1_118_000);
+        now.mockReturnValue(1_002_900);
+        w.noteStartupPane('s', box('1:56'));
+        expect(w.onScreenChoiceFor('s')?.autoMode?.expiresAt).toBe(1_118_000);
+        expect(w.pendingPromptFor('s')?.autoConfirm).toMatchObject({
+          command: 'rm -rf /tmp/x',
+          expiresAt: 1_118_000,
+        });
+        expect(seen).toHaveLength(2);
+        w.noteStartupPane('s', '● Done.');
+        expect(w.onScreenChoiceFor('s')).toBeNull();
+      } finally {
+        now.mockRestore();
+        w.stop();
+      }
+    });
+  });
+
+  it('an ordinary approval box refetches the chat once when it appears', () => {
+    const pane = [
+      '─'.repeat(60),
+      ' Bash command',
+      '╌'.repeat(60),
+      ' touch a',
+      '╌'.repeat(60),
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      '',
+      ' tab to amend · esc to cancel',
+    ].join('\n');
+    const w = new SessionWatcher(CODE_HOME, { captureTmuxPane: async () => pane } as never);
+    const updates: unknown[] = [];
+    w.on('conversation-update', (u) => updates.push(u));
+    (w as any).tmuxPathBySession.set('s', '/tmp/x');
+    try {
+      w.noteStartupPane('s', pane);
+      w.noteStartupPane('s', pane);
+      expect(updates).toEqual([{ sessionId: 's' }]);
+    } finally {
+      w.stop();
+    }
+  });
 
   describe('compaction re-mapping', () => {
     const TMUX_A1 = 'companion-project-a-1';
@@ -1494,7 +1732,11 @@ describe('SessionWatcher', () => {
 
       // Content with a compaction-style message (context summary)
       const compactionContent = jsonlContent(
-        jsonlLine({ type: 'summary', message: { content: '[Context compacted]' }, uuid: 'compact-1' }),
+        jsonlLine({
+          type: 'summary',
+          message: { content: '[Context compacted]' },
+          uuid: 'compact-1',
+        }),
         jsonlLine({ type: 'user', message: { content: 'Continue' }, uuid: 'msg-2' })
       );
       mockFs.readFileSync.mockReturnValue(compactionContent);

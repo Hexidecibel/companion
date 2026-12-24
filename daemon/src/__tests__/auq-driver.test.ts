@@ -65,10 +65,10 @@ describe('driveClaudeAuq', () => {
     expect(keys).toEqual(['2']);
   });
 
-  it('reports choice_not_applied when the terminal ignores the key', async () => {
+  it('reports choice_unclear when the terminal ignores the key', async () => {
     const { io } = fakeIO(SINGLE, () => undefined);
     const r = await driveClaudeAuq(io, { selectedIndices: [1] });
-    expect(r).toMatchObject({ ok: false, error: 'choice_not_applied' });
+    expect(r).toMatchObject({ ok: false, error: 'choice_unclear' });
   });
 
   it('reports prompt_gone when no box is on screen', async () => {

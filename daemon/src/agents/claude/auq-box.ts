@@ -30,19 +30,18 @@
  * "Type something" row and an unnumbered "Chat about this"; the review screen
  * lists the answers and offers "1. Submit answers / 2. Cancel" with no footer.
  *
+ * By 2.1.355 Claude Code had redrawn all of this ("Ask · Header"); that layout is read
+ * by auq-ask-box.ts, tried first.
+ *
  * Only a box that is LIVE (its footer, or the review screen's Cancel row, is
  * the last thing on the pane) is returned. Anything else is null and the
  * caller falls back to the generic parser (permission boxes and the like).
  */
 import type { ClaudeAuqState, TerminalChoicePrompt } from '../../types';
+import { parseAskBox } from './auq-ask-box';
+import { displayWidth, stripAnsi } from './pane-text';
 
-// eslint-disable-next-line no-control-regex
-const ANSI_CSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
-// eslint-disable-next-line no-control-regex
-const ANSI_OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
-function stripAnsi(s: string): string {
-  return s.replace(ANSI_OSC, '').replace(ANSI_CSI, '');
-}
+export { displayWidth };
 
 const DIVIDER = /^─{10,}$/;
 const FOOTER = /^Enter to select · .*Esc to cancel$/;
@@ -62,34 +61,6 @@ const REVIEW_QUESTION = /^ ● (.*)$/;
 const REVIEW_ANSWER = /^ {3}→ (.*)$/;
 const REVIEW_READY = /^Ready to submit your answers\?$/;
 const REVIEW_ROW = /^([❯ ]) ([12])\. (Submit answers|Cancel)$/;
-
-/** Terminal columns a string takes (wide East Asian characters and emoji count 2). */
-export function displayWidth(s: string): number {
-  let w = 0;
-  for (const ch of s) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if (
-      cp === 0 ||
-      (cp >= 0x300 && cp <= 0x36f) ||
-      cp === 0x200d ||
-      (cp >= 0xfe00 && cp <= 0xfe0f)
-    ) {
-      continue;
-    }
-    const wide =
-      (cp >= 0x1100 && cp <= 0x115f) ||
-      (cp >= 0x2e80 && cp <= 0xa4cf) ||
-      (cp >= 0xac00 && cp <= 0xd7a3) ||
-      (cp >= 0xf900 && cp <= 0xfaff) ||
-      (cp >= 0xfe30 && cp <= 0xfe4f) ||
-      (cp >= 0xff00 && cp <= 0xff60) ||
-      (cp >= 0xffe0 && cp <= 0xffe6) ||
-      (cp >= 0x1f300 && cp <= 0x1faff) ||
-      (cp >= 0x20000 && cp <= 0x3fffd);
-    w += wide ? 2 : 1;
-  }
-  return w;
-}
 
 /** The first `cols` terminal columns of a line. */
 function cutColumns(s: string, cols: number): string {
@@ -221,9 +192,13 @@ export interface ParsedAuqBox extends TerminalChoicePrompt {
 /**
  * The live AskUserQuestion box at the bottom of a capture (ANSI allowed), or
  * null. Labels come back whole (wrapped lines joined), "(Recommended)" kept.
+ * `auq.unreadable` (no options): a question is up but cannot be read with
+ * certainty; nothing may be sent to it.
  */
 export function parseClaudeAuqBox(capture: string): ParsedAuqBox | null {
   if (!capture) return null;
+  const ask = parseAskBox(capture);
+  if (ask) return ask;
   const rawLines = capture.replace(/\r/g, '').split('\n');
   const lines = rawLines.map((l) => stripAnsi(l).replace(/\s+$/, ''));
   let end = lines.length - 1;

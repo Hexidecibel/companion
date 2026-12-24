@@ -10,6 +10,9 @@
  * Also: in bypass-permissions mode a pending Bash / Edit / Write is RUNNING,
  * not awaiting approval (the transcript cannot tell the two apart; after 3 s
  * the watcher calls it waiting). The pane footer says whether bypass is on.
+ * In auto mode it is running too, but auto can still ask (after its classifier
+ * ran), so only a capture taken since the tool started that shows the prompt
+ * box and no choice box counts, and websocket.ts keeps re-checking the pane.
  *
  * And the reverse: an approval box only the pane shows (Codex's edit approval
  * writes nothing to the rollout until answered) makes a session the transcript
@@ -35,6 +38,8 @@
 import type { ConversationMessage } from './types';
 import { stripAnsi } from './prompt-guard';
 import { hasRole, isInteractiveTool } from './agents/roles';
+import { footerMode } from './permission-mode/modes';
+import type { PermissionMode } from './permission-mode/protocol';
 
 export interface BackgroundWork {
   agents: number;
@@ -46,9 +51,12 @@ export interface PaneFooterInfo {
   shells: number;
   /** "bypass permissions on" is shown: tools never wait for approval. */
   bypass: boolean;
+  /** The permission mode it names; absent when it names none. */
+  mode?: PermissionMode;
 }
 
-const RULE_RE = /^\s*─{10,}\s*$/;
+/** From column 0: a rule inside a command or an answer is indented. */
+const RULE_RE = /^─{10,}\s*$/;
 const MAX_FOOTER_LINES = 40;
 /** A footer reading older than this is unknown. */
 export const FOOTER_TTL_MS = 30_000;
@@ -62,10 +70,13 @@ export const SHELL_ONLY_MAX_MS = 20 * 60_000;
 /** Shell + file edits: a pending one is an approval box the user must answer. */
 const isApprovalLike = (name: string): boolean => hasRole(name, ['shell', 'edit']);
 
-/** Parse the footer under Claude Code's prompt box. null = no prompt box at the bottom. */
-export function parsePaneFooter(capture: string): PaneFooterInfo | null {
-  if (!capture) return null;
-  const plain = capture.replace(/\r/g, '').split('\n').map(stripAnsi);
+/**
+ * Where Claude Code's prompt box is (line numbers of its two rules and of the
+ * last non-empty line), from the plain lines of a capture. null = none at the bottom.
+ */
+export function findPromptBox(
+  plain: string[]
+): { top: number; bottom: number; end: number } | null {
   let end = plain.length - 1;
   while (end >= 0 && plain[end].trim() === '') end--;
   let bottom = -1;
@@ -89,11 +100,22 @@ export function parsePaneFooter(capture: string): PaneFooterInfo | null {
   }
   if (top < 0 || top === bottom - 1) return null;
   if (!/^\s*[❯>!#]/.test(plain[top + 1])) return null;
+  return { top, bottom, end };
+}
+
+/** Parse the footer under Claude Code's prompt box. null = no prompt box at the bottom. */
+export function parsePaneFooter(capture: string): PaneFooterInfo | null {
+  if (!capture) return null;
+  const plain = capture.replace(/\r/g, '').split('\n').map(stripAnsi);
+  const box = findPromptBox(plain);
+  if (!box) return null;
+  const { bottom, end } = box;
   const footer = plain.slice(bottom + 1, end + 1).join('\n');
   let shells = 0;
   const m = /(\d+)\s+(?:background\s+)?(?:shells?|bash(?:es)?)\b/i.exec(footer);
   if (m) shells = Number(m[1]) || 0;
-  return { shells, bypass: /bypass permissions on/i.test(footer) };
+  const mode = footerMode(footer);
+  return { shells, bypass: /bypass permissions on/i.test(footer), ...(mode ? { mode } : {}) };
 }
 
 export function backgroundWorkLabel(bg: BackgroundWork): string {
@@ -112,6 +134,10 @@ export interface SessionOverlayInput {
   agents: number;
   /** Fresh pane footer, or null when unknown. */
   footer: PaneFooterInfo | null;
+  /** When that footer was captured (auto mode needs one newer than the pending tool). */
+  footerAt?: number;
+  /** A choice / approval box is on the same capture. */
+  boxOnPane?: boolean;
   now: number;
 }
 
@@ -126,7 +152,8 @@ export interface SessionOverlay {
 /**
  * Pure: the effective state of a session whose transcript says `waiting`.
  * Genuine waits always stay waits: a pending AskUserQuestion / ExitPlanMode,
- * or a pending Bash/Edit/Write outside bypass mode (a permission prompt).
+ * or a pending Bash/Edit/Write (a permission prompt) unless the pane shows it
+ * is running (bypass mode, or auto mode without a box).
  */
 export function overlaySessionState(input: SessionOverlayInput): SessionOverlay {
   if (!input.waiting) return { waiting: false };
@@ -138,8 +165,11 @@ export function overlaySessionState(input: SessionOverlayInput): SessionOverlay 
       : [];
   if (pending.some((tc) => isInteractiveTool(tc.name))) return { waiting: true };
   if (pending.some((tc) => isApprovalLike(tc.name))) {
-    // Bypass mode never asks: the tool is running.
-    if (input.footer?.bypass) {
+    const running =
+      !input.boxOnPane &&
+      (input.footer?.bypass ||
+        (input.footer?.mode === 'auto' && (input.footerAt ?? 0) >= (last?.timestamp ?? 0)));
+    if (running) {
       const act = input.currentActivity || '';
       return {
         waiting: false,
@@ -170,6 +200,10 @@ export interface BackgroundWorkDeps {
    * (Codex's edit approval: nothing is written until it is answered).
    */
   paneApproval?(sessionId: string, capture: string): boolean;
+  /** Optional: any choice / approval box is on this capture. */
+  choiceBox?(sessionId: string, capture: string): boolean;
+  /** Optional: every parsed footer (the live permission mode). */
+  onFooter?(sessionId: string, footer: PaneFooterInfo & { box: boolean }): void;
   /** Optional: such a box appeared (true) or went away (false) between captures. */
   onPaneApprovalChange?(sessionId: string, up: boolean): void;
 }
@@ -181,7 +215,7 @@ export const PANE_APPROVAL_ACTIVITY = 'Waiting for approval';
 export class BackgroundWorkMonitor {
   private footers = new Map<
     string,
-    { info: PaneFooterInfo | null; at: number; approval: boolean }
+    { info: PaneFooterInfo | null; at: number; approval: boolean; box: boolean }
   >();
   private now: () => number;
 
@@ -198,8 +232,22 @@ export class BackgroundWorkMonitor {
     } catch {
       approval = false;
     }
+    let box = false;
+    try {
+      box = Boolean(this.deps.choiceBox?.(sessionId, capture));
+    } catch {
+      box = false;
+    }
     const was = this.paneApproval(sessionId);
-    this.footers.set(sessionId, { info: parsePaneFooter(capture), at: this.now(), approval });
+    const info = parsePaneFooter(capture);
+    this.footers.set(sessionId, { info, at: this.now(), approval, box });
+    if (info) {
+      try {
+        this.deps.onFooter?.(sessionId, { ...info, box });
+      } catch {
+        // observers never break a capture
+      }
+    }
     if (approval !== was) {
       try {
         this.deps.onPaneApprovalChange?.(sessionId, approval);
@@ -217,6 +265,11 @@ export class BackgroundWorkMonitor {
     const f = this.footers.get(sessionId);
     if (!f || this.now() - f.at > FOOTER_TTL_MS) return null;
     return f.info;
+  }
+
+  /** When the session's pane was last captured (0 = never). */
+  capturedAt(sessionId: string): number {
+    return this.footers.get(sessionId)?.at ?? 0;
   }
 
   /** A pane-only approval box was on the latest fresh capture of this session. */
@@ -251,6 +304,8 @@ export class BackgroundWorkMonitor {
       currentActivity,
       agents: this.agents(sessionId),
       footer: this.footer(sessionId),
+      footerAt: this.capturedAt(sessionId),
+      boxOnPane: this.footers.get(sessionId)?.box ?? false,
       now: this.now(),
     });
   }

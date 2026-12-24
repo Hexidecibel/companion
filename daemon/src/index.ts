@@ -248,6 +248,7 @@ async function main(): Promise<void> {
       const toolList = tools as Array<{ name: string; id: string }>;
       await autoApproval.handlePendingApproval(sessionId, projectPath, toolList);
     });
+    watcher.on('box-waiting', ({ sessionId }) => void autoApproval.handleBox(sessionId));
   }
 
   // Write PID file for CLI management

@@ -24,6 +24,7 @@ docs/           # detail docs (see Docs index below)
 | `docs/codex-app-compat.md` | Codex-app thread tools (`list_projects` / `list_threads` / `create_thread` / `set_thread_title`) for Codex CLI via the `companion-codex-app` MCP, `threads_*` daemon requests, nested child chats, config.toml registration |
 | `docs/profiles.md` | account profiles (several Claude/Codex logins), one-tap login flow, profile probes |
 | `docs/cc-contract-tests.md` | AskUserQuestion answering from the chat (pane parser, key driver, live card), its fixture tests and the live Claude Code canary (`bin/test-cc-contract`) |
+| `docs/permission-modes.md` | Claude permission modes (Shift+Tab switch, input hold), auto mode's countdown confirmations, "Blocked by auto mode" rows |
 | `docs/stuck-detection.md` | stuck-session detection (signals, pane captures, Herald stuck items) |
 | `docs/code-review-2.md` | Code Review 2.0 operational rules (GitRunner, ledger, events, reverts); design plan is `docs/code-review-2-plan.md` |
 | `docs/desktop-mobile.md` | Tauri desktop/Android/iOS: key files, build commands, native Herald shortcuts/passthrough, signing, auto-update, Android sideload updates, iOS TestFlight banner, APK signing |

@@ -1230,6 +1230,11 @@ async function proposeInput(
         `${s.sessionName} is asking whether to trust its folder. Only the user answers that: tell them to tap "Yes, trust" or "No" in the app.`
       );
     }
+    if (c.approval?.hiddenLines) {
+      return err(
+        `The top of ${s.sessionName}'s permission prompt does not fit its terminal. Only the user answers that, in the app.`
+      );
+    }
     const o = resolveOption(optionRef, c.options);
     if (!o.ok) return err(o.error);
     const opt = c.options[o.index];

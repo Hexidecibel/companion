@@ -128,7 +128,7 @@ export function promptOf(s: SessionSnapshot): { prompt: BabysitPrompt } | { skip
     if (isPermissionChoice(c)) return { skip: 'permission' };
     return {
       prompt: {
-        key: `c:${c.signature}:${fnv1a(s.lastTurnKey || '')}`,
+        key: `c:${c.episode ?? c.signature}:${fnv1a(s.lastTurnKey || '')}`,
         kind: 'choice',
         question: oneLine(c.question || ''),
         ...(c.header ? { header: oneLine(c.header) } : {}),
@@ -136,7 +136,7 @@ export function promptOf(s: SessionSnapshot): { prompt: BabysitPrompt } | { skip
         signature: c.signature,
         turnKey: s.lastTurnKey,
         multiSelect: c.multiSelect,
-        hash: `c${c.signature}`,
+        hash: `c${c.episode ?? c.signature}`,
       },
     };
   }

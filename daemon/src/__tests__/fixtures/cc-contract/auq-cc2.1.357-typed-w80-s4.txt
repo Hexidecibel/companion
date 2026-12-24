@@ -1,0 +1,22 @@
+[38;5;248m[48;5;236m❯ [38;5;231mCall the AskUserQuestion tool exactly once with exactly this input, copying [39m
+  [38;5;231mevery string character for character: [39m
+  [38;5;231m{"questions":[{"header":"Venue","question":"Where should we [39m
+  [38;5;231mmeet?","multiSelect":false,"options":[{"label":"Office","description":"Third [39m
+  [38;5;231mfloor."},{"label":"Cafe","description":"Around the [39m
+  [38;5;231mcorner."}]},{"header":"Extras","question":"What else should be [39m
+  [38;5;231mthere?","multiSelect":true,"options":[{"label":"Coffee","description":"Filter[39m
+  [38;5;231m."},{"label":"Cake","description":"Carrot."}]}]} After the user answers, [39m
+  [38;5;231mreply with only the word OK. Say nothing else and use no other tool.[39m
+
+[49m────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [0m Venue ✔  [1;7m Extras [0m  Submit
+
+  What else should be there?
+  [38;5;153m❯ [38;5;248m1. [39m[ ] [38;5;153mCoffee[39m
+[38;5;153m           [38;5;248mFilter.[39m
+    [38;5;248m2. [39m[ ] Cake
+           [38;5;248mCarrot.[39m
+    [38;5;248m3. [39m[ ] [38;5;248mType something else[39m
+       [1mNext[0m
+
+  [38;5;248m↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel[39m

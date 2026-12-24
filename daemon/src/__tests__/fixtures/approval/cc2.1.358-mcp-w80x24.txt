@@ -1,0 +1,17 @@
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────
+ [1mTool use[0m
+ [1mnotes — Add Note Tool: [0m[38;5;248m(MCP)[39m
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [38;5;248mtext: [39m"hello world"
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [3m[39mAbout the [1mnotes — Add Note [0;3mTool:[0m
+[3m [0;2m│ [0;3m[38;5;248mAdd a note[0m
+
+[3m[38;5;248m [0;2m│ [0mThis tool: notes — Add Note
+ Do you want to proceed?
+ [38;5;153m❯ [38;5;248m1. [38;5;153mYes[39m
+   [38;5;248m2. [39mYes, and don't ask again for this tool in this project
+   [38;5;248m3. [39mNo
+
+ [38;5;248mtab to amend · ctrl+x r to report unwanted prompt · esc to cancel[39m

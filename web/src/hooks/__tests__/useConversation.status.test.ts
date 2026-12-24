@@ -108,3 +108,45 @@ describe('statusChanged / backgroundWorkLabel', () => {
     expect(backgroundWorkLabel(undefined)).toBeNull();
   });
 });
+
+describe('refusals', () => {
+  const HL = { id: 'sent-9', type: 'user', content: 'run it', timestamp: 1 };
+  const open = async () => {
+    requests.length = 0;
+    messageHandlers.clear();
+    const h = renderHook(() => useConversation('srv', 'R'));
+    await flush();
+    for (const r of requests.splice(0))
+      if (r.type === 'get_highlights')
+        r.resolve({ success: true, sessionId: 'R', payload: { highlights: [HL], total: 1, hasMore: false } });
+      else r.resolve({ success: true, sessionId: 'R', payload: { isRunning: true, isWaitingForInput: false, lastActivity: 1 } });
+    await flush();
+    expect(h.result.current.highlights).toHaveLength(1);
+    return h.result;
+  };
+
+  it('Stop that stopped nothing says so and keeps the message', async () => {
+    const result = await open();
+    let text: string | null | undefined;
+    await act(async () => {
+      const p = result.current.cancelMessage('sent-9').then((t) => (text = t));
+      await Promise.resolve();
+      const message = 'Not stopped: the terminal shows a prompt this app cannot read.';
+      requests.find((r) => r.type === 'cancel_input')!.resolve({ success: false, error: 'prompt_waiting', payload: { message } });
+      await p;
+    });
+    expect(text).toBeNull();
+    expect(result.current.highlights).toHaveLength(1);
+    expect(result.current.sendError).toMatch(/^Not stopped: the terminal shows/);
+  });
+
+  it('a message queued offline and refused later is taken back', async () => {
+    const result = await open();
+    await act(async () => {
+      const payload = { message: 'Not sent: Claude Code is waiting on a choice.', clientMessageId: 'sent-9' };
+      messageHandlers.forEach((h) => h({ type: 'input_sent', success: false, error: 'prompt_waiting', payload }));
+    });
+    expect(result.current.highlights).toHaveLength(0);
+    expect(result.current.sendError).toMatch(/waiting on a choice.*run it/);
+  });
+});

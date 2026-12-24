@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { parseClaudeAuqBox } from '../agents/claude/auq-box';
-import { KNOWN_AUQ_FOOTERS, auqContractView, contractJson } from '../agents/claude/auq-contract';
+import { auqContractView, contractJson, isKnownAuqFooter } from '../agents/claude/auq-contract';
 
 const DIR = path.join(__dirname, 'fixtures', 'cc-contract');
 const cases = fs
@@ -30,7 +30,9 @@ describe('Claude Code AskUserQuestion contract fixtures', () => {
     expect(box).not.toBeNull();
     expect(contractJson(auqContractView(box!))).toBe(contractJson(expected));
     expect(box!.auq.unparsed).toBeUndefined();
-    if (box!.auq.screen === 'question') expect(KNOWN_AUQ_FOOTERS).toContain(box!.auq.footer);
+    if (box!.auq.unreadable) expect(box!.options).toEqual([]);
+    else if (box!.auq.screen === 'question' || box!.auq.layout === 'ask')
+      expect(isKnownAuqFooter(box!.auq.footer)).toBe(true);
   });
 
   it('JSONL samples carry the shapes the parser reads', () => {

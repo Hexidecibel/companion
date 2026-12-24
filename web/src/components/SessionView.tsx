@@ -11,7 +11,9 @@ import { useBypassPermissions } from '../hooks/useBypassPermissions';
 import { useOpenFiles } from '../hooks/useOpenFiles';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { connectionManager } from '../services/ConnectionManager';
-import { sendChoice, type ChoiceData } from '../services/sendChoice';
+import type { ChoiceData } from '../services/sendChoice';
+import { useAnswerChoice } from '../hooks/useAnswerChoice';
+import { RunAnywayBanner } from './RunAnywayBanner';
 import { isMobileViewport } from '../utils/platform';
 import { focusTrapActive } from '../utils/focusTrap';
 import { horizontalSwipe, type SwipePoint } from '../utils/headerSwipe';
@@ -20,7 +22,7 @@ import { useSkills } from '../hooks/useSkills';
 import { WaitingIndicator } from './WaitingIndicator';
 import { TaskList } from './TaskList';
 import { MessageList } from './MessageList';
-import { InputBar, InputBarHandle } from './InputBar';
+import { InputBar, InputBarHandle, type TerminalSendResult } from './InputBar';
 import { DispatchPanel } from './DispatchPanel';
 import { DispatchOpener } from './DispatchOpener';
 import { ArtifactViewerModal } from './ArtifactViewerModal';
@@ -53,7 +55,9 @@ import { ReviewHeaderButton } from './review/ReviewHeaderButton';
 import { useReviewSummary } from '../hooks/useReviewSummary';
 import { ApiKeyBadge, ProfileBadge } from './ProfilePicker';
 import { ModelChip } from './ModelChip';
+import { PermissionModeChip } from './PermissionModeChip';
 import type { SessionModelState } from '../types/model';
+import type { PermissionModeState } from '../types/permissionMode';
 
 const FileViewerModal = lazy(() => import('./FileViewerModal').then(m => ({ default: m.FileViewerModal })));
 
@@ -78,6 +82,8 @@ interface SessionViewProps {
   auth?: SessionAuth;
   /** Model + effort from the summary (newer daemons): header chip. */
   model?: SessionModelState;
+  /** Live permission mode from the summary (newer daemons): header chip. */
+  permissionMode?: PermissionModeState;
   onToggleSidebar?: () => void;
   /** Extra header control next to Back (Mission Control "N need you" chip). */
   headerChip?: React.ReactNode;
@@ -103,6 +109,7 @@ export function SessionView({
   profileLabel,
   auth,
   model,
+  permissionMode,
   onToggleSidebar,
   headerChip,
   onHeaderSwipe,
@@ -119,6 +126,8 @@ export function SessionView({
     sendInput,
     sendInputDetailed,
     connected,
+    refresh,
+    runAnyway,
     sendError,
     clearSendError,
     cancelMessage,
@@ -183,6 +192,8 @@ export function SessionView({
 
   // Terminal view state
   const [showTerminal, setShowTerminal] = useState(false);
+  // A chat message refused before the switch has its text in the chat: not the terminal's news.
+  useEffect(() => clearSendError(), [showTerminal, clearSendError]);
 
   // Work group panel state
   const [showWorkGroupPanel, setShowWorkGroupPanel] = useState(false);
@@ -549,19 +560,22 @@ export function SessionView({
     }},
   ], [tmuxSessionName, totalAgents, showSearch, showFileFinder, showCodeReviewModal, viewingFile, showConversationSearch, artifactContent, sessionId, bypass, sessionMute, handleCloseSearch]));
 
-  const sendTerminalText = useCallback(async (text: string): Promise<boolean> => {
-    if (!serverId || !tmuxSessionName) return false;
+  const sendTerminalText = useCallback(async (text: string): Promise<TerminalSendResult> => {
+    if (!serverId || !tmuxSessionName) return { reason: 'Not sent: this session has no terminal.' };
     const conn = connectionManager.getConnection(serverId);
-    if (!conn?.isConnected()) return false;
+    if (!conn?.isConnected()) return { reason: 'Not sent: the server is not connected.' };
     try {
       const response = await conn.sendRequest('send_terminal_text', {
         sessionName: tmuxSessionName,
         text,
       });
-      if (response.success) {
-        addOptimisticMessage(text);
+      if (!response.success) {
+        const message = (response.payload as { message?: unknown } | undefined)?.message;
+        return { reason: typeof message === 'string' ? message : 'Not sent: the terminal did not take it.' };
       }
-      return response.success;
+      // Enter and the number of a row are no messages.
+      if (text && !/^\d$/.test(text)) addOptimisticMessage(text);
+      return true;
     } catch {
       return false;
     }
@@ -598,14 +612,15 @@ export function SessionView({
   // "No" on a start-up prompt: its card leaves with the agent, this says why the chat is empty.
   const [declinedPrompt, setDeclinedPrompt] = useState<string | null>(null);
 
+  const { answer: answerChoice, notice: choiceNotice, clearNotice: clearChoiceNotice } =
+    useAnswerChoice(serverId, sessionId, tmuxSessionName, refresh);
   const handleSelectChoice = useCallback(async (choice: ChoiceData): Promise<boolean> => {
-    if (!serverId || !sessionId) return false;
-    const result = await sendChoice(choice, { serverId, sessionId, tmuxSessionName });
-    if (result.ok && choice.promptKind === 'trust' && choice.selectedIndices[0] === 1) {
+    const ok = await answerChoice(choice);
+    if (ok && choice.promptKind === 'trust' && choice.selectedIndices[0] === 1) {
       setDeclinedPrompt(sessionId);
     }
-    return result.ok;
-  }, [serverId, sessionId, tmuxSessionName]);
+    return ok;
+  }, [answerChoice, sessionId]);
 
   if (!serverId || !sessionId) {
     return (
@@ -729,7 +744,7 @@ export function SessionView({
 
   // Mobile: a compact top-header row holds, in order:
   //   Back · needs-you · Codex · profile · Terminal · Plan · Bookmarks · ⚙(Settings)
-  // and the status row below it ends with [model chip] [Tools ▾].
+  // and the status row below it ends with [model chip] [mode chip] [Tools ▾].
   // Terminal/Plan/Bookmarks render
   // only under their existing conditions. The "Tools" control reuses the
   // HeaderOverflowMenu as a labeled dropdown holding the lower-frequency
@@ -785,7 +800,7 @@ export function SessionView({
 
   // Mobile top-row action cluster (right of Back). Single compact row that must
   // never overflow off-screen; the gear stays pinned visible at the end. The
-  // Tools dropdown and the model chip live in the status row below
+  // Tools dropdown and the model / mode chips live in the status row below
   // (.session-subbar-mobile) so every control here keeps a full touch target.
   const mobileActionButtons = (
     <div className="session-header-actions">
@@ -798,6 +813,9 @@ export function SessionView({
 
   const modelChip = (
     <ModelChip serverId={serverId} sessionId={tmuxSessionName || sessionId} model={model} auth={auth} />
+  );
+  const modeChip = (
+    <PermissionModeChip serverId={serverId} sessionId={tmuxSessionName || sessionId} mode={permissionMode} compact={mobile} />
   );
 
   // Activity row: WaitingIndicator + WorkGroupBar (null when neither shows).
@@ -847,7 +865,7 @@ export function SessionView({
 
     // Activity row: only when there's an active status or work group to show.
     // Desktop renders it above the messages; mobile inside .session-subbar-mobile,
-    // next to the model chip and the Tools dropdown.
+    // next to the model / mode chips and the Tools dropdown.
     if (!hasWaiting && !hasWorkGroup) return null;
     return (
       <div className="session-bars-row">
@@ -922,12 +940,13 @@ export function SessionView({
         <ProfileBadge label={profileLabel} className="session-header-agent" />
         <ApiKeyBadge auth={auth} className="session-header-agent" />
         {!mobile && modelChip}
+        {!mobile && modeChip}
         {mobile ? mobileActionButtons : actionButtons}
       </div>
 
       <ChangeStrip />
 
-      {/* Mobile: the status line shares its row with the model chip and the
+      {/* Mobile: the status line shares its row with the model / mode chips and the
           Tools dropdown, which no longer fit in the top row on a phone. */}
       {mobile && (
         <div className="session-subbar-mobile">
@@ -936,6 +955,7 @@ export function SessionView({
           </div>
           <div className="session-subbar-controls">
             {modelChip}
+            {modeChip}
             <HeaderOverflowMenu items={mobileToolsItems} label="Tools" />
           </div>
         </div>
@@ -985,6 +1005,9 @@ export function SessionView({
             )}
             {sendError && (
               <FetchErrorBanner message={sendError} onDismiss={clearSendError} />
+            )}
+            {choiceNotice && (
+              <FetchErrorBanner message={choiceNotice} onDismiss={clearChoiceNotice} />
             )}
             {imageSendError && (
               <FetchErrorBanner message={imageSendError} onDismiss={() => setImageSendError(null)} />
@@ -1077,6 +1100,11 @@ export function SessionView({
           />
         </ComponentErrorBoundary>
       )}
+
+      {runAnyway && !showTerminal && <RunAnywayBanner notice={runAnyway} />}
+
+      {/* The conversation, with this banner in it, is hidden behind the terminal. */}
+      {showTerminal && sendError && <FetchErrorBanner message={sendError} onDismiss={clearSendError} />}
 
       <InputBar
         ref={inputBarRef}

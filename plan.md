@@ -3,6 +3,14 @@
 Detailed plans for upcoming work items. Shipped plans are archived in `plans-archive/YYYY-MM.md`; shipped features are in FEATURES.md.
 
 ---
+## Item: Permission modes and auto mode
+**Status:** in progress: awaiting end-to-end test and deploy (branch `feat/permission-modes`, uncommitted). Plan: `~/.claude/plans/zany-sniffing-harp-of-03389758-0351-42cf-b7ad-b7f804df5620.md`. Reference: `docs/permission-modes.md`.
+
+- Built: mode chip, sheet and picker; the Shift+Tab switch; confirmation cards with countdown; blocked rows; scaffold allow list and first message; `remote_dispatch` modes.
+- Probe run done on 2026-12-23 (Claude Code 2.1.358).
+- Next: full `bin/test`, commit and merge, daemon restart with sign-off, then a phone test of a countdown push answered from the card.
+
+---
 ## Item: iOS push (APNs direct)
 **Status:** merged (818cc4c) and released in 1.0.647 (TestFlight build 647, 2026-12-17); daemon restarted with `APNs: configured (team 8NXF7SYHC3, topic com.hexidecibel.companion)`. Awaiting the device test (step 5 below). Plan: `~/.claude/plans/ios-apns-push.md`.
 

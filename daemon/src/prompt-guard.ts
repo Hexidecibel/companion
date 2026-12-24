@@ -29,7 +29,7 @@ export interface PromptBoxState {
 }
 
 // eslint-disable-next-line no-control-regex
-const ANSI_RE = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]/g;
+const ANSI_RE = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Za-z0-9]/g;
 const RULE_RE = /^\s*─{10,}\s*$/;
 const MARKERS = ['❯', '>', '!', '#'];
 /** The box must sit within this many non-empty lines of the bottom (footer + slash menu). */
@@ -64,10 +64,11 @@ export function stripDim(line: string): string {
         i += m[0].length;
         continue;
       }
-      // eslint-disable-next-line no-control-regex
-      const other = /^(\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]|\x1b)/.exec(
-        line.slice(i)
-      );
+      const other =
+        // eslint-disable-next-line no-control-regex
+        /^(\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Za-z0-9]|\x1b)/.exec(
+          line.slice(i)
+        );
       i += other ? other[0].length : 1;
       continue;
     }
@@ -153,7 +154,7 @@ export function secondsSinceClientActivity(listClientsOut: string, nowMs: number
   return Math.max(0, nowMs / 1000 - Math.max(...stamps));
 }
 
-export type InputRefusalReason = 'draft' | 'typing' | 'trust' | 'choice';
+export type InputRefusalReason = 'draft' | 'typing' | 'trust' | 'choice' | 'switching';
 
 export interface InputRefusal {
   reason: InputRefusalReason;
@@ -190,6 +191,13 @@ export function refusalFor(reason: InputRefusalReason, agentName = 'The session'
         code: 'prompt_waiting',
         message: `Not sent: ${agentName} is waiting on a choice. Answer it first, then send again.`,
       };
+    case 'switching':
+      return {
+        reason,
+        code: 'prompt_waiting',
+        message:
+          'Not sent: the permission mode of this session is being changed. Send it again in a moment.',
+      };
   }
 }
 
@@ -204,5 +212,7 @@ export function heraldRefusalText(name: string, reason: InputRefusalReason): str
       return `${name} is asking whether to trust its folder, so I didn't send. Answer that yourself in the app, then try again.`;
     case 'choice':
       return `${name} is waiting on a choice, so I didn't send. Answer it first, then try again.`;
+    case 'switching':
+      return `${name}'s permission mode is being changed right now, so I didn't send. Try again in a moment.`;
   }
 }

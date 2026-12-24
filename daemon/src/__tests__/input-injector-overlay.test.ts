@@ -151,9 +151,9 @@ describe('InputInjector overlay dismissal', () => {
   });
 
   // -----------------------------------------------------------------------
-  // Capture failure — fail open
+  // Capture failure — fail closed: an unseen box would take the text
   // -----------------------------------------------------------------------
-  it('proceeds with input when pane capture fails', async () => {
+  it('types nothing when pane capture fails', async () => {
     mockSpawnSync.mockImplementation((_cmd: string, args: string[]) => {
       if (args[0] === 'has-session') return ok();
       if (args[0] === 'capture-pane') return fail('pane not found');
@@ -163,13 +163,8 @@ describe('InputInjector overlay dismissal', () => {
 
     const result = await injector.sendInput('hello', 'test-session');
 
-    // Should still succeed — fail open
-    expect(result).toBe(true);
-    const keys = sentKeys();
-    // No Escape (capture returned empty string from fail)
-    expect(keys.every((k) => !k.includes('Escape'))).toBe(true);
-    // Input was sent
-    expect(keys.some((k) => k.includes('-l'))).toBe(true);
+    expect(result).toBe(false);
+    expect(sentKeys()).toEqual([]);
   });
 
   // -----------------------------------------------------------------------

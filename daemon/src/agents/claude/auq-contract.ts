@@ -13,6 +13,18 @@ export const KNOWN_AUQ_FOOTERS = [
   'Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel',
 ];
 
+/** What the footer of the redrawn (Ask) box is made of (which ones show depends on the width). */
+export const KNOWN_ASK_HINTS =
+  /^(?:↑\/↓ to navigate|←\/→ to switch|enter to (?:select|submit|confirm)|space to toggle|ctrl\+g to edit in \S.*|esc to cancel)$/;
+
+export function isKnownAuqFooter(footer: string | undefined): boolean {
+  if (!footer) return false;
+  return (
+    KNOWN_AUQ_FOOTERS.includes(footer) ||
+    footer.split(' · ').every((hint) => KNOWN_ASK_HINTS.test(hint))
+  );
+}
+
 export interface AuqContractView {
   screen: 'question' | 'review';
   header?: string;
@@ -22,15 +34,19 @@ export interface AuqContractView {
   tabs?: string[];
   activeTab?: number;
   preview?: true;
+  /** Typed into the free-text row. */
+  otherText?: string;
   hasOther?: boolean;
   submitRow?: 'Submit' | 'Next';
   review?: Array<{ question: string; answer: string }>;
   unparsed?: string[];
+  unreadable?: true;
 }
 
 /** The parts of a parse the contract fixes (cursor and footer aside). */
 export function auqContractView(b: ParsedAuqBox): AuqContractView {
   const a = b.auq;
+  if (a.unreadable) return { screen: a.screen, unreadable: true };
   if (a.screen === 'review') {
     return { screen: 'review', review: a.review, unparsed: a.unparsed };
   }
@@ -44,6 +60,7 @@ export function auqContractView(b: ParsedAuqBox): AuqContractView {
       ...(o.description ? { description: o.description } : {}),
       ...(b.multiSelect || o.selected ? { selected: !!o.selected } : {}),
     })),
+    ...(a.other?.text !== undefined ? { otherText: a.other.text } : {}),
     tabs: a.tabs?.map((t) => t.label),
     activeTab: a.tabs ? a.activeTab : undefined,
     preview: a.preview ? true : undefined,

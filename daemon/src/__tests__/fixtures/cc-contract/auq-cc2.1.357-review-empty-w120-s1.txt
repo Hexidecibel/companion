@@ -1,0 +1,20 @@
+[38;5;248m[48;5;236m❯ [38;5;231mCall the AskUserQuestion tool exactly once with exactly this input, copying every string character for character: [39m
+  [38;5;231m{"questions":[{"header":"Food: main","question":"Which main course?","multiSelect":false,"options":[{"label":"Pasta  [39m
+  [38;5;231mBake","description":"Penne arrabbiata."},{"label":"Curry with a really long name that surely wraps on the review page[39m
+  [38;5;231msince it is wider than the terminal allows at one hundred and twenty","description":"Green."}]},{"header":"Sides [39m
+  [38;5;231m✔","question":"Which sides?","multiSelect":true,"options":[{"label":"Bread","description":"Garlic [39m
+  [38;5;231mbread."},{"label":"Soup","description":"Miso soup."}]},{"header":"Submit","question":"Which drink?","multiSelect":fal[39m
+  [38;5;231mse,"options":[{"label":"Water","description":"Still."},{"label":"Tea","description":"Iced."}]}]} After the user [39m
+  [38;5;231manswers, reply with only the word OK. Say nothing else and use no other tool.[39m
+
+[49m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [0m Food: main   Sides ✔   Submit  [1;7m Submit [0m
+
+  [1mFood: main:  [0m[38;5;248mNot answered[39m
+[38;5;248m  [1m[39mSides ✔:  [0m   [38;5;248mNot answered[39m
+[38;5;248m  [1m[39mSubmit:      [0m[38;5;248mNot answered[39m
+
+  [38;5;153m❯ [38;5;248m1. [38;5;153mSubmit answers[39m
+[38;5;153m    [38;5;248m2. [39mCancel
+
+  [38;5;248m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[39m

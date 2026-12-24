@@ -36,6 +36,7 @@ export function TrustPromptCard({ question, onAnswer }: TrustPromptCardProps) {
         optionCount: question.options.length,
         multiSelect: false,
         promptKind: 'trust',
+        ...(question.promptSignature ? { expectSignature: question.promptSignature } : {}),
       });
     } catch {
       ok = false;

@@ -34,6 +34,11 @@ jest.mock('fs', () => ({
   unlinkSync: jest.fn(),
 }));
 
+// Creating a session records its folder: never in the real ~/.companion.
+jest.mock('../src/project-dirs/recents', () => ({
+  getRecentDirsStore: () => ({ record: async () => undefined }),
+}));
+
 // ========================================
 // Mock setup
 // ========================================
@@ -281,6 +286,7 @@ const mockInjector = {
       ? { ok: true }
       : { ok: false, reason: 'tmux_error', code: 'send_failed', message: 'Failed' }
   ),
+  sendTerminalTextDetailed: jest.fn().mockResolvedValue({ ok: true }),
   getActiveSession: jest.fn().mockReturnValue('companion-default'),
   setActiveSession: jest.fn(),
   checkSessionExists: jest.fn().mockResolvedValue(true),
@@ -1742,7 +1748,10 @@ describe('Multi-Session Support', () => {
 
       const response = findResponse(responses, 'req-term-text-1');
       expect(response.success).toBe(true);
-      expect(mockTmux.sendKeys).toHaveBeenCalledWith('companion-my-project-ab12', 'npm test');
+      expect(mockInjector.sendTerminalTextDetailed).toHaveBeenCalledWith(
+        'npm test',
+        'companion-my-project-ab12'
+      );
     });
 
     it('should send terminal keys to specific session', async () => {

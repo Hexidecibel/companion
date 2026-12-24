@@ -1,0 +1,23 @@
+
+[38;5;153m────────────────────────────────────────────────────────────
+ [1mBash command[0m
+[1m[38;5;153m [0m[38;5;248mWrite the word list into long.txt[39m
+
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [2m[39m│ [0mecho word0abc word1abc word2abc word3abc word4abc
+ [2m│  [0mword5abc word6abc word7abc word8abc word9abc word10abc
+ [2m│  [0mword11abc word12abc word13abc word14abc word15abc
+ [2m│  [0mword16abc word17abc word18abc word19abc word20abc
+ [2m│  [0mword21abc > long.txt
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [39mDo you want to proceed?
+ [38;5;153m❯ [38;5;248m1. [38;5;153mYes[39m
+[38;5;153m   [38;5;248m2. [39mYes, and always allow access to [1m/tmp/claude-1000/s/13[0m
+      [1m6951536597/scratchpad/rev3/w/bash-long-w60 [0mfrom this
+      project
+   [38;5;248m3. [39mYes, and switch to auto mode [38;5;248m· auto mode handles[39m
+      [38;5;248mthese prompts for you[39m
+   [38;5;248m4. [39mNo
+
+ [38;5;248mtab to amend · esc to cancel[39m

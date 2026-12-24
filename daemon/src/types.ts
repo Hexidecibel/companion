@@ -1,4 +1,5 @@
 import type { SessionModelState } from './model/protocol';
+import type { PermissionMode, PermissionModeState } from './permission-mode/protocol';
 import type { SessionAuth } from './profiles/protocol';
 import type { HeraldConfigBlock } from './herald/config';
 import type { SubagentStatus, SubagentSummary } from './subagents/protocol';
@@ -117,12 +118,98 @@ export interface TerminalChoicePrompt {
    * real options (never "Type something" / "Chat about this").
    */
   auq?: ClaudeAuqState;
+  /** A confirmation box of Claude Code's auto mode (agents/claude/auto-mode-box.ts). */
+  autoMode?: AutoModeBox;
+  /** An ordinary permission box (agents/claude/approval-box.ts): what it is about. */
+  approval?: ApprovalBox;
+  /**
+   * Hash of everything the box says above its question. Part of the signature:
+   * boxes about different commands have the same question and rows.
+   */
+  identity?: string;
+  /** Number of this box in Claude Code's queue ("2 of 3"), when it shows one. */
+  position?: number;
+  /**
+   * Which box it is, of those that look the same (box-appearance.ts). `id` is part of
+   * the signature; `episode` stays the same while it is one request, so it is notified
+   * once; `repeat`: it looks like the box right before it.
+   */
+  appearance?: { id: string; episode: string; repeat?: boolean };
+  /**
+   * A text field is open in a permission box, a digit would be typed into it: the
+   * plan's "Tell Claude what to change", or a row being amended ("tab").
+   */
+  textField?: 'plan' | 'amend';
+  /** Columns of a permission box: where its text wraps. */
+  width?: number;
+}
+
+/** What a permission box asks about, as on screen (line breaks of a wrap included). */
+export interface ApprovalBox {
+  /** "Bash command", "Edit file", "Tool use", ... Absent when unreadable. */
+  title?: string;
+  /** Between the title and the command: a file's path, a description. */
+  detail?: string;
+  /** The command, diff or plan; for an MCP tool or a web fetch the whole request. */
+  command?: string;
+  /** Not all of `command` is here: too long to send, or a plan longer than its box. */
+  clipped?: boolean;
+  /**
+   * The box is taller than the terminal: this many of its lines, from the top, are not
+   * on screen. `command` is the visible end, unless `fromCall`.
+   */
+  hiddenLines?: number;
+  /** `command` is all of it, from the transcript's only pending call, whose text fits what is on screen. */
+  fromCall?: boolean;
+  /** Claude Code's remark on the request ("... can't be checked before it runs"). */
+  note?: string;
+  /** Answers of this box that need typing: only offered in the terminal. */
+  terminalOnly?: string[];
+  /** Recognized by its wording, but not readable: no options, only the terminal answers it. */
+  unreadable?: true;
+}
+
+/** Claude Code's auto mode asking the user itself. Answered by label only, and only by the user. */
+export interface AutoModeBox {
+  /** 'unknown': recognized by its wording or unreadable; no options, only the terminal answers it. */
+  kind: 'confirm' | 'unknown';
+  /** The command exactly as shown in the box, line breaks of a wrap included. */
+  command?: string;
+  /** Claude Code blocks the request by itself when the time is up. */
+  countdown?: boolean;
+  /** Time left on this capture. */
+  secondsLeft?: number;
+  /** When it runs out (ms epoch; set by the watcher from the capture time). */
+  expiresAt?: number;
+}
+
+/** Claude Code's "Run anyway?" banner: only the terminal answers it, and it blocks nothing. */
+export interface RunAnywayNotice {
+  /** As on screen, line breaks of a wrap included. */
+  command: string;
+}
+
+/** AutoModeBox for the clients. */
+export interface AutoConfirmState {
+  /** PendingPrompt signature of the box on screen (send_choice.expectSignature). */
+  signature: string;
+  command?: string;
+  /** Claude Code blocks the request by itself then (ms epoch). */
+  expiresAt?: number;
+  /** The app cannot answer it: "Open terminal to answer". */
+  openTerminal?: boolean;
+  /** An unreadable box that is not auto mode's: a question, or an ordinary approval. */
+  source?: 'question' | 'approval';
 }
 
 /** The AskUserQuestion picker's state on screen (Claude Code). */
 export interface ClaudeAuqState {
   /** 'review': the "Review your answers / Submit answers / Cancel" screen. */
   screen: 'question' | 'review';
+  /** 'ask': the box as Claude Code draws it by 2.1.355 (auq-ask-box.ts); absent = the older one. */
+  layout?: 'ask';
+  /** A question is up but could not be read with certainty (no options): send it nothing. */
+  unreadable?: true;
   /** Pane width (the box divider), for the label wrap rule. */
   width?: number;
   /** One tab per question (multi-select or several questions); absent for one single-select question. */
@@ -167,12 +254,22 @@ export interface Question {
   multiSelect: boolean;
   /** 'trust': an agent's start-up prompt; option 0 = yes, 1 = no, first line of question = title. */
   kind?: 'trust';
+  /** Looks like the request right before it, but is another one: the card says so. */
+  newRequest?: boolean;
+  /** An ordinary live box: its PendingPrompt signature (send_choice.expectSignature). */
+  promptSignature?: string;
   /**
    * Claude Code's AskUserQuestion picker as on screen right now (live card):
    * which question of how many, the review screen, what is already checked or
    * typed. Echo `signature` back in send_choice.expectSignature.
    */
   live?: LiveAuqState;
+  /** Auto mode asks for confirmation (countdown, dangerous rm): answered by label. */
+  autoConfirm?: AutoConfirmState;
+  /** An ordinary permission box: what is being approved. */
+  approval?: ApprovalBox;
+  /** Free text may answer it (absent on a live box: it may not). */
+  allowOther?: boolean;
 }
 
 /** The live AskUserQuestion picker, for the chat card (get_highlights). */
@@ -228,6 +325,11 @@ export interface ConversationMessage {
   skillName?: string; // User message is an expanded skill invocation (e.g., "todo", "apk")
   /** Assistant entries: the API stop_reason the CLI recorded (end_turn, tool_use, ...). */
   stopReason?: string;
+  /**
+   * User entries that start no turn: the user stopped it ('interrupted'), or it
+   * ended right on a tool result ('done'). The session is then idle.
+   */
+  turnEnded?: 'interrupted' | 'done';
 }
 
 export interface ToolCall {
@@ -240,6 +342,15 @@ export interface ToolCall {
   completedAt?: number;
   /** The tool_result was flagged is_error (non-zero exit, tool error). Status is then 'error'. */
   isError?: boolean;
+  /** Refused by a permission check of the agent itself, not by the user. */
+  blocked?: ToolBlock;
+}
+
+/** Claude Code's auto mode refused the action (transcript toolDenialKind). */
+export interface ToolBlock {
+  by: 'auto-mode';
+  /** Absent when Claude Code gave none. */
+  reason?: string;
 }
 
 export interface ConversationHighlight {
@@ -262,6 +373,12 @@ export interface ConversationHighlight {
   /** True when this highlight was synthesized from a live terminal capture (e.g. an
    *  active AskUserQuestion selector) rather than parsed from JSONL. */
   liveSourced?: boolean;
+  /** Looks like the request right before it, but is another one: the card says so. */
+  newRequest?: boolean;
+  /** Tool approval: PendingPrompt signature of what `options` answer (send_choice.expectSignature). */
+  promptSignature?: string;
+  /** Tool approval: the box on screen, as it reads there. */
+  approval?: ApprovalBox;
 }
 
 export interface ActivityDetail {
@@ -356,8 +473,12 @@ export interface TmuxSessionConfig {
   workingDir: string;
   startCli: boolean;
   lastUsed: number;
-  /** `claude --permission-mode` the session was started with (app spawns: bypassPermissions). */
-  permissionMode?: 'bypassPermissions';
+  /** `claude --permission-mode` for a recreate: the launch choice, updated by a confirmed switch. */
+  permissionMode?: PermissionMode;
+  /** What the running process was started with, once a switch changed permissionMode ('default' = no flag). */
+  launchPermissionMode?: 'default' | PermissionMode;
+  /** When permissionMode was set or confirmed (ms): older transcript records do not count. */
+  permissionModeAt?: number;
   /** Coding agent the session was started with when not Claude Code (recreate uses it). */
   agent?: 'claude' | 'codex';
   /** Account profile when not the agent's default (recreate launches under it). */
@@ -395,6 +516,8 @@ export interface SessionSummary {
   attention?: SummaryAttention;
   /** Current model + effort (model/protocol.ts); absent when unknown. */
   model?: SessionModelState;
+  /** Live Claude permission mode (permission-mode/protocol.ts); absent when unknown. */
+  permissionMode?: PermissionModeState;
 }
 
 export type SummaryAttention = 'needs_you' | 'done';
@@ -409,6 +532,12 @@ export interface PendingPrompt {
   multiSelect?: boolean;
   /** >1 when the agent is asking several questions in one AUQ (tile then shows "Open to answer") */
   questionCount?: number;
+  /** Auto mode asks for confirmation (then options may be empty: openTerminal). */
+  autoConfirm?: AutoConfirmState;
+  /** An ordinary permission box on screen: what is being approved. */
+  approval?: ApprovalBox;
+  /** Looks like the request right before it, but is another one: the card says so. */
+  newRequest?: boolean;
   /** Stable signature of the prompt as on screen; echo back in send_choice.expectSignature */
   signature: string;
 }

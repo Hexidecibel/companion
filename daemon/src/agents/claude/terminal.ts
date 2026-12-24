@@ -20,6 +20,15 @@ import {
 } from '../../constants';
 import { CLAUDE_BYPASS, CLAUDE_TRUST, parseTrustPrompt } from '../trust';
 import { parseClaudeAuqBox } from './auq-box';
+import {
+  dialogIdentity,
+  isApprovalWording,
+  parseApprovalBox,
+  unreadableApproval,
+} from './approval-box';
+import { BORDER_RE, parseAutoModeBox } from './auto-mode-box';
+import { stripAnsi } from './pane-text';
+import { parseRunAnyway } from './run-anyway';
 import type { TerminalChoicePrompt } from '../../types';
 import type {
   AgentTerminal,
@@ -30,9 +39,11 @@ import type {
   StartupPaneState,
 } from '../types';
 import { isValidModelId } from '../../model/catalog';
+import { isPermissionMode } from '../../permission-mode/modes';
+import type { PermissionMode } from '../../permission-mode/protocol';
 
 /** Permission modes the app may start Claude with (`claude --permission-mode`). */
-export type ClaudePermissionMode = 'bypassPermissions';
+export type ClaudePermissionMode = PermissionMode;
 
 /** The shell line typed into a new session to start Claude. */
 /** Efforts `claude --effort` accepts ('auto' = no flag). */
@@ -43,7 +54,8 @@ export function claudeCommand(
   opts?: LaunchModelOpts
 ): string {
   const parts = ['claude'];
-  if (permissionMode === 'bypassPermissions') parts.push('--permission-mode bypassPermissions');
+  // Allowlisted here too: a saved config could hold anything.
+  if (isPermissionMode(permissionMode)) parts.push(`--permission-mode ${permissionMode}`);
   if (opts?.model && isValidModelId(opts.model)) parts.push(`--model ${opts.model}`);
   if (opts?.effort && CLAUDE_LAUNCH_EFFORTS.includes(opts.effort))
     parts.push(`--effort ${opts.effort}`);
@@ -63,7 +75,8 @@ export function classifyStartupPane(pane: string): StartupPaneState {
   // Claude's own input box / footer. A bare "❯" is not enough: a shell prompt
   // (after "No, exit") can use it too, and the first prompt must never be typed
   // into a shell.
-  if (/for shortcuts|bypass permissions on|shift\+tab to cycle|Try "/i.test(p)) return 'ready';
+  if (/for shortcuts|bypass permissions on|⏸ [a-z ]+ on\b|shift\+tab to cycle|Try "/i.test(p))
+    return 'ready';
   if (/❯/.test(p) && /[─━]{10,}/.test(p)) return 'ready';
   return 'starting';
 }
@@ -73,17 +86,62 @@ export function classifyStartupPane(pane: string): StartupPaneState {
  * order Claude draws them in (claudeTrustKeys goes by the rows on screen).
  */
 export function detectActiveChoicePrompt(paneOutput: string): TerminalChoicePrompt | null {
-  return (
+  if (!paneOutput) return null;
+  paneOutput = withoutNamedRule(paneOutput);
+  // Everything inside a box is written by the model or a web page and can draw any
+  // other prompt. What Claude Code itself puts right under the box's rule decides.
+  const auq = hasQuestionTitle(paneOutput) ? parseClaudeAuqBox(paneOutput) : null;
+  if (auq) return auq;
+  const own = parseAutoModeBox(paneOutput) ?? parseApprovalBox(paneOutput);
+  if (own) return own;
+  const other =
     parseTrustPrompt(paneOutput, CLAUDE_BYPASS) ??
     parseTrustPrompt(paneOutput, CLAUDE_TRUST) ??
-    parseClaudeAuqBox(paneOutput) ??
-    parserDetectActiveChoicePrompt(paneOutput)
-  );
+    parseClaudeAuqBox(paneOutput);
+  if (other) return other;
+  const generic = parserDetectActiveChoicePrompt(paneOutput);
+  if (!generic) return null;
+  // Asks for permission, but the box around it was not recognized.
+  if (isApprovalWording(generic.question)) return unreadableApproval(generic.question);
+  const identity = dialogIdentity(paneOutput);
+  return identity ? { ...generic, identity } : generic;
+}
+
+/**
+ * A session with a name keeps the prompt box's top rule, with the name in it, under
+ * a permission box: "──── create-p-txt ─". It says nothing about the box above.
+ */
+function withoutNamedRule(pane: string): string {
+  const raw = pane.trimEnd().split('\n');
+  const last = stripAnsi(raw[raw.length - 1]).trimEnd();
+  const above = raw.slice(0, -1).filter((l) => stripAnsi(l).trim());
+  const hint = stripAnsi(above[above.length - 1] ?? '');
+  return /^─{4,} \S.* ─+$/.test(last) && /\besc to cancel\s*$/i.test(hint)
+    ? raw.slice(0, -1).join('\n')
+    : pane;
+}
+
+/** The line under the last full-width rule is a question's title or tab bar. */
+function hasQuestionTitle(pane: string): boolean {
+  const lines = stripAnsi(pane).replace(/\r/g, '').split('\n');
+  for (let i = lines.length - 2; i >= 0; i--) {
+    if (!BORDER_RE.test(lines[i])) continue;
+    // The older layout draws a second rule above "Chat about this".
+    if (/^[❯ ] (?:\d{1,2}\. )?Chat about this\s*$/.test(lines[i + 1])) continue;
+    // Plan mode puts "Planning: <file>" (may wrap) and an empty line above the title.
+    let title = i + 1;
+    if (/^ {2}Planning: \S/.test(lines[title])) {
+      while (title < lines.length && lines[title].trim() !== '') title++;
+      title++;
+    }
+    return /^ {2}Ask(?: · | {2}\S)|^ [☐☒✔] \S|^←\s.*→\s*$/.test(lines[title] ?? '');
+  }
+  return false;
 }
 
 /** A pane showing a tool-approval prompt (auto-approval verifies this before sending "yes"). */
 export const CLAUDE_APPROVAL_PROMPT_RE =
-  /\(Y\)es\s*\/\s*\(N\)o|Do you want to (proceed|run|allow|execute)|Approve\?|Allow this|Yes\/No/i;
+  /\(Y\)es\s*\/\s*\(N\)o|Do you want to (proceed|run|allow|execute|make this edit to|create|overwrite)\b|Approve\?|Allow this|Yes\/No/i;
 
 /** ms between key presses: the picker repaints between keypresses. */
 export const CHOICE_KEY_DELAY_MS = 120;
@@ -238,6 +296,7 @@ export const claudeTerminal: AgentTerminal<ClaudePermissionMode> = {
   parsePermissionPrompt,
   parseTextChoicePrompt,
   detectActiveChoicePrompt,
+  parseRunAnyway,
   approvalPromptRe: CLAUDE_APPROVAL_PROMPT_RE,
   choiceKeys: claudeChoiceKeys,
   classifyStartupPane,

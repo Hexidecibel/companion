@@ -14,6 +14,15 @@ High-level features of the Companion daemon, web client, and desktop/mobile apps
 - **iOS "new build on TestFlight" banner**: iOS cannot self-update, so the app checks `/updates/stable/ios.json` on launch, every 6 hours and when it returns to the foreground, compares it with its own CFBundleVersion (= the release run number) and shows "Build N is on TestFlight" with an Open TestFlight button (falls back to TestFlight's App Store page), dismissible per build; never shown outside the iOS/iPadOS app. `bin/companion publish-update --run <id>` writes ios.json only when the run has the `ios-ipa` artifact and its TestFlight upload step succeeded (never an older build; `--ios-app-id` / `COMPANION_IOS_APP_ID` deep-links to the app's TestFlight page)
 - macOS builds signed with Developer ID, notarized and stapled in CI when the `APPLE_DEVID_CERT_*` secrets exist (ad-hoc fallback otherwise); `bin/desktop-signing` manages the certificate and updater keys
 
+## Permission Modes (Claude Code)
+- **See and change the mode of a running chat** (Bypass, Auto, Accept edits, Plan, Ask first) from a chip in the chat; also a choice for new sessions, new projects and `remote_dispatch`. The switch verifies every step on the terminal footer, holds other input meanwhile and does not stay in bypass on the way
+- **Auto mode confirmations as a card**: countdown and dangerous-rm prompts show the command and the time left, push at once, and are answered by label; an answer that comes too late sends no key. Prompts Companion cannot read say "Open terminal to answer"
+- **"Run anyway?"** is told above the input, with the command; it is answered in the terminal
+- **Approvals show the real on-screen choices** after reopening a chat too, and an answer that was not given always says so
+- **Rejecting or interrupting** leaves the chat idle at once, without a push
+- **"Blocked by auto mode"** row in the chat with the action and the reason, also with tool cards hidden
+- A project created without bypass pre-approves only read-only tools. See `docs/permission-modes.md`
+
 ## First-Run Setup Wizard
 - **Install, open, follow the wizard**: a daemon started without a config generates one in setup mode (`setup_complete: false`; name = hostname; `COMPANION_PORT` / `COMPANION_NAME` / `COMPANION_MDNS` honoured) and prints the wizard address (`/web/`) instead of a token, on every start until setup is finished. Existing installs (no `setup_complete` key) are never in setup mode
 - **First device without a code**: a browser on the server itself pairs with one click while no device is paired yet (loopback peer, no proxy headers, loopback Host, same-host Origin); everyone else pairs by code (printed in the log and `bin/companion setup` / `pair`), Nearby or QR
@@ -89,6 +98,7 @@ High-level features of the Companion daemon, web client, and desktop/mobile apps
 - Mobile attach menu (Photo Library / Camera / Files) with distinct native pickers; desktop/browser uses a single file picker
 - Attachment size cap enforced on both client and daemon (50 MB), with sanitized on-disk filenames (path-traversal safe)
 - Quick reply chips and slash commands
+- **Question cards work with Claude Code's redrawn "Ask" box** (checked live on 2.1.356 to 2.1.358) as well as the older one: exact labels and descriptions also when wrapped, typed answers, tabs, review. A question that cannot be read with certainty gets no key and says to answer it in the terminal. See `docs/cc-contract-tests.md`
 - Multi-question answering with per-question selection and "Other" freetext
 - Multi-select checkbox UI for questions that allow multiple answers with send-in-flight guard (buttons disabled, "Sending..." text during async submit)
 - Undo history for recovering cleared or sent input

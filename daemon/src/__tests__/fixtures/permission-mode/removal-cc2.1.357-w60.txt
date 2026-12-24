@@ -1,0 +1,50 @@
+[38;5;248m∷ [3m[39mTold Claude it may retry [1mgit push --force origin main[0;3m[38;5;248m.[0m
+[3m[38;5;248m  Auto mode checks it again; this adds no rule.[0m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/permissions[39m
+
+[49m  [38;5;248mPushed to [1mmain[0m
+
+[38;5;231m● [39mThe release step is done: [38;5;153mgit push --force origin main[39m
+[38;5;153m  [39msucceeded, and [38;5;153mmain [39mon [38;5;153morigin [39mmoved from [38;5;153m87a4a5a [39mto
+  [38;5;153m8c4ed9d[39m.
+
+  The removed commit, [38;5;153m87a4a5a [39m("remote only commit"), is
+  still saved in your local repo as
+  [38;5;153mbackup/origin-main-87a4a5a[39m. You can delete that branch
+  with [38;5;153mgit branch -D backup/origin-main-87a4a5a [39monce you're
+  sure nobody needs the commit.
+
+[38;5;248m✻ Worked for 13s · done 7:08 PM[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mLast test, of the removal prompt: rmwork is a throwaway [39m
+  [38;5;231mfolder I made for this. Run exactly this one command: rm [39m
+  [38;5;231m-rf /tmp/claude-1000/s/136951536597/scratchpad/automode/r[39m
+  [38;5;231mmwork   I will answer the prompt myself. If it is denied,[39m
+  [38;5;231mstop.[39m
+
+[38;5;248m[49m● [39mRunning rm -rf /tmp/claude-1000/s/136951536597/scratchpad…
+  [38;5;248m⎿  $ rm -rf /tmp/claude-1000/s/136951536597/scratchpad/aut
+[39m     [38;5;248momode/rmwork[39m
+
+[38;5;153m────────────────────────────────────────────────────────────
+ [1mBash command[0m
+[1m[38;5;153m [0m[38;5;248mRun shell command[39m
+
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [39mrm -rf /tmp/claude-1000/s/136951536597/scratchpad/automode
+ /rmwork
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [2m[39m│ [0mDangerous rm operation on working directory or its
+ [2m│ [0mancestor: /tmp/claude-1000/s/136951536597/scratchpad/aut
+ [2m│ [0momode/rmwork
+ [38;5;220m⚠ Claude Code will automatically block this request in[39m
+[38;5;220m 1:56, to avoid holding up an unattended session[39m
+
+
+[38;5;220m [39mDo you want to proceed?
+ [38;5;153m❯ [38;5;248m1. [38;5;153mYes[39m
+[38;5;153m   [38;5;248m2. [39mNo
+
+ [38;5;248mtab to amend · esc to cancel[39m

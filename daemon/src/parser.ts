@@ -1,9 +1,16 @@
 import { impact } from './impact/state';
-import { ClaudeModelTracker, type TranscriptModelState } from './model/transcript-state';
+import { autoModeBlock } from './permission-mode/blocked';
+import {
+  ClaudeModelTracker,
+  ClaudePermissionModeTracker,
+  type TranscriptModelState,
+  type TranscriptPermissionMode,
+} from './model/transcript-state';
 import * as fs from 'fs';
 import {
   ConversationMessage,
   ConversationHighlight,
+  ToolBlock,
   ToolCall,
   SessionStatus,
   QuestionOption,
@@ -63,12 +70,54 @@ interface JsonlEntry {
   summary?: string;
   content?: string;
   isSidechain?: boolean;
+  /** `{kind:"human"}` on what the user typed. */
+  origin?: unknown;
+  /** "harness" on the entries Claude Code itself writes. */
+  rowSource?: string;
   attachment?: {
     type?: string;
     prompt?: string | ContentBlock[];
     commandMode?: string;
     origin?: { kind?: string };
   };
+}
+
+const INTERRUPT_TEXTS = new Set([
+  '[Request interrupted by user]',
+  '[Request interrupted by user for tool use]',
+]);
+
+/**
+ * The entry Claude Code writes when the user stops a turn (Escape, a rejected
+ * approval): a user entry with exactly one text block. The same words typed by
+ * the user are a plain string (or carry an origin) and do not count.
+ */
+export function isInterruptEntry(entry: JsonlEntry): boolean {
+  if (entry.type !== 'user' || entry.origin) return false;
+  if (entry.rowSource !== undefined && entry.rowSource !== 'harness') return false;
+  const c = entry.message?.content;
+  return (
+    Array.isArray(c) &&
+    c.length === 1 &&
+    c[0]?.type === 'text' &&
+    INTERRUPT_TEXTS.has(c[0].text ?? '')
+  );
+}
+
+/** Only tool results: normally the model goes on after it. */
+function isToolResultEntry(entry: JsonlEntry): boolean {
+  const c = entry.message?.content;
+  return (
+    entry.type === 'user' &&
+    Array.isArray(c) &&
+    c.length > 0 &&
+    c.every((b) => b?.type === 'tool_result')
+  );
+}
+
+/** `system/turn_duration`: Claude Code writes it when a turn is over. */
+function isTurnEndEntry(entry: JsonlEntry): boolean {
+  return entry.type === 'system' && entry.subtype === 'turn_duration' && entry.isSidechain !== true;
 }
 
 /**
@@ -246,10 +295,14 @@ export function detectCurrentActivityFast(filePath: string): string | undefined 
     }
 
     // Walk backward to find the most recent meaningful entry
+    let turnOver = false;
     for (let i = lines.length - 1; i >= 0; i--) {
       try {
         const entry: JsonlEntry = JSON.parse(lines[i]);
+        if (isTurnEndEntry(entry)) turnOver = true;
+        if (parseQueuedCommandEntry(entry)) return 'Processing...';
         if (entry.message?.role === 'user') {
+          if (isInterruptEntry(entry) || (turnOver && isToolResultEntry(entry))) return undefined;
           return 'Processing...';
         }
         if (entry.message?.role === 'assistant' && entry.message.content) {
@@ -328,6 +381,7 @@ function parseConversationContent(content: string, limit: number): ConversationM
   const toolStartTimes = new Map<string, number>();
   const toolCompleteTimes = new Map<string, number>();
   const toolErrors = new Set<string>();
+  const toolBlocks = new Map<string, ToolBlock>();
 
   for (const line of lines) {
     try {
@@ -357,6 +411,8 @@ function parseConversationContent(content: string, limit: number): ConversationM
                 .join('\n');
             }
             toolResults.set(block.tool_use_id, output);
+            const blocked = autoModeBlock(entry, output);
+            if (blocked) toolBlocks.set(block.tool_use_id, blocked);
           }
         }
       }
@@ -365,6 +421,8 @@ function parseConversationContent(content: string, limit: number): ConversationM
     }
   }
   const messages: ConversationMessage[] = [];
+  /** A turn-end entry was passed and no message since. */
+  let turnOver = false;
 
   // Process from the end to get most recent messages first
   for (let i = lines.length - 1; i >= 0 && messages.length < limit * 2; i--) {
@@ -377,9 +435,12 @@ function parseConversationContent(content: string, limit: number): ConversationM
           toolResults,
           toolStartTimes,
           toolCompleteTimes,
-          toolErrors
+          toolErrors,
+          toolBlocks
         );
         if (message) {
+          if (turnOver && isToolResultEntry(entry)) message.turnEnded = 'done';
+          turnOver = false;
           messages.unshift(message); // Add to beginning to maintain order
         }
       } else if (entry.type === 'summary') {
@@ -419,7 +480,12 @@ function parseConversationContent(content: string, limit: number): ConversationM
         }
       } else if (entry.type === 'attachment') {
         const queued = parseQueuedCommandEntry(entry);
-        if (queued) messages.unshift(queued);
+        if (queued) {
+          turnOver = false;
+          messages.unshift(queued);
+        }
+      } else if (isTurnEndEntry(entry)) {
+        turnOver = true;
       } else if (entry.type === 'queue-operation') {
         const notification = parseQueueOperation(entry);
         if (notification) {
@@ -643,10 +709,11 @@ const ANY_BOX_GLYPH_RE = /[┌│├└┤┐┘╭╮╰╯─━═✂]/;
 const AUQ_BOX_ART_LINE = /^[\s┌│├└┤┐┘╭╮╰╯─━═✂]+$/;
 
 // The NORMAL Claude Code input toolbar that only renders when NO selector is active
-// (a lone "❯" prompt bracketed by dividers, or the "⏵⏵ bypass permissions / esc to
-// interrupt / for agents" status line). If this appears BELOW a parsed box, the box
+// (a lone "❯" prompt bracketed by dividers, or the "⏵⏵ bypass permissions" /
+// "⏸ manual mode on" / esc to interrupt / for agents status line). If this appears BELOW a parsed box, the box
 // is stale scrollback (already answered) — not a live prompt.
-const NORMAL_PROMPT_TOOLBAR = /⏵⏵|bypass permissions|esc to interrupt|for agents|^[ \t]*❯[ \t]*$/;
+const NORMAL_PROMPT_TOOLBAR =
+  /⏵⏵|⏸ [a-z ]+ on\b|bypass permissions|esc to interrupt|for agents|^[ \t]*❯[ \t]*$/;
 
 // Max lines (descriptions / dividers / blanks) tolerated between two consecutive
 // enumerated options before they stop being treated as one box. Guards against
@@ -730,7 +797,11 @@ function stripSidePanel(lines: string[]): string[] {
   );
 }
 
-export function parseTextChoicePrompt(content: string): ParsedTextChoice | null {
+export function parseTextChoicePrompt(
+  content: string,
+  /** A live pane: the rows are the last ones on it; a longer list above them is text. */
+  opts: { live?: boolean } = {}
+): ParsedTextChoice | null {
   if (!content) {
     return null;
   }
@@ -782,6 +853,7 @@ export function parseTextChoicePrompt(content: string): ParsedTextChoice | null 
   //    together. Intervening descriptions / dividers / blanks do NOT break the run.
   let bestRun: OptLine[] = [];
   let run: OptLine[] = [];
+  const longer = () => (opts.live ? run.length >= 2 : run.length > bestRun.length);
   for (const opt of optLines) {
     if (run.length === 0) {
       run = [opt];
@@ -790,12 +862,20 @@ export function parseTextChoicePrompt(content: string): ParsedTextChoice | null 
       if (opt.idx === prev.idx + 1 && opt.li - prev.li <= AUQ_MAX_OPTION_GAP_LINES) {
         run.push(opt);
       } else {
-        if (run.length > bestRun.length) bestRun = run;
+        if (longer()) bestRun = run;
         run = [opt];
       }
     }
   }
-  if (run.length > bestRun.length) bestRun = run;
+  if (longer()) bestRun = run;
+  // Rows count from 1: a "0." above them is no row.
+  if (opts.live)
+    bestRun = bestRun.slice(
+      Math.max(
+        0,
+        bestRun.findIndex((o) => o.idx === 1)
+      )
+    );
 
   if (bestRun.length < 2) {
     return null;
@@ -818,9 +898,11 @@ export function parseTextChoicePrompt(content: string): ParsedTextChoice | null 
 
   // 4. Build options, absorbing each option's indented multi-line description.
   const options: QuestionOption[] = [];
+  const bare = bestRun.map((o) => o.label.replace(/\s*\([^)]*\)\s*$/, '').trim());
   for (let oi = 0; oi < bestRun.length; oi++) {
     const cur = bestRun[oi];
-    const label = cur.label.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    // "Redis (fast)" and "Redis (safe)" keep what tells them apart.
+    const label = bare.filter((l) => l === bare[oi]).length > 1 ? cur.label.trim() : bare[oi];
     if (!label) continue;
     const descUntil = oi + 1 < bestRun.length ? bestRun[oi + 1].li : blockEnd;
     const descParts: string[] = [];
@@ -957,7 +1039,7 @@ export function detectActiveChoicePrompt(paneOutput: string): TerminalChoiceProm
   }
   const tail = lines.slice(startIdx).join('\n');
 
-  const parsed = parseTextChoicePrompt(tail);
+  const parsed = parseTextChoicePrompt(tail, { live: true });
   if (!parsed) {
     return null;
   }
@@ -1004,7 +1086,8 @@ function parseEntry(
   toolResults: Map<string, string>,
   toolStartTimes: Map<string, number>,
   toolCompleteTimes: Map<string, number>,
-  toolErrors?: Set<string>
+  toolErrors?: Set<string>,
+  toolBlocks?: Map<string, ToolBlock>
 ): ConversationMessage | null {
   const message = entry.message;
   if (!message) return null;
@@ -1045,6 +1128,7 @@ function parseEntry(
           startedAt,
           completedAt,
           ...(toolErrors?.has(toolId) ? { isError: true } : {}),
+          ...(toolBlocks?.has(toolId) ? { blocked: toolBlocks.get(toolId) } : {}),
         });
 
         // Extract options from AskUserQuestion tool (only if still pending)
@@ -1185,6 +1269,7 @@ function parseEntry(
     ...(entry.type === 'assistant' && typeof message.stop_reason === 'string'
       ? { stopReason: message.stop_reason }
       : {}),
+    ...(isInterruptEntry(entry) ? { turnEnded: 'interrupted' as const } : {}),
   };
 }
 
@@ -1586,6 +1671,9 @@ export function detectWaitingForInput(messages: ConversationMessage[]): boolean 
 
   const lastMessage = messages[messages.length - 1];
 
+  // Stopped by the user, or over without another word from the model.
+  if (lastMessage.turnEnded) return true;
+
   // If the last message is from the assistant
   if (lastMessage.type === 'assistant') {
     // Check for pending tool calls that need approval
@@ -1664,8 +1752,9 @@ export function detectCurrentActivity(messages: ConversationMessage[]): string |
 
   const lastMessage = messages[messages.length - 1];
 
-  // If last message is from user, the assistant is processing
+  // If last message is from user, the assistant is processing (unless the turn is over)
   if (lastMessage.type === 'user') {
+    if (lastMessage.turnEnded) return undefined;
     return 'Processing...';
   }
 
@@ -2250,7 +2339,10 @@ type EntrySlot =
       /** Kept only when the entry has tool_use blocks (it may need re-parsing). */
       entry: JsonlEntry | null;
       msg: ConversationMessage | null;
+      /** Holds only tool results: over when a turn end follows it directly. */
+      toolResult?: boolean;
     }
+  | { k: 'turn-end' }
   | { k: 'summary'; ts: number; summary: string }
   | { k: 'compact'; ts: number }
   | { k: 'recap'; msg: ConversationMessage }
@@ -2278,16 +2370,23 @@ export class ConversationAccumulator {
   private toolStartTimes = new Map<string, number>();
   private toolCompleteTimes = new Map<string, number>();
   private toolErrors = new Set<string>();
+  private toolBlocks = new Map<string, ToolBlock>();
   /** tool id -> slot indexes whose message reads that id. */
   private dependents = new Map<string, number[]>();
   private assembled: ConversationMessage[] | null = null;
   private taskAcc = new TaskAccumulator();
   private modelTracker = new ClaudeModelTracker();
+  private permissionModeTracker = new ClaudePermissionModeTracker();
   private compactions: CompactionMark[] = [];
 
   /** Model + effort of the last turn and any /model or /effort since. */
   modelState(): TranscriptModelState | null {
     return this.modelTracker.state();
+  }
+
+  /** The last recorded permission mode. */
+  permissionModeState(): TranscriptPermissionMode | null {
+    return this.permissionModeTracker.state();
   }
 
   /** Non-blank lines seen (== detectCompaction's `lastLine`). */
@@ -2316,6 +2415,7 @@ export class ConversationAccumulator {
       if (!entry) continue;
       this.taskAcc.add(entry);
       this.modelTracker.add(entry);
+      this.permissionModeTracker.add(entry);
       try {
         const timestamp = entry.timestamp ? new Date(entry.timestamp).getTime() : Date.now();
         if (entry.message?.content && Array.isArray(entry.message.content)) {
@@ -2337,6 +2437,8 @@ export class ConversationAccumulator {
                   .join('\n');
               }
               this.toolResults.set(block.tool_use_id, output);
+              const blocked = autoModeBlock(entry, output);
+              if (blocked) this.toolBlocks.set(block.tool_use_id, blocked);
               touch(block.tool_use_id);
             }
           }
@@ -2366,7 +2468,8 @@ export class ConversationAccumulator {
         this.toolResults,
         this.toolStartTimes,
         this.toolCompleteTimes,
-        this.toolErrors
+        this.toolErrors,
+        this.toolBlocks
       );
     } catch {
       return null;
@@ -2390,7 +2493,12 @@ export class ConversationAccumulator {
           if (deps) deps.push(index);
           else this.dependents.set(id, [index]);
         }
-        return { k: 'msg', entry: ids.length > 0 ? entry : null, msg: this.parse(entry) };
+        return {
+          k: 'msg',
+          entry: ids.length > 0 ? entry : null,
+          msg: this.parse(entry),
+          ...(isToolResultEntry(entry) ? { toolResult: true } : {}),
+        };
       }
       if (entry.type === 'summary') {
         if (!entry.summary) return { k: 'skip' };
@@ -2411,6 +2519,7 @@ export class ConversationAccumulator {
         const msg = parseQueuedCommandEntry(entry);
         return msg ? { k: 'msg', entry: null, msg } : { k: 'skip' };
       }
+      if (isTurnEndEntry(entry)) return { k: 'turn-end' };
     } catch {
       // Skip malformed lines
     }
@@ -2422,10 +2531,18 @@ export class ConversationAccumulator {
     if (this.assembled) return this.assembled;
     // Built newest-first like the full parser (its messages[0] is our last element).
     const rev: ConversationMessage[] = [];
+    let turnOver = false;
     for (let i = this.slots.length - 1; i >= 0; i--) {
       const slot = this.slots[i];
-      if (slot.k === 'msg') {
-        if (slot.msg) rev.push({ ...slot.msg });
+      if (slot.k === 'turn-end') {
+        turnOver = true;
+      } else if (slot.k === 'msg') {
+        if (!slot.msg) continue;
+        rev.push({
+          ...slot.msg,
+          ...(turnOver && slot.toolResult ? { turnEnded: 'done' as const } : {}),
+        });
+        turnOver = false;
       } else if (slot.k === 'summary') {
         rev.push({
           id: `compaction-${slot.ts}`,

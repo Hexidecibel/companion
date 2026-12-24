@@ -196,7 +196,7 @@ describe('HeraldService', () => {
     const reply = svc.getState().messages[1];
     expect(reply.actionIds).toEqual([action.id]);
     await waitFor(() => svc.getState().actions[0].status === 'sent');
-    expect(src.sendChoice).toHaveBeenCalledWith('companion', 1, 2, false);
+    expect(src.sendChoice).toHaveBeenCalledWith('companion', 1, 2, false, 'sig-1');
     await waitFor(() => svc.getState().messages.some((m) => m.text === 'Sent to companion.'));
     expect(events.filter((e) => e.kind === 'action').map((e) => (e as any).action.status)).toEqual(['pending', 'sent']);
     expect(audits.map((a) => a.action)).toEqual(['herald_action_proposed', 'herald_action_sent']);

@@ -8,7 +8,8 @@
 # the daemon reads every screen exactly, answers it through the injector, and
 # that the transcript shapes (AskUserQuestion tool_use/result, away_summary)
 # are what the parser expects. Also the /model and /effort switch scenarios
-# (--only model; throwaway CLAUDE_CONFIG_DIR). Costs a few cents of haiku; not part of bin/test.
+# (--only model; throwaway CLAUDE_CONFIG_DIR) and the Shift+Tab permission mode
+# switch (--only permission-mode; same). Costs a few cents of haiku; not part of bin/test.
 #
 # --if-changed: do nothing when `claude --version` is the one that last passed.
 # State + fixed work dir: ${COMPANION_CC_CONTRACT_DIR:-~/.companion/cc-contract}.

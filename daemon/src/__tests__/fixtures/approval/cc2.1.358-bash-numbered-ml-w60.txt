@@ -1,0 +1,23 @@
+
+[38;5;153m────────────────────────────────────────────────────────────
+ [1mBash command[0m
+[1m[38;5;153m [0m[38;5;248mWrite two-option prompt text to n2.txt[39m
+
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [2m[39m│ [0mcat > n2.txt <<'EOF'
+ [2m│ [0mDo you want to proceed?
+ [2m│ [0m❯ 1. Yes
+ [2m│   [0m2. No
+ [2m│ [0mEOF
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [39mDo you want to proceed?
+ [38;5;153m❯ [38;5;248m1. [38;5;153mYes[39m
+[38;5;153m   [38;5;248m2. [39mYes, and always allow access to [1m/tmp/claude-1000/s/13[0m
+      [1m6951536597/scratchpad/rev3/w/bash-numbered-ml-w60[0m
+[1m      [0mfrom this project
+   [38;5;248m3. [39mYes, and switch to auto mode [38;5;248m· auto mode handles[39m
+      [38;5;248mthese prompts for you[39m
+   [38;5;248m4. [39mNo
+
+ [38;5;248mtab to amend · esc to cancel[39m

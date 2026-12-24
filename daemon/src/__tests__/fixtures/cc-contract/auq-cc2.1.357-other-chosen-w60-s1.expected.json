@@ -1,0 +1,25 @@
+{
+  "screen": "question",
+  "header": "Authentication",
+  "question": "Which auth?",
+  "multiSelect": false,
+  "options": [
+    {
+      "label": "OAuth",
+      "description": "x"
+    },
+    {
+      "label": "None",
+      "description": "y"
+    }
+  ],
+  "otherText": "my own ✔",
+  "tabs": [
+    "Database location",
+    "Authentication",
+    "Deploy target",
+    "Notification"
+  ],
+  "activeTab": 1,
+  "hasOther": true
+}

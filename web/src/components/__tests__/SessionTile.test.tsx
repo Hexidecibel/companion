@@ -12,6 +12,7 @@ vi.mock('../../hooks/useStuck', () => ({ useStuckFindings: () => stuckFindings }
 vi.mock('../stuck/StuckBadge', () => ({ StuckBadge: () => null }));
 
 import { SessionTile, inlineAnswerable } from '../mission/SessionTile';
+import { forgetShownPrompts } from '../PromptGuard';
 
 const NOW = 1_000_000_000;
 const sess = (p: Partial<SessionSummary> = {}): SessionSummary => ({
@@ -33,7 +34,16 @@ function tile(session: SessionSummary, extra: Partial<Parameters<typeof SessionT
 describe('SessionTile', () => {
   beforeEach(() => {
     sendRequest.mockReset();
+    forgetShownPrompts();
     stuckFindings = [];
+  });
+
+  it('an approval says what is approved', () => {
+    const approval = { title: 'Bash command', command: 'rm -rf ~/work' };
+    const p = prompt({ kind: 'approval', header: 'Bash command', question: 'Do you want to proceed?', approval, options: [{ label: 'Yes' }, { label: 'No' }] });
+    tile(sess({ status: 'waiting', pendingPrompt: p }));
+    expect(screen.getByText('rm -rf ~/work')).toBeTruthy();
+    expect(screen.getAllByText('Bash command')).toHaveLength(1);
   });
 
   it('working: activity line, blue tone, relative time; tap opens', () => {

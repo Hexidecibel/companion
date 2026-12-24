@@ -238,12 +238,212 @@ describe('EscalationService', () => {
       const service = new EscalationService(store, push);
       expect(service.handleEvent(makeEvent({ episodeKey: 'a' })).shouldBroadcast).toBe(true);
       expect(service.handleEvent(makeEvent({ episodeKey: 'b' })).shouldBroadcast).toBe(true);
-      // ...but only the first pushed.
+      // ...but only the first pushed at once.
       expect(push.consolidatedCalls).toHaveLength(1);
-      jest.advanceTimersByTime(61_000);
-      expect(service.handleEvent(makeEvent({ episodeKey: 'c' })).shouldBroadcast).toBe(true);
-      expect(push.consolidatedCalls).toHaveLength(2);
       service.destroy();
+    });
+
+    describe('a new prompt within the window is pushed when it ends', () => {
+      const setup = (over = {}) => {
+        const push = createMockPush();
+        const store = createMockStore({ rateLimitSeconds: 60, pushDelaySeconds: 0, ...over });
+        const service = new EscalationService(store, push);
+        const ask = (key: string, extra = {}) =>
+          service.handleEvent(
+            makeEvent({
+              eventType: 'needs_input',
+              episodeKey: key,
+              content: `box ${key}`,
+              ...extra,
+            })
+          );
+        const bodies = () => push.consolidatedCalls.map((c) => c.body);
+        const pass = (s: number) => jest.advanceTimersByTimeAsync(s * 1000);
+        return { push, store, service, ask, bodies, pass };
+      };
+      const text = (k: string) => expect.stringContaining(`box ${k}`);
+
+      it('once, at the end of the window, and the same prompt never again', async () => {
+        const t = setup();
+        t.ask('a');
+        await t.pass(10);
+        t.ask('b');
+        await t.pass(5);
+        t.ask('b');
+        await t.pass(44);
+        expect(t.bodies()).toEqual([text('a')]);
+        await t.pass(2);
+        expect(t.bodies()).toEqual([text('a'), text('b')]);
+        t.ask('b');
+        t.ask('a');
+        await t.pass(300);
+        expect(t.bodies()).toHaveLength(2);
+        t.service.destroy();
+      });
+
+      it('a burst is one push, for the last prompt', async () => {
+        const t = setup();
+        for (let i = 0; i < 20; i++) {
+          t.ask(`${i}`);
+          await t.pass(2);
+        }
+        await t.pass(120);
+        expect(t.bodies()).toEqual([text('0'), text('19')]);
+        t.service.destroy();
+      });
+
+      describe('two sessions', () => {
+        const other = { sessionId: 'other', sessionName: 'Other' };
+        const waiting = async () => {
+          const t = setup();
+          t.ask('a');
+          await t.pass(10);
+          t.ask('b'); // held for 50 s
+          return t;
+        };
+
+        it("one's push leaves the other's held one, and counts only itself", async () => {
+          const t = await waiting();
+          t.ask('c', other);
+          expect(t.bodies()).toEqual([text('a'), text('c')]);
+          await t.pass(49);
+          expect(t.bodies()).toHaveLength(2);
+          await t.pass(2);
+          expect(t.bodies()).toEqual([text('a'), text('c'), text('b')]);
+          t.service.destroy();
+        });
+
+        it('each is looked at before its own push', async () => {
+          const t = await waiting();
+          const checked: string[] = [];
+          t.service.setStillOpenCheck(async (id) => (checked.push(id), id === 'other'));
+          t.ask('c', other);
+          t.ask('d', other); // held too
+          await t.pass(120);
+          expect(checked.sort()).toEqual([makeEvent().sessionId, 'other'].sort());
+          expect(t.bodies()).toEqual([text('a'), text('c'), text('d')]);
+          t.service.destroy();
+        });
+      });
+
+      it('keeps nothing of a prompt that was answered, or pushed', async () => {
+        const t = setup();
+        const kept = () => {
+          const s = t.service as unknown as Record<string, { size: number }>;
+          return s.pendingEvents.size + s.promptKeys.size + s.timers.size;
+        };
+        t.ask('a');
+        expect(kept()).toBe(0);
+        t.ask('b');
+        expect(kept()).toBe(3);
+        t.service.acknowledgeSession(makeEvent().sessionId);
+        expect(kept()).toBe(0);
+        t.service.destroy();
+      });
+
+      it('a steady stream stays at one per window', async () => {
+        const t = setup();
+        for (let i = 0; i < 100; i++) {
+          t.ask(`${i}`);
+          await t.pass(6);
+        }
+        expect(t.bodies().length).toBeGreaterThanOrEqual(9);
+        expect(t.bodies().length).toBeLessThanOrEqual(11);
+        t.service.destroy();
+      });
+
+      it('dropped when answered; the window still counts for the next one', async () => {
+        const t = setup();
+        t.ask('a');
+        await t.pass(5);
+        t.ask('b');
+        t.service.acknowledgeSession('session-1');
+        await t.pass(10);
+        t.ask('c');
+        await t.pass(44);
+        expect(t.bodies()).toEqual([text('a')]);
+        await t.pass(2);
+        expect(t.bodies()).toEqual([text('a'), text('c')]);
+        t.service.destroy();
+      });
+
+      it('dropped when the prompt is no longer up, muted or being viewed at the end', async () => {
+        for (const how of ['gone', 'muted', 'viewed']) {
+          const t = setup();
+          const keys: string[][] = [];
+          t.service.setStillOpenCheck(async (_id, k) => (keys.push([...k]), how !== 'gone'));
+          t.ask('a');
+          expect(keys).toEqual([]);
+          t.ask('b');
+          t.ask('b2', { sameAs: ['b'] }); // the same prompt under another key
+          if (how === 'muted') t.store.setSessionMuted('session-1', true);
+          if (how === 'viewed') t.service.setViewedCheck(() => true);
+          await t.pass(120);
+          expect(t.bodies()).toHaveLength(1);
+          if (how !== 'muted') expect(keys).toEqual([['b', 'b2']]);
+          t.service.destroy();
+        }
+      });
+
+      it('a check that fails does not cost the push', async () => {
+        const t = setup();
+        t.service.setStillOpenCheck(() => Promise.reject(new Error('x')));
+        t.ask('a');
+        t.ask('b');
+        await t.pass(61);
+        expect(t.bodies()).toHaveLength(2);
+        t.service.destroy();
+      });
+
+      it('answered while the check runs: dropped', async () => {
+        const t = setup();
+        let done!: (v: boolean) => void;
+        t.service.setStillOpenCheck(() => new Promise((r) => (done = r)));
+        t.ask('a');
+        t.ask('b');
+        await t.pass(61);
+        t.service.acknowledgeSession('session-1');
+        done(true);
+        await t.pass(1);
+        expect(t.bodies()).toHaveLength(1);
+        t.service.destroy();
+      });
+
+      it('with a grace delay: a prompt that replaces one not pushed yet takes its place', async () => {
+        const t = setup({ pushDelaySeconds: 30 });
+        t.ask('a');
+        await t.pass(10);
+        t.ask('b');
+        await t.pass(29);
+        expect(t.bodies()).toEqual([]);
+        await t.pass(2);
+        expect(t.bodies()).toEqual([text('b')]);
+        t.ask('c'); // pushed at 40: the window ends at 100
+        await t.pass(55);
+        expect(t.bodies()).toHaveLength(1);
+        await t.pass(5);
+        expect(t.bodies()).toEqual([text('b'), text('c')]);
+        t.service.destroy();
+      });
+
+      it('an urgent one goes at once and replaces the held one', async () => {
+        const t = setup();
+        t.ask('a');
+        t.ask('b');
+        t.ask('c', { immediate: true });
+        await t.pass(120);
+        expect(t.bodies()).toEqual([text('a'), text('c')]);
+        t.service.destroy();
+      });
+
+      it('a finished turn within the window is still not pushed', async () => {
+        const t = setup({ pushOnDone: true });
+        t.ask('a');
+        t.ask('m', { eventType: 'waiting_for_input' });
+        await t.pass(120);
+        expect(t.bodies()).toHaveLength(1);
+        t.service.destroy();
+      });
     });
 
     it('is per session', () => {
@@ -281,6 +481,24 @@ describe('EscalationService', () => {
       expect(
         (store.addHistoryEntry as jest.Mock).mock.calls.filter(([e]) => e.tier === 'browser')
       ).toHaveLength(1);
+      service.destroy();
+    });
+
+    it('the same wait under another key (transcript first, then the box) is told once', () => {
+      const store = createMockStore({ pushDelaySeconds: 0, rateLimitSeconds: 0 });
+      const push = createMockPush();
+      const service = new EscalationService(store, push);
+      service.handleEvent(makeEvent({ episodeKey: 'prompt:guess' }));
+      const box = makeEvent({ episodeKey: 'prompt:box', sameAs: ['prompt:guess'] });
+      expect(service.handleEvent(box).shouldBroadcast).toBe(false);
+      expect(service.handleEvent(makeEvent({ episodeKey: 'prompt:box' })).shouldBroadcast).toBe(
+        false
+      );
+      // Another box is news.
+      expect(service.handleEvent(makeEvent({ episodeKey: 'prompt:next' })).shouldBroadcast).toBe(
+        true
+      );
+      expect(push.consolidatedCalls).toHaveLength(2);
       service.destroy();
     });
 
@@ -772,5 +990,36 @@ describe('EscalationService', () => {
       jest.advanceTimersByTime(300_000);
       expect(push.consolidatedCalls).toHaveLength(0);
     });
+  });
+});
+
+describe('immediate events (a prompt that runs out)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('push at once and past the rate limit, others wait', () => {
+    const push = createMockPush();
+    const store = createMockStore({ pushDelaySeconds: 300, rateLimitSeconds: 60 });
+    store.setDevice({ token: 't', deviceId: 'd', registeredAt: 1, lastSeen: 1 });
+    const service = new EscalationService(store, push);
+    service.handleEvent(makeEvent({ sessionId: 'other', content: 'first' }));
+    expect(push.consolidatedCalls).toHaveLength(0);
+    service.handleEvent(makeEvent({ content: 'rm 1', immediate: true }));
+    service.handleEvent(makeEvent({ content: 'rm 2', immediate: true }));
+    const bodies = () => push.consolidatedCalls.map((c) => c.body);
+    expect(bodies()).toEqual(['test-session: rm 1', 'test-session: rm 2']);
+    jest.advanceTimersByTime(300_000);
+    expect(bodies()[2]).toBe('test-session: first');
+    service.destroy();
+  });
+
+  it('a muted session stays quiet', () => {
+    const push = createMockPush();
+    const store = createMockStore();
+    store.setSessionMuted('session-1', true);
+    const service = new EscalationService(store, push);
+    service.handleEvent(makeEvent({ immediate: true }));
+    expect(push.consolidatedCalls).toHaveLength(0);
+    service.destroy();
   });
 });

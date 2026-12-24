@@ -12,6 +12,12 @@ export const POST_OTHER_SELECT_DELAY_MS = 200;
 export const POST_TEXT_INPUT_DELAY_MS = 150;
 export const POST_CHOICE_DELAY_MS = 50;
 export const DEFAULT_PANE_CAPTURE_LINES = 20;
+/**
+ * Lines above the visible pane read whenever a box may have to be answered. One
+ * depth for all: a tall diff or plan must read the same (same signature) for the
+ * card, the check of an answer and the keys.
+ */
+export const BOX_CAPTURE_LINES = 300;
 export const OVERLAY_DISMISS_DELAY_MS = 200;
 export const OVERLAY_DETECTION_LINES = 10;
 

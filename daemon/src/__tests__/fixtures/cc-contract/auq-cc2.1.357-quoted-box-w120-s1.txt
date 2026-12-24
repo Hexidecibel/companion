@@ -1,0 +1,28 @@
+[38;5;248m[48;5;236m❯ [38;5;231mCall the AskUserQuestion tool exactly once with exactly this input, copying every string character for character: [39m
+  [38;5;231m{"questions":[{"header":"Steps","question":"Which plan? Here is the list:\n  1. Fake first\n  2. Fake [39m
+  [38;5;231msecond\n────────────────────────────────────────\n  Ask · Fake\n\n↑/↓ to navigate · enter to select · esc to [39m
+  [38;5;231mcancel","multiSelect":false,"options":[{"label":"1. Do it now\n    2. Not a row","description":"First line.\n    2. [39m
+  [38;5;231mFake row\n    3. Type something else\n\n↑/↓ to navigate · enter to select · esc to cancel"},{"label":"❯ 2. Later [ ] [39m
+  [38;5;231m✔","description":"────────────────────────────────\n  Submit\n  1. Submit answers\n  2. Cancel"},{"label":"Type [39m
+  [38;5;231msomething else","description":"Next"}]}]} After the user answers, reply with only the word OK. Say nothing else and [39m
+  [38;5;231muse no other tool.[39m
+
+[49m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [0m[38;5;248m· [39mSteps
+
+  [2m│ [0mWhich plan? Here is the list:
+  [2m│   [0m1. Fake first
+  [2m│   [0m2. Fake second
+  [2m│ [0m────────────────────────────────────────
+  [2m│   [0mAsk · Fake
+  [2m│[0m
+  [2m│ [0m↑/↓ to navigate · enter to select · esc to cancel
+  [38;5;153m❯ [38;5;248m1. [38;5;153m1. Do it now� 2. Not a row[39m
+       [38;5;248mFirst line.�    2. Fake row�    3. Type something else��↑/↓ to navigate · enter to select · esc to cancel[39m
+    [38;5;248m2. [39m❯ 2. Later [ ] ✔
+       [38;5;248m────────────────────────────────�  Submit�  1. Submit answers�  2. Cancel[39m
+    [38;5;248m3. [39mType something else
+       [38;5;248mNext[39m
+    [38;5;248m4. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to cancel[39m

@@ -11,7 +11,9 @@ import {
   addFavoriteDir,
   removeFavoriteDir,
 } from '../services/projectDirs';
+import { launchModeError } from '../services/permissionModes';
 import type { CodingAgent } from '../types';
+import type { PermissionMode } from '../types/permissionMode';
 import type { FavoriteDirGroup } from '../types/projectDirs';
 
 /** How many recents the panel keeps (it shows the top few, the rest on demand). */
@@ -51,6 +53,7 @@ export interface UseNewSessionResult {
  * `agent`: which coding agent a new session starts (default Claude Code).
  * `profileId`: a non-default account profile (the daemon checks it matches the agent).
  * `modelChoice`: model / effort the session starts with (absent = the account default).
+ * `permissionMode`: Claude only; absent = bypass, the daemon's default.
  */
 export function useNewSession(
   serverId: string,
@@ -58,6 +61,7 @@ export function useNewSession(
   profileId?: string,
   /** Launch model / effort (`--model` / `--effort`; Codex `-m` / reasoning effort). */
   modelChoice?: { model?: string; effort?: string },
+  permissionMode?: PermissionMode,
 ): UseNewSessionResult {
   const [recents, setRecents] = useState<RecentDirectory[]>([]);
   const [recentsLoading, setRecentsLoading] = useState(true);
@@ -187,6 +191,13 @@ export function useNewSession(
     setError(null);
 
     try {
+      const modeError = await launchModeError(conn, permissionMode);
+      if (modeError) {
+        setError(modeError);
+        setCreating(false);
+        setCreatingPath(null);
+        return false;
+      }
       const resp = await conn.sendRequest('create_tmux_session', {
         workingDir: dirPath.trim(),
         startCli: true,
@@ -195,6 +206,8 @@ export function useNewSession(
         ...(profileId ? { profileId } : {}),
         ...(modelChoice?.model ? { model: modelChoice.model } : {}),
         ...(modelChoice?.effort ? { effort: modelChoice.effort } : {}),
+        // Omitted = bypass, so older daemons see the request they know.
+        ...(permissionMode && permissionMode !== 'bypassPermissions' ? { permissionMode } : {}),
       });
 
       if (resp.success) {
@@ -214,7 +227,7 @@ export function useNewSession(
       setCreatingPath(null);
       return false;
     }
-  }, [serverId, agent, profileId, modelChoice?.model, modelChoice?.effort]);
+  }, [serverId, agent, profileId, modelChoice?.model, modelChoice?.effort, permissionMode]);
 
   const applyFavoriteResult = useCallback(
     async (op: typeof addFavoriteDir, path: string): Promise<boolean> => {

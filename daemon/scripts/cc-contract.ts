@@ -19,6 +19,9 @@
  *
  *   ts-node scripts/cc-contract.ts [--if-changed] [--out DIR] [--keep] [--only a,b]
  *
+ * CC_CONTRACT_CLAUDE=/path/to/claude tests that binary (say an older version
+ * in ~/.local/share/claude/versions) instead of the one on PATH.
+ *
  * State (last passing version, the fixed work dir Claude trusts once):
  * ${COMPANION_CC_CONTRACT_DIR:-~/.companion/cc-contract}.
  */
@@ -31,11 +34,13 @@ import { parseClaudeAuqBox, type ParsedAuqBox } from '../src/agents/claude/auq-b
 import {
   KNOWN_AUQ_FOOTERS,
   auqContractView,
+  isKnownAuqFooter,
   type AuqContractView,
 } from '../src/agents/claude/auq-contract';
 import { defaultAgent } from '../src/agents';
 import { stripAnsi } from '../src/prompt-guard';
 import { MODEL_SCENARIOS, runModelScenarios } from './cc-contract-model';
+import { runPermissionModeScenarios } from './cc-contract-permission-mode';
 
 // ---------------------------------------------------------------- spec ----
 
@@ -56,6 +61,8 @@ interface Step {
   screen: { question: number } | 'review';
   /** Multi-select: which options are already checked (default none). */
   checked?: number[];
+  /** What the free-text row already holds. */
+  other?: string;
   /** Review screen: the answers it lists. */
   review?: Array<{ question: string; answer: string }>;
   send: {
@@ -73,12 +80,17 @@ interface Scenario {
   steps: Step[];
   /** Expected toolUseResult.answers. */
   answers: Record<string, string>;
+  /** Only for the redrawn Ask box (the older one draws quoted text differently). */
+  askOnly?: boolean;
 }
 
 const LONG =
   'Rewrite the session watcher so it streams JSONL appends incrementally instead of re-reading whole files, keeping the cache semantics (Phase 2)';
 const LONG_DESC =
   'Touches watcher.ts and parser.ts; the transcript cache keeps its current keys and eviction order, so nothing downstream changes.';
+
+const LONG_TYPED =
+  'At the big table by the window on the second floor of the old library, not before 10, and please bring 2 spare chargers for everybody who forgot theirs';
 
 const longScenario = (width: number): Scenario => ({
   name: `long-label`,
@@ -258,6 +270,97 @@ const SCENARIOS: Scenario[] = [
     },
   },
   previewScenario(120),
+  {
+    // Text that looks like parts of the box must not move an option number.
+    name: 'quoted',
+    width: 120,
+    askOnly: true,
+    questions: [
+      {
+        header: 'Steps',
+        question:
+          'Which plan fits this list?\n  1. Fake first\n  2. Fake second\n↑/↓ to navigate · enter to select · esc to cancel',
+        multiSelect: false,
+        options: [
+          { label: '2. Do it now', description: '3. Type something else' },
+          {
+            label: 'Later ✔',
+            description:
+              'First.\n    3. Fake row\n  ↑/↓ to navigate · enter to select · esc to cancel',
+          },
+          { label: 'Type something else', description: 'Submit' },
+        ],
+      },
+    ],
+    steps: [{ screen: { question: 0 }, send: { selectedIndices: [1] }, outcome: 'answered' }],
+    answers: {
+      'Which plan fits this list?\n  1. Fake first\n  2. Fake second\n↑/↓ to navigate · enter to select · esc to cancel':
+        'Later ✔',
+    },
+  },
+  {
+    // A multi-select as last question, with typed answers long enough to wrap.
+    name: 'typed',
+    width: 80,
+    askOnly: true,
+    questions: [
+      {
+        header: 'Venue',
+        question: 'Where should we meet?',
+        multiSelect: false,
+        options: [
+          { label: 'Office', description: 'Third floor.' },
+          { label: 'Cafe', description: 'Around the corner.' },
+        ],
+      },
+      {
+        header: 'Extras',
+        question: 'What else should be there?',
+        multiSelect: true,
+        options: [
+          { label: 'Coffee', description: 'Filter.' },
+          { label: 'Cake', description: 'Carrot.' },
+        ],
+      },
+    ],
+    steps: [
+      {
+        screen: { question: 0 },
+        send: { selectedIndices: [], otherText: LONG_TYPED },
+        outcome: 'next_question',
+      },
+      {
+        screen: { question: 1 },
+        send: { selectedIndices: [], navigate: 'back' },
+        outcome: 'navigated',
+      },
+      // Typed over the long answer.
+      {
+        screen: { question: 0 },
+        other: LONG_TYPED,
+        send: { selectedIndices: [], otherText: 'The park, gate 2' },
+        outcome: 'next_question',
+      },
+      {
+        screen: { question: 1 },
+        send: { selectedIndices: [1], otherText: '3 chairs' },
+        outcome: 'review',
+      },
+      {
+        screen: 'review',
+        review: [
+          { question: 'Where should we meet?', answer: 'The park, gate 2' },
+          { question: 'What else should be there?', answer: 'Cake, 3 chairs' },
+        ],
+        send: { selectedIndices: [0] },
+        outcome: 'submitted',
+      },
+    ],
+    answers: {
+      'Where should we meet?': 'The park, gate 2',
+      'What else should be there?': 'Cake, 3 chairs',
+    },
+  },
   longScenario(120),
   longScenario(80),
   longScenario(60),
@@ -370,6 +473,13 @@ function toolResultFor(
   return null;
 }
 
+/** By 2.1.356 AskUserQuestion refuses options with a `preview`. */
+function previewRefused(entries: Entry[]): boolean {
+  return entries.some(
+    (e) => typeof e.toolUseResult === 'string' && /shown here, not previews/.test(e.toolUseResult)
+  );
+}
+
 /** The tool_use input the daemon parser reads (parser.ts AskUserQuestionInput). */
 function checkToolUseSchema(name: string, input: unknown): void {
   const qs = (input as { questions?: unknown })?.questions;
@@ -414,11 +524,20 @@ function checkToolResultSchema(
 // -------------------------------------------------------------- parse ----
 
 /** What the reader must produce for a screen, derived from the spec. */
-function expectedParse(s: Scenario, step: Step): AuqContractView {
-  const tabbed = s.questions.length > 1 || s.questions.some((q) => q.multiSelect);
+function expectedParse(s: Scenario, step: Step, ask: boolean): AuqContractView {
+  const tabbed = s.questions.length > 1 || (!ask && s.questions.some((q) => q.multiSelect));
   if (step.screen === 'review') {
-    return { screen: 'review', review: step.review, unparsed: undefined };
+    // The Ask box's review names each question by its header.
+    const review = step.review?.map((r) => ({
+      ...r,
+      question: ask
+        ? (s.questions.find((q) => q.question === r.question)?.header ?? r.question)
+        : r.question,
+    }));
+    return { screen: 'review', review, unparsed: undefined };
   }
+  // In the Ask box a line break inside an option is drawn as U+FFFD.
+  const drawn = (t: string): string => (ask ? t.replace(/\n/g, '\ufffd') : t);
   const qi = step.screen.question;
   const q = s.questions[qi];
   const preview = q.options.some((o) => o.preview);
@@ -430,15 +549,21 @@ function expectedParse(s: Scenario, step: Step): AuqContractView {
     multiSelect: !!q.multiSelect,
     // Claude Code draws no description on a box with previews.
     options: q.options.map((o, i) => ({
-      label: o.label,
-      ...(preview ? {} : { description: o.description }),
+      label: drawn(o.label),
+      ...(preview ? {} : { description: drawn(o.description) }),
       ...(q.multiSelect || checked.has(i) ? { selected: checked.has(i) } : {}),
     })),
+    ...(step.other !== undefined ? { otherText: step.other } : {}),
     tabs: tabbed ? s.questions.map((x) => x.header) : undefined,
     activeTab: tabbed ? qi : undefined,
     preview: preview ? true : undefined,
     hasOther: !preview,
-    submitRow: q.multiSelect ? (qi === s.questions.length - 1 ? 'Submit' : 'Next') : undefined,
+    // In the Ask box "Submit" sends at once (one question); a tab leads on with "Next".
+    submitRow: !q.multiSelect
+      ? undefined
+      : (ask ? !tabbed : qi === s.questions.length - 1)
+        ? 'Submit'
+        : 'Next',
     unparsed: undefined,
   };
 }
@@ -481,6 +606,7 @@ async function start(injector: InputInjector): Promise<boolean> {
     WORK,
     'claude --model haiku',
   ]);
+  const ver = claudeVersion();
   const agent = defaultAgent();
   const end = Date.now() + 90000;
   while (Date.now() < end) {
@@ -503,7 +629,13 @@ async function start(injector: InputInjector): Promise<boolean> {
       if (!r.ok) return false;
       continue;
     }
-    if (promptReady(pane)) return true;
+    if (promptReady(pane)) {
+      // The captures are named by version: it must be the one really running.
+      const shown = /Claude Code v(\d+\.\d+\.\d+)/.exec(stripAnsi(pane))?.[1];
+      if (shown === undefined || shown === ver) return true;
+      log(`  Claude Code ${shown} started instead of ${ver}`);
+      return false;
+    }
   }
   return false;
 }
@@ -526,6 +658,7 @@ async function runScenario(
   attempt: number
 ): Promise<'pass' | 'fail' | 'retry'> {
   const tag = `${s.name}-w${s.width}`;
+  let ask = true;
   log(`- ${tag}${attempt ? ' (retry)' : ''}`);
   tmux(['resize-window', '-t', SESSION, '-x', String(s.width), '-y', '50']);
   await waitFor(() => promptReady(capture()), 60000);
@@ -541,21 +674,41 @@ async function runScenario(
 
   for (let i = 0; i < s.steps.length; i++) {
     const step = s.steps[i];
-    const exp = expectedParse(s, step);
+    let exp = expectedParse(s, step, ask);
     const want = (b: ParsedAuqBox | null): boolean => {
       if (!b) return false;
       if (step.screen === 'review') return b.auq.screen === 'review';
       return b.auq.screen === 'question' && (b.auq.activeTab ?? 0) === (exp.activeTab ?? 0);
     };
+    let noPreview = false;
     const pane = await waitFor(
       () => {
+        if (s.name === 'preview' && previewRefused(readTranscript(since))) {
+          noPreview = true;
+          return capture();
+        }
         const p = capture();
         return want(parseClaudeAuqBox(p)) ? p : null;
       },
       i === 0 ? 120000 : 10000
     );
+    if (noPreview) {
+      // Claude may ask again without the previews: decline that.
+      await waitFor(() => parseClaudeAuqBox(capture()) || promptReady(capture()), 30000);
+      if (parseClaudeAuqBox(capture())) tmux(['send-keys', '-t', SESSION, 'Escape']);
+      await waitFor(() => promptReady(capture()), 30000);
+      log('  ok (this Claude Code takes no option previews any more)');
+      return 'pass';
+    }
     const finalPane = pane ?? capture();
     const box = parseClaudeAuqBox(finalPane);
+    if (box) ask = box.auq.layout === 'ask';
+    if (s.askOnly && !ask) {
+      tmux(['send-keys', '-t', SESSION, 'Escape']);
+      log('  skipped (older box layout)');
+      return 'pass';
+    }
+    exp = expectedParse(s, step, ask);
     const got = box ? auqContractView(box) : null;
     const base = path.join(outDir, `auq-cc${ver}-${tag}-s${i + 1}`);
     fs.writeFileSync(`${base}.txt`, finalPane + '\n');
@@ -581,7 +734,7 @@ async function runScenario(
       tmux(['send-keys', '-t', SESSION, 'Escape']);
       return 'fail';
     }
-    if (box && box.auq.screen === 'question' && !KNOWN_AUQ_FOOTERS.includes(box.auq.footer || '')) {
+    if (box && box.auq.screen === 'question' && !isKnownAuqFooter(box.auq.footer)) {
       fail(`${tag} step ${i + 1}: footer`, KNOWN_AUQ_FOOTERS, box.auq.footer);
       tmux(['send-keys', '-t', SESSION, 'Escape']);
       return 'fail';
@@ -711,6 +864,15 @@ function checkAwaySummary(ver: string): string {
 
 async function main(): Promise<void> {
   fs.mkdirSync(WORK, { recursive: true });
+  if (process.env.CC_CONTRACT_CLAUDE) {
+    const bin = path.join(STATE_DIR, 'bin');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.rmSync(path.join(bin, 'claude'), { force: true });
+    fs.symlinkSync(fs.realpathSync(process.env.CC_CONTRACT_CLAUDE), path.join(bin, 'claude'));
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    // tmux runs commands in $SHELL, whose start-up files may reorder PATH.
+    process.env.SHELL = '/bin/sh';
+  }
   const ver = claudeVersion();
   let state: { version?: string; result?: string } = {};
   try {
@@ -731,6 +893,8 @@ async function main(): Promise<void> {
   // A private tmux server: never the user's sessions.
   const tmuxDir = fs.mkdtempSync('/tmp/ccc-');
   process.env.TMUX_TMPDIR = tmuxDir;
+  // No update in the middle of a run.
+  process.env.DISABLE_AUTOUPDATER = '1';
   delete process.env.TMUX;
   delete process.env.TMUX_PANE;
   const injector = new InputInjector(SESSION);
@@ -738,7 +902,7 @@ async function main(): Promise<void> {
   try {
     const auqWanted = !only || SCENARIOS.some((s) => only.some((o) => s.name.includes(o)));
     if (!auqWanted) {
-      /* model scenarios only */
+      /* model / permission-mode scenarios only */
     } else if (!(await start(injector))) {
       fail('start', 'Claude prompt ready', stripAnsi(capture()));
     } else {
@@ -748,6 +912,8 @@ async function main(): Promise<void> {
         if (r === 'retry') r = await runScenario(injector, s, ver, outDir, 1);
         if (r !== 'pass') {
           await waitFor(() => promptReady(capture()), 30000);
+          // A typed answer comes back as a draft when the question is declined.
+          for (let i = 0; i < 6; i++) tmux(['send-keys', '-t', SESSION, 'C-u']);
         }
       }
     }
@@ -760,6 +926,14 @@ async function main(): Promise<void> {
       wanted: (name) =>
         !only ||
         only.some((o) => name.includes(o) || (o === 'model' && MODEL_SCENARIOS.includes(name))),
+    });
+    // Permission modes: same throwaway config, one session per launch mode.
+    await runPermissionModeScenarios({
+      log,
+      fail,
+      outDir,
+      ver,
+      wanted: (name) => !only || only.some((o) => name.includes(o)),
     });
     log(`away_summary: ${checkAwaySummary(ver)}`);
     ok = failures.length === 0;

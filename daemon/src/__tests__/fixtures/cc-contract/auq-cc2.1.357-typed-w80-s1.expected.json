@@ -1,0 +1,22 @@
+{
+  "screen": "question",
+  "header": "Venue",
+  "question": "Where should we meet?",
+  "multiSelect": false,
+  "options": [
+    {
+      "label": "Office",
+      "description": "Third floor."
+    },
+    {
+      "label": "Cafe",
+      "description": "Around the corner."
+    }
+  ],
+  "tabs": [
+    "Venue",
+    "Extras"
+  ],
+  "activeTab": 0,
+  "hasOther": true
+}

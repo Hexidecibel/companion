@@ -1,0 +1,25 @@
+[38;5;248m[48;5;236m❯ [38;5;231mCall the AskUserQuestion tool exactly once with exactly this input, copying [39m
+  [38;5;231mevery string character for character: [39m
+  [38;5;231m{"questions":[{"header":"Plan","question":"Which refactor should come [39m
+  [38;5;231mfirst?","multiSelect":false,"options":[{"label":"Rewrite the session watcher [39m
+  [38;5;231mso it streams JSONL appends incrementally instead of re-reading whole files, [39m
+  [38;5;231mkeeping the cache semantics (Phase 2)","description":"Touches watcher.ts and [39m
+  [38;5;231mparser.ts; the transcript cache keeps its current keys and eviction order, so[39m
+  [38;5;231mnothing downstream changes."},{"label":"Leave the watcher [39m
+  [38;5;231malone","description":"Ship the UI fixes first."}]}]} After the user answers, [39m
+  [38;5;231mreply with only the word OK. Say nothing else and use no other tool.[39m
+
+[49m────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [0m[38;5;248m· [39mPlan
+
+  Which refactor should come first?
+  [38;5;153m❯ [38;5;248m1. [38;5;153mRewrite the session watcher so it streams JSONL appends incrementally[39m
+[38;5;153m       instead of re-reading whole files, keeping the cache semantics (Phase[39m
+       [38;5;153m2)[39m
+       [38;5;248mTouches watcher.ts and parser.ts; the transcript cache keeps its[39m
+       [38;5;248mcurrent keys and eviction order, so nothing downstream changes.[39m
+    [38;5;248m2. [39mLeave the watcher alone
+       [38;5;248mShip the UI fixes first.[39m
+    [38;5;248m3. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to cancel[39m

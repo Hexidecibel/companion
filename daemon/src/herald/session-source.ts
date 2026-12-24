@@ -10,11 +10,12 @@ import { runTmux } from '../impact/sub';
 import * as path from 'path';
 import { classifyLocalCommands, parseLocalCommandPart } from '../parser';
 import { defaultAgent, type AgentAdapter } from '../agents';
-import type { ConversationMessage } from '../types';
+import type { ConversationMessage, TerminalChoicePrompt } from '../types';
 import { detectTurnEndError } from '../turn-error';
 import { BoundedMap } from '../utils';
 import type { InputRefusal } from '../prompt-guard';
-import type { SendInputResult } from '../input-injector';
+import type { ChoiceSendOptions, InputInjector, SendInputResult } from '../input-injector';
+import { BOX_CAPTURE_LINES } from '../constants';
 import {
   choiceSignature,
   derivePendingApproval,
@@ -23,6 +24,7 @@ import {
   type PendingApproval,
   turnEndQuestion,
 } from '../pending-prompt';
+import { clip, oneLine } from './text';
 
 export { choiceSignature };
 export type { PendingApproval };
@@ -61,6 +63,8 @@ export interface SessionSnapshot {
   turnError?: { tool: string; line: string } | null;
   /** The coding agent when it is not Claude Code. */
   agent?: 'codex';
+  /** The user stopped the last turn (Escape, rejected approval): not "finished". */
+  stoppedByUser?: boolean;
   /**
    * 'working' only because background agents / shells run: the main thread is
    * idle at its last turn (background-work.ts). Absent otherwise.
@@ -109,7 +113,9 @@ export interface SessionSource {
     sessionId: string,
     index: number,
     optionCount: number,
-    multiSelect: boolean
+    multiSelect: boolean,
+    /** Signature of the prompt answered: nothing is pressed once another box is up. */
+    expectSignature: string
   ): Promise<boolean>;
   /** Prompt/reply pairs whose prompt is at or after `sinceMs`, oldest first (ask-and-report). */
   getExchangesSince?(sessionId: string, sinceMs: number): Promise<TranscriptExchange[]>;
@@ -248,6 +254,12 @@ export interface LocalSourceDeps {
     ensureConversationLoaded?(sessionId: string, opts?: { quiet?: boolean }): boolean;
     /** The agent running in a session (Claude when absent). */
     agentFor?(sessionId: string): AgentAdapter;
+    /** Which box a capture shows, of those that look the same (box-appearance.ts). */
+    identifyBox?(
+      sessionId: string,
+      box: TerminalChoicePrompt | null,
+      pane: string
+    ): TerminalChoicePrompt | null;
   };
   injector: {
     sendInput(input: string, targetSession?: string): Promise<boolean>;
@@ -258,8 +270,12 @@ export interface LocalSourceDeps {
       optionCount: number,
       multiSelect: boolean,
       otherText: string | undefined,
-      targetSession?: string
+      targetSession?: string,
+      opts?: ChoiceSendOptions
     ): Promise<boolean>;
+    /** Preferred when present: says when a key went out and nobody can tell what it did. */
+    sendChoiceDetailed?: InputInjector['sendChoiceDetailed'];
+    boxes?: InputInjector['boxes'];
     checkSessionExists(sessionName?: string): Promise<boolean>;
     /** Ctrl+C into the session (interrupt). */
     cancelInput?(targetSession?: string): Promise<boolean>;
@@ -272,14 +288,22 @@ export interface LocalSourceDeps {
 }
 
 const PANE_CAPTURE_TIMEOUT_MS = 2500;
-const PANE_CAPTURE_LINES = 60;
 /** Cap on panes captured per listing (most recently active live sessions first). */
 export const MAX_PANE_CAPTURES = 12;
 
 /** Capture a pane. Rejects on failure (timeout, missing session) so callers can fail closed. */
 export function defaultCapturePane(tmuxName: string): Promise<string> {
   // runTmux: execFile + SIGKILL timeout, recorded in the impact metrics.
-  return runTmux(['capture-pane', '-p', '-t', tmuxName, '-S', `-${PANE_CAPTURE_LINES}`], 'herald', {
+  return capture(tmuxName, 60, []);
+}
+
+/** As send_choice reads it (depth, colours): the same box must give the same signature. */
+function captureBoxPane(tmuxName: string): Promise<string> {
+  return capture(tmuxName, BOX_CAPTURE_LINES, ['-e']);
+}
+
+function capture(tmuxName: string, lines: number, flags: string[]): Promise<string> {
+  return runTmux(['capture-pane', '-p', ...flags, '-t', tmuxName, '-S', `-${lines}`], 'herald', {
     timeoutMs: PANE_CAPTURE_TIMEOUT_MS,
     maxBuffer: 1024 * 1024,
   }).then((r) => r.stdout);
@@ -291,6 +315,7 @@ interface DerivedTurnInfo {
   lastTurnKey: string | null;
   lastTurnGist: string | null;
   turnError: { tool: string; line: string } | null;
+  stoppedByUser?: boolean;
 }
 
 export class LocalSessionSource implements SessionSource {
@@ -310,7 +335,7 @@ export class LocalSessionSource implements SessionSource {
 
   constructor(deps: LocalSourceDeps) {
     this.deps = deps;
-    this.capture = deps.capturePane || defaultCapturePane;
+    this.capture = deps.capturePane || captureBoxPane;
   }
 
   listSessions(): Promise<SessionSnapshot[]> {
@@ -351,6 +376,7 @@ export class LocalSessionSource implements SessionSource {
         lastTurnKey: lastAssistant ? `${lastAssistant.id}:${lastAssistant.timestamp}` : null,
         lastTurnGist: lastAssistant ? lastAssistant.content : null,
         turnError: te ? { tool: te.tool, line: te.line } : null,
+        stoppedByUser: messages[messages.length - 1]?.turnEnded === 'interrupted',
       };
     } catch (err) {
       console.error(`Herald: failed to derive turn info for "${sessionId}":`, err);
@@ -435,6 +461,7 @@ export class LocalSessionSource implements SessionSource {
         lastTurnKey: derived?.lastTurnKey || null,
         lastTurnGist: derived?.lastTurnGist || null,
         turnError: status === 'idle' ? derived?.turnError || null : null,
+        ...(status === 'idle' && derived?.stoppedByUser ? { stoppedByUser: true } : {}),
         ...(this.deps.watcher.agentFor?.(tmuxName)?.id === 'codex'
           ? { agent: 'codex' as const }
           : {}),
@@ -457,7 +484,9 @@ export class LocalSessionSource implements SessionSource {
   private async readChoice(tmuxName: string, strict = false): Promise<PendingChoice | null> {
     let pane: string;
     try {
+      const at = Date.now();
       pane = await this.capture(tmuxName);
+      this.deps.injector.boxes?.captured(tmuxName, pane, at);
     } catch {
       if (strict) throw new Error(`could not read ${tmuxName}'s screen to re-check it`);
       return null;
@@ -475,7 +504,14 @@ export class LocalSessionSource implements SessionSource {
         return null;
       }
       const agent = this.deps.watcher.agentFor?.(tmuxName) ?? defaultAgent();
-      return normalizeChoice(agent.terminal.detectActiveChoicePrompt(pane));
+      const box = agent.terminal.detectActiveChoicePrompt(pane);
+      const c = normalizeChoice(this.deps.watcher.identifyBox?.(tmuxName, box, pane) ?? box);
+      if (!c?.approval) return c;
+      // "Do you want to proceed?" says nothing on its own: say with what.
+      const { title, detail, command, hiddenLines } = c.approval;
+      const top = hiddenLines ? ' (top not on screen, only the user answers it, in the app)' : '';
+      const about = [`${title ?? ''}${top}`, command || detail].filter(Boolean).join(': ');
+      return { ...c, header: undefined, question: `${clip(oneLine(about), 600)}. ${c.question}` };
     } catch (err) {
       if (strict) throw err;
       return null;
@@ -518,7 +554,8 @@ export class LocalSessionSource implements SessionSource {
         (r.reason === 'draft' ||
           r.reason === 'typing' ||
           r.reason === 'trust' ||
-          r.reason === 'choice')
+          r.reason === 'choice' ||
+          r.reason === 'switching')
       ) {
         this.refusals.set(sessionId, {
           reason: r.reason,
@@ -541,15 +578,26 @@ export class LocalSessionSource implements SessionSource {
     sessionId: string,
     index: number,
     optionCount: number,
-    multiSelect: boolean
+    multiSelect: boolean,
+    expectSignature: string
   ): Promise<boolean> {
-    const ok = await this.deps.injector.sendChoice(
+    const { injector } = this.deps;
+    const args = [
       [index],
       optionCount,
       multiSelect,
       undefined,
-      sessionId
-    );
+      sessionId,
+      { expectSignature },
+    ] satisfies Parameters<InputInjector['sendChoiceDetailed']>;
+    let ok: boolean;
+    if (injector.sendChoiceDetailed) {
+      const r = await injector.sendChoiceDetailed(...args);
+      // Not "nothing was sent": the caller says to look, and does not try again.
+      if (!r.ok && (r.error === 'choice_unclear' || r.error === 'choice_not_applied'))
+        throw new Error(r.message ?? 'it is unclear whether the answer was taken');
+      ok = r.ok;
+    } else ok = await injector.sendChoice(...args);
     if (ok) this.deps.onSent?.(sessionId, '', 'choice');
     return ok;
   }

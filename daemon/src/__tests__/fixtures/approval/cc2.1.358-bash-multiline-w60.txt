@@ -1,0 +1,22 @@
+
+[38;5;153m────────────────────────────────────────────────────────────
+ [1mBash command[0m
+[1m[38;5;153m [0m[38;5;248mCreate files m1, m_1, m_2, and m2[39m
+
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [2m[39m│ [0mtouch m1
+ [2m│ [0mfor i in 1 2; do
+ [2m│   [0mtouch "m_$i"
+ [2m│ [0mdone
+ [2m│ [0mtouch m2
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [39mA variable in this command can't be checked before it runs
+
+ Do you want to proceed?
+ [38;5;153m❯ [38;5;248m1. [38;5;153mYes[39m
+[38;5;153m   [38;5;248m2. [39mYes, and switch to auto mode [38;5;248m· auto mode handles[39m
+      [38;5;248mthese prompts for you[39m
+   [38;5;248m3. [39mNo
+
+ [38;5;248mtab to amend · esc to cancel[39m

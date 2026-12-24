@@ -14,6 +14,13 @@ export interface EscalationEvent {
    * until the session works again or the user interacts. Default: type + content.
    */
   episodeKey?: string;
+  /** Other keys this very episode may have been notified under. */
+  sameAs?: string[];
+  /**
+   * The prompt expires within minutes: push without the grace delay and past
+   * the rate limit. Bell, mute, quiet hours and "being viewed" still apply.
+   */
+  immediate?: boolean;
 }
 
 export interface EscalationResult {
@@ -32,6 +39,15 @@ export class EscalationService {
   private timers: Map<string, NodeJS.Timeout> = new Map();
   /** Last time a push was scheduled per session (the rate-limit backstop). */
   private lastPushPerSession: Map<string, number> = new Map();
+  /** Last time a push really went out per session: a new prompt waits for that window to end. */
+  private lastFiredPerSession: Map<string, number> = new Map();
+  /** Episode keys of the prompt a scheduled push is for (by pending id). */
+  private promptKeys: Map<string, Set<string>> = new Map();
+  /** Pushes that wait for their session's rate-limit window (by pending id). */
+  private held: Set<string> = new Set();
+  /** Is the prompt with one of these keys still up? Asked before a held push goes out. */
+  private stillOpen: (sessionId: string, keys: ReadonlySet<string>) => Promise<boolean> =
+    async () => true;
   /** Episodes already notified per session; cleared when the session works again / the user acts. */
   private episodes: Map<string, Set<string>> = new Map();
   private store: NotificationStore;
@@ -54,6 +70,12 @@ export class EscalationService {
     this.viewedCheck = check;
   }
 
+  setStillOpenCheck(
+    check: (sessionId: string, keys: ReadonlySet<string>) => Promise<boolean>
+  ): void {
+    this.stillOpen = check;
+  }
+
   private isViewed(sessionId: string): boolean {
     try {
       return this.viewedCheck(sessionId);
@@ -67,8 +89,10 @@ export class EscalationService {
    * episode dedupe (once per episode), then the in-app tier (always, returned
    * as shouldBroadcast + browser history), then the push gate: only events
    * that can push (a finished turn only with pushOnDone), the session bell
-   * (on, or auto and armed; never while a client is viewing it), the rate-limit backstop, then a push after the
-   * grace delay.
+   * (on, or auto and armed; never while a client is viewing it), the rate-limit
+   * backstop, then a push after the grace delay. A new prompt (needs_input) is
+   * not dropped by the rate limit but held until its window ends: one push per
+   * window, for the prompt that is up then.
    */
   handleEvent(event: EscalationEvent): EscalationResult {
     const config = this.store.getEscalation();
@@ -87,6 +111,11 @@ export class EscalationService {
     const key = `${event.eventType}|${event.episodeKey ?? event.content.substring(0, 200)}`;
     let seen = this.episodes.get(event.sessionId);
     if (seen?.has(key)) return { shouldBroadcast: false };
+    if (seen && event.sameAs?.some((k) => seen!.has(`${event.eventType}|${k}`))) {
+      seen.add(key);
+      if (event.episodeKey) this.openPromptOf(event.sessionId)?.keys.add(event.episodeKey);
+      return { shouldBroadcast: false };
+    }
     if (!seen) {
       seen = new Set();
       this.episodes.set(event.sessionId, seen);
@@ -104,6 +133,13 @@ export class EscalationService {
       acknowledged: false,
     });
 
+    // Another prompt took the place of the one a push was still scheduled for.
+    const isPrompt = event.eventType === 'needs_input';
+    if (isPrompt) {
+      const before = this.openPromptOf(event.sessionId);
+      if (before) this.dropPending(before.id);
+    }
+
     const reason = this.pushBlockedReason(event, config);
     if (reason) {
       console.log(
@@ -116,7 +152,15 @@ export class EscalationService {
     // Create pending event and schedule push timer
     const pendingId = uuidv4();
     const now = Date.now();
-    const pushScheduledAt = now + config.pushDelaySeconds * 1000;
+    const graceMs = event.immediate ? 0 : config.pushDelaySeconds * 1000;
+    const fired = this.lastFiredPerSession.get(event.sessionId);
+    const windowMs =
+      isPrompt && !event.immediate && fired !== undefined
+        ? fired + config.rateLimitSeconds * 1000 - now
+        : 0;
+    const held = windowMs > graceMs;
+    const delayMs = held ? windowMs : graceMs;
+    const pushScheduledAt = now + delayMs;
 
     const pendingEvent: PendingEvent = {
       id: pendingId,
@@ -130,20 +174,25 @@ export class EscalationService {
     };
 
     this.pendingEvents.set(pendingId, pendingEvent);
+    if (isPrompt) {
+      this.promptKeys.set(pendingId, new Set(event.episodeKey ? [event.episodeKey] : []));
+    }
 
     // Schedule push escalation timer
-    if (config.pushDelaySeconds === 0) {
+    if (delayMs === 0) {
       // Immediate push
-      this.firePush(pendingId);
+      this.firePush(pendingId, event.immediate);
     } else {
       const timer = setTimeout(() => {
-        this.firePush(pendingId);
-      }, config.pushDelaySeconds * 1000);
+        if (held) void this.fireHeldPush(pendingId);
+        else this.firePush(pendingId);
+      }, delayMs);
       this.timers.set(pendingId, timer);
+      if (held) this.held.add(pendingId);
     }
 
     console.log(
-      `Escalation: Event ${event.eventType} for session "${event.sessionName}" — push scheduled in ${config.pushDelaySeconds}s`
+      `Escalation: Event ${event.eventType} for session "${event.sessionName}" — push scheduled in ${Math.ceil(delayMs / 1000)}s${held ? ' (rate limit)' : ''}`
     );
 
     return { shouldBroadcast: true, pendingEvent };
@@ -162,7 +211,8 @@ export class EscalationService {
         return 'bell auto, not armed';
       }
     }
-    if (config.rateLimitSeconds > 0) {
+    // A prompt is held instead (handleEvent).
+    if (config.rateLimitSeconds > 0 && !event.immediate && event.eventType !== 'needs_input') {
       const last = this.lastPushPerSession.get(event.sessionId);
       if (last && Date.now() - last < config.rateLimitSeconds * 1000) {
         return `rate limit ${config.rateLimitSeconds}s`;
@@ -209,13 +259,7 @@ export class EscalationService {
     for (const [pendingId, event] of this.pendingEvents) {
       if (event.sessionId === sessionId && !event.pushSent && !event.acknowledgedAt) {
         event.acknowledgedAt = now;
-
-        // Cancel the push timer
-        const timer = this.timers.get(pendingId);
-        if (timer) {
-          clearTimeout(timer);
-          this.timers.delete(pendingId);
-        }
+        this.dropPending(pendingId);
         cancelled++;
       }
     }
@@ -229,11 +273,54 @@ export class EscalationService {
     return Array.from(this.pendingEvents.values()).filter((e) => !e.pushSent && !e.acknowledgedAt);
   }
 
+  /** The session's prompt whose push is still to come. */
+  private openPromptOf(sessionId: string): { id: string; keys: Set<string> } | null {
+    for (const [id, keys] of this.promptKeys) {
+      const e = this.pendingEvents.get(id);
+      if (e?.sessionId === sessionId && !e.pushSent && !e.acknowledgedAt) return { id, keys };
+    }
+    return null;
+  }
+
+  private dropPending(pendingId: string): void {
+    clearTimeout(this.timers.get(pendingId));
+    this.timers.delete(pendingId);
+    this.pendingEvents.delete(pendingId);
+    this.promptKeys.delete(pendingId);
+    this.held.delete(pendingId);
+  }
+
+  /**
+   * The end of the rate-limit window: up to a minute after the prompt came, so
+   * look whether it is still there. If that cannot be told, push.
+   */
+  private async fireHeldPush(pendingId: string): Promise<void> {
+    const event = this.pendingEvents.get(pendingId);
+    if (!event || event.acknowledgedAt || event.pushSent) return;
+    let open = !this.store.isSessionMuted(event.sessionId);
+    if (open) {
+      try {
+        open = await this.stillOpen(event.sessionId, this.promptKeys.get(pendingId) ?? new Set());
+      } catch (err) {
+        console.error(`Escalation: could not check the prompt of "${event.sessionName}":`, err);
+      }
+    }
+    // Answered or replaced while that ran: firePush finds it acknowledged or gone.
+    if (open) {
+      this.held.delete(pendingId);
+      return this.firePush(pendingId);
+    }
+    this.dropPending(pendingId);
+    console.log(
+      `Escalation: Push dropped for "${event.sessionName}" — the prompt is gone or muted`
+    );
+  }
+
   /**
    * Fire push notification for a pending event (Tier 2 escalation).
    * Consolidates all pending events into a single summary notification.
    */
-  private firePush(pendingId: string): void {
+  private firePush(pendingId: string, alone = false): void {
     const event = this.pendingEvents.get(pendingId);
     if (!event) return;
 
@@ -251,13 +338,17 @@ export class EscalationService {
     ) {
       console.log(`Escalation: Push suppressed for "${event.sessionName}" — quiet hours`);
       event.pushSent = true;
-      this.timers.delete(pendingId);
+      this.dropPending(pendingId);
       return;
     }
 
     // Collect ALL pending (unacknowledged, unsent) events for consolidation
     const allPending: PendingEvent[] = [];
     for (const [id, pe] of this.pendingEvents) {
+      // An urgent push keeps its own text and leaves the others their grace delay.
+      if (alone && id !== pendingId) continue;
+      // Waits for its own session's window, and is looked at before it goes out.
+      if (this.held.has(id)) continue;
       if (!pe.pushSent && !pe.acknowledgedAt) {
         if (!SESSIONLESS_EVENTS.has(pe.eventType) && this.isViewed(pe.sessionId)) {
           // Opened during the grace delay: seen, no push.
@@ -267,11 +358,8 @@ export class EscalationService {
         }
         allPending.push(pe);
         pe.pushSent = true;
-        const timer = this.timers.get(id);
-        if (timer) {
-          clearTimeout(timer);
-          this.timers.delete(id);
-        }
+        this.lastFiredPerSession.set(pe.sessionId, Date.now());
+        this.dropPending(id);
       }
     }
 
@@ -367,13 +455,7 @@ export class EscalationService {
 
     for (const [pendingId, event] of this.pendingEvents) {
       if (now - event.createdAt > this.EXPIRE_MS) {
-        // Cancel timer if still running
-        const timer = this.timers.get(pendingId);
-        if (timer) {
-          clearTimeout(timer);
-          this.timers.delete(pendingId);
-        }
-        this.pendingEvents.delete(pendingId);
+        this.dropPending(pendingId);
         cleaned++;
       }
     }
@@ -393,5 +475,7 @@ export class EscalationService {
     }
     this.timers.clear();
     this.pendingEvents.clear();
+    this.promptKeys.clear();
+    this.held.clear();
   }
 }

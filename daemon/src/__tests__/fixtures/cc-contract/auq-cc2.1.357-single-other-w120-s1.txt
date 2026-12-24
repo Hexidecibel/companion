@@ -1,0 +1,16 @@
+[38;5;248m[48;5;236m❯ [38;5;231mCall the AskUserQuestion tool exactly once with exactly this input, copying every string character for character: [39m
+  [38;5;231m{"questions":[{"header":"Snack","question":"Which snack should I bring?","multiSelect":false,"options":[{"label":"Pre[39m
+  [38;5;231mtzels","description":"Salted."},{"label":"Grapes","description":"Green, seedless."}]}]} After the user answers, reply[39m
+  [38;5;231mwith only the word OK. Say nothing else and use no other tool.[39m
+
+[49m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [0m[38;5;248m· [39mSnack
+
+  Which snack should I bring?
+  [38;5;153m❯ [38;5;248m1. [38;5;153mPretzels[39m
+[38;5;153m       [38;5;248mSalted.[39m
+    [38;5;248m2. [39mGrapes
+       [38;5;248mGreen, seedless.[39m
+    [38;5;248m3. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to cancel[39m

@@ -17,6 +17,8 @@ import type { HeraldTriggerService } from './herald/trigger';
 import type { ReviewService } from './review/service';
 import type { StuckDetector } from './stuck/detector';
 import type { ModelService } from './model/service';
+import type { PermissionModeService } from './permission-mode/service';
+import type { PermissionMode } from './permission-mode/protocol';
 import { DaemonConfig, OriginCredential, TmuxSessionConfig, WebSocketResponse } from './types';
 import type { ClientInfo } from './connection/protocol';
 
@@ -104,6 +106,8 @@ export interface HandlerContext {
   stuck: StuckDetector | null;
   /** Per-session model / effort (model/service.ts); absent in tests. */
   model?: ModelService | null;
+  /** Per-session permission mode (permission-mode/service.ts); absent in tests. */
+  permissionMode?: PermissionModeService | null;
   /** Codex-app thread tools (docs/codex-app-compat.md); absent in tests. */
   threads?: ThreadService | null;
 
@@ -134,7 +138,10 @@ export interface HandlerContext {
     workingDir: string,
     startCli?: boolean,
     opts?: {
-      permissionMode?: 'bypassPermissions';
+      permissionMode?: PermissionMode;
+      launchPermissionMode?: 'default' | PermissionMode;
+      /** The session was not relaunched: keep its live mode reading. */
+      sameProcess?: boolean;
       agent?: 'claude' | 'codex';
       profileId?: string;
       model?: string;

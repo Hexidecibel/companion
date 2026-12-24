@@ -5,6 +5,8 @@ import type { CodingAgent } from '../types';
 import { AgentPicker, readStoredAgent, writeStoredAgent } from './AgentPicker';
 import { ProfilePicker, pickProfile, readStoredProfile, writeStoredProfile } from './ProfilePicker';
 import { LaunchModelPicker, readStoredLaunchModel, writeStoredLaunchModel, type LaunchModelChoice } from './LaunchModelPicker';
+import { PermissionModePicker } from './PermissionModePicker';
+import { useLaunchPermissionMode } from '../hooks/useLaunchPermissionMode';
 import { useProfiles } from '../hooks/useProfiles';
 import type { AccountProfileInfo } from '../types/profiles';
 
@@ -86,6 +88,11 @@ export function NewSessionPanel({
     setLaunchModels((prev) => ({ ...prev, [effectiveAgent]: v }));
     writeStoredLaunchModel(serverId, effectiveAgent, v);
   };
+  // Permission mode (Claude; Codex keeps its own launch flag). While support is
+  // still unknown the remembered mode is kept, and useNewSession checks it.
+  const launchMode = useLaunchPermissionMode(serverId);
+  const permissionMode =
+    effectiveAgent === 'claude' && launchMode.status !== 'unsupported' ? launchMode.mode : undefined;
   const launchProfileId = profile && !profile.isDefault ? profile.id : undefined;
   const {
     recents,
@@ -107,7 +114,7 @@ export function NewSessionPanel({
     createFromRecent,
     navigateToInput,
     reset,
-  } = useNewSession(serverId, effectiveAgent, launchProfileId, launchModel);
+  } = useNewSession(serverId, effectiveAgent, launchProfileId, launchModel, permissionMode);
 
   const mobile = isMobileViewport();
 
@@ -472,6 +479,14 @@ export function NewSessionPanel({
         onChange={pickLaunchModel}
         disabled={creating}
       />
+      {effectiveAgent === 'claude' && launchMode.status === 'supported' && (
+        <PermissionModePicker
+          options={launchMode.options}
+          value={launchMode.mode}
+          onChange={launchMode.setMode}
+          disabled={creating}
+        />
+      )}
 
       {error && <div className="new-session-error">{error}</div>}
 

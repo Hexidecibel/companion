@@ -3,6 +3,8 @@ import * as path from 'path';
 import { registerSessionHandlers } from '../handlers/session';
 import { parseConversationFile } from '../parser';
 import { defaultAgent } from '../agents';
+import { BOX_CAPTURE_LINES } from '../constants';
+import { normalizeChoice } from '../pending-prompt';
 import type { HandlerContext } from '../handler-context';
 import type { ConversationHighlight, ConversationMessage } from '../types';
 
@@ -54,6 +56,7 @@ function makeCtx(messages: ConversationMessage[], paneText: string) {
       getTmuxSessionForConversation: jest.fn(() => null),
       getSessions: jest.fn(() => [{ name: 'sess' }]),
       noteStartupPane: jest.fn(),
+      noteFooter: jest.fn(),
       agentFor: jest.fn(() => defaultAgent()),
       pendingPromptFor: jest.fn(() => null),
       followLiveChoice: jest.fn(),
@@ -74,7 +77,9 @@ describe('get_highlights with a pending AskUserQuestion already in the transcrip
     const { ctx, handlers, sent } = makeCtx(messages, pane);
     await handlers.get_highlights({ ws: {} } as never, { sessionId: 'sess' }, 'r1');
 
-    expect(ctx.injector.captureTmuxPane).toHaveBeenCalledWith('sess', 30, { ansi: true });
+    expect(ctx.injector.captureTmuxPane).toHaveBeenCalledWith('sess', BOX_CAPTURE_LINES, {
+      ansi: true,
+    });
     const { highlights, total } = sent[0].payload!;
     const waiting = highlights.filter((h) => h.isWaitingForChoice);
     expect(waiting).toHaveLength(1);
@@ -109,7 +114,7 @@ describe('get_highlights with a pending AskUserQuestion already in the transcrip
     expect(ctx.watcher.followLiveChoice).not.toHaveBeenCalled();
   });
 
-  it('a non-AUQ transcript choice (tool approval options) still skips the capture', async () => {
+  it('a live AUQ box also takes the place of a tool approval: the screen decides', async () => {
     const messages: ConversationMessage[] = [
       {
         id: 'a1',
@@ -123,10 +128,130 @@ describe('get_highlights with a pending AskUserQuestion already in the transcrip
     const { ctx, handlers, sent } = makeCtx(messages, pane);
     await handlers.get_highlights({ ws: {} } as never, { sessionId: 'sess' }, 'r1');
 
-    expect(ctx.injector.captureTmuxPane).not.toHaveBeenCalled();
+    expect(ctx.injector.captureTmuxPane).toHaveBeenCalledTimes(1);
     const { highlights } = sent[0].payload!;
     expect(highlights).toHaveLength(1);
-    expect(highlights[0].liveSourced).toBeUndefined();
+    expect(highlights[0].questions![0].live).toBeDefined();
+  });
+});
+
+describe('get_highlights with a tool approval in the transcript', () => {
+  const D = '╌'.repeat(60);
+  const R = '─'.repeat(60);
+  const rows = ['Yes', 'Yes, and always allow access to tmp/ from this project', 'No'];
+  const box = [R, ' Bash command', D, ' touch a', D, ' Do you want to proceed?']
+    .concat(rows.map((r, i) => ` ${i ? ' ' : '❯'} ${i + 1}. ${r}`))
+    .concat(['', ' tab to amend · esc to cancel'])
+    .join('\n');
+  const pending = [
+    {
+      id: 'a1',
+      type: 'assistant',
+      content: 'On it.',
+      timestamp: 1,
+      isWaitingForChoice: true,
+      options: [{ label: 'yes', description: 'Approve: Run: touch a' }, { label: 'no' }],
+      toolCalls: [{ id: 't', name: 'Bash', input: { command: 'touch a' }, status: 'pending' }],
+    },
+  ] as unknown as ConversationMessage[];
+  const get = async (messages: ConversationMessage[], paneText: string) => {
+    const c = makeCtx(messages, paneText);
+    const sig = { kind: 'approval', signature: 'sig' };
+    c.ctx.watcher.pendingPromptFor.mockReturnValue(sig as never);
+    await c.handlers.get_highlights({ ws: {} } as never, { sessionId: 'sess' }, 'r1');
+    return c.sent[0].payload!;
+  };
+
+  it('shows the rows of the box on screen, same message, with its signature', async () => {
+    const { highlights, total } = await get(pending, box);
+    expect([highlights.length, total]).toEqual([1, 1]);
+    expect(highlights[0]).toMatchObject({
+      id: 'a1',
+      content: 'On it.',
+      liveSourced: true,
+      promptSignature: normalizeChoice(defaultAgent().terminal.detectActiveChoicePrompt(box))!
+        .signature,
+      approval: { title: 'Bash command', command: 'touch a' },
+    });
+    expect(highlights[0].options!.map((o) => o.label)).toEqual(rows);
+    expect(highlights[0].options![0].description).toBe('Approve: Run: touch a');
+  });
+
+  it('no box known: the guess stays, answered by label with the signature', async () => {
+    const [h] = (await get(pending, '')).highlights;
+    expect(h.options!.map((o) => o.label)).toEqual(['yes', 'no']);
+    expect(h).toMatchObject({ promptSignature: 'sig' });
+    expect(h.liveSourced).toBeUndefined();
+  });
+
+  it('a box the transcript does not know yet carries its own signature', async () => {
+    const [h] = (await get([], box)).highlights;
+    expect(h.questions![0].promptSignature).toMatch(/./);
+  });
+
+  it('"Run anyway?" comes along as a notice, not as a prompt', async () => {
+    const banner = fs.readFileSync(
+      path.join(__dirname, 'fixtures/permission-mode/run-anyway-cc2.1.357-w80.txt'),
+      'utf8'
+    );
+    const p = await get([], banner);
+    expect(p.highlights).toEqual([]);
+    expect(p).toMatchObject({ runAnyway: { command: expect.stringMatching(/^git push/) } });
+    expect(await get([], 'x')).not.toHaveProperty('runAnyway');
+  });
+});
+
+it('get_highlights: its capture also updates the footer reading (permission mode)', async () => {
+  const { ctx, handlers } = makeCtx([], 'a pane');
+  await handlers.get_highlights({ ws: {} } as never, { sessionId: 'sess' }, 'r1');
+  expect(ctx.injector.captureTmuxPane).toHaveBeenCalledTimes(1);
+  expect(ctx.watcher.noteFooter).toHaveBeenCalledWith('sess', 'a pane');
+});
+
+describe("get_highlights with auto mode's confirmation box", () => {
+  const read = (n: string) =>
+    fs.readFileSync(path.join(__dirname, 'fixtures/permission-mode', `${n}.txt`), 'utf8');
+  const pending = [
+    {
+      id: 'a1',
+      type: 'assistant',
+      content: 'Cleaning up.',
+      timestamp: 1,
+      isWaitingForChoice: true,
+      options: [{ label: 'yes' }, { label: 'yes, and don’t ask again' }, { label: 'no' }],
+      toolCalls: [{ id: 't', name: 'Bash', input: { command: 'rm' }, status: 'pending' }],
+    },
+  ] as unknown as ConversationMessage[];
+  const get = async (messages: ConversationMessage[], paneText: string) => {
+    const c = makeCtx(messages, paneText);
+    const box = defaultAgent().terminal.detectActiveChoicePrompt(paneText)!;
+    Object.assign(c.ctx.watcher, {
+      onScreenChoiceFor: () => ({ ...box, autoMode: { ...box.autoMode, expiresAt: 5000 } }),
+    });
+    await c.handlers.get_highlights({ ws: {} } as never, { sessionId: 'sess' }, 'r1');
+    return c.sent[0].payload!.highlights;
+  };
+
+  it('its rows replace the ones guessed from the transcript, text and tool call stay', async () => {
+    const hl = await get(pending, read('removal-cc2.1.357-w60'));
+    expect(hl).toHaveLength(1);
+    expect(hl[0]).toMatchObject({ content: 'Cleaning up.', timestamp: 1, liveSourced: true });
+    expect(hl[0].options).toBeUndefined();
+    expect(hl[0].toolCalls).toHaveLength(1);
+    const q = hl[0].questions![0];
+    expect(q.options.map((o) => o.label)).toEqual(['Yes', 'No']);
+    expect(q.autoConfirm).toMatchObject({
+      command: expect.stringMatching(/^rm -rf/),
+      expiresAt: 5000,
+      signature: expect.stringMatching(/./),
+    });
+  });
+
+  it('without a pending tool it is a card of its own; an unknown one has no options', async () => {
+    const hl = await get([], read('removal-cc2.1.357-w60').replace('2. ', '  '));
+    expect(hl).toHaveLength(1);
+    expect(hl[0].content).toMatch(/Open the terminal/);
+    expect(hl[0].questions![0]).toMatchObject({ options: [], autoConfirm: { openTerminal: true } });
   });
 });
 

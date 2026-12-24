@@ -1,0 +1,27 @@
+{
+  "screen": "question",
+  "header": "Sides ✔",
+  "question": "Which sides?",
+  "multiSelect": true,
+  "options": [
+    {
+      "label": "Bread",
+      "description": "Garlic bread.",
+      "selected": true
+    },
+    {
+      "label": "Soup",
+      "description": "Miso soup.",
+      "selected": false
+    }
+  ],
+  "otherText": "x y",
+  "tabs": [
+    "Food: main",
+    "Sides ✔",
+    "Submit"
+  ],
+  "activeTab": 1,
+  "hasOther": true,
+  "submitRow": "Next"
+}

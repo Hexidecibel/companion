@@ -306,7 +306,7 @@ export interface PaneReading {
 }
 
 const TOOLBAR =
-  /⏵⏵|bypass permissions|esc to interrupt|for agents|shift\+tab to cycle|^[ \t]*❯[ \t]*$/;
+  /⏵⏵|⏸ [a-z ]+ on\b|bypass permissions|esc to interrupt|for agents|shift\+tab to cycle|^[ \t]*❯[ \t]*$/;
 const SPINNER = /…\s*\(|esc to interrupt|↓\s*[\d.]+k?\s*tokens|^\s*[^\w\s]\s+[A-Z][\w-]*…/;
 const PERMISSION = /Do you want to (?:proceed|make this edit|create|allow|run)/;
 

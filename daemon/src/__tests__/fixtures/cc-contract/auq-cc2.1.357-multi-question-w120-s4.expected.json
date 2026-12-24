@@ -1,0 +1,17 @@
+{
+  "screen": "review",
+  "review": [
+    {
+      "question": "Food",
+      "answer": "Curry"
+    },
+    {
+      "question": "Sides",
+      "answer": "Soup, Fries"
+    },
+    {
+      "question": "Drink",
+      "answer": "Lemonade"
+    }
+  ]
+}

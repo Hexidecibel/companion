@@ -1,0 +1,13 @@
+{
+  "screen": "review",
+  "review": [
+    {
+      "question": "Venue",
+      "answer": "The park, gate 2"
+    },
+    {
+      "question": "Extras",
+      "answer": "Cake, 3 chairs"
+    }
+  ]
+}

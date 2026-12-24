@@ -62,7 +62,7 @@ const sk = (s: { serverId: string; sessionId: string }) => `${s.serverId}:${s.se
  * bypass-permissions mode that is simply a command still running.
  */
 export function blockKeyOf(s: SessionSnapshot): string | null {
-  if (s.pendingChoice) return `c:${s.pendingChoice.signature}`;
+  if (s.pendingChoice) return `c:${s.pendingChoice.episode ?? s.pendingChoice.signature}`;
   return null;
 }
 
