@@ -22,6 +22,8 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 | `src/themes/families.ts`, `endless.ts` | Endless: families with hand-tuned ranges; `themeFromSeed`, `EndlessFeed`, `themeLike`, filters |
 | `src/themes/kept.ts`, `daily.ts`, `cards.ts` | "Yours"; "New look every day"; the variables of a preview card |
 | `src/components/themes/` | gallery, the bar while trying, the Settings section; styles in `src/styles/theme-gallery.css` |
+| `src/themes/scenes/` | the living backgrounds: `layer.ts` (the one canvas and its limits), `gl.ts`, `common.ts` (shared shader parts), a file per scene, `still.ts` (pictures for the cards) |
+| `src/themes/scene.ts` | the small door to them in the main bundle; `src/hooks/useSceneMood.ts` tells it "working" and "turn ended" |
 | `src/styles/theme-custom.css` | the few rules a variable cannot express; every selector has `.theme-custom` |
 
 ## Looking at a theme
@@ -44,9 +46,33 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 - Only the rows near the window exist (about 20 cards). Cards are compiled in pieces of 4 ms in idle time, the last 90 are remembered.
 - A group without themes is not shown. A new hand-made theme: add it to `styled.json`; `presets.test.ts` checks it.
 
+## Scenes
+
+A scene is a WebGL1 fragment shader behind the app, for dark themes only (light ones ignore `scene`). Showpieces: `presets/showpieces.json`. `SceneLayer` holds at most one canvas, below everything, without pointer events.
+
+| Limit (`LIMITS` in `layer.ts`) | |
+|---|---|
+| Size | half the device's resolution, never over 640,000 pixels |
+| Frames | 30 a second; 15 after 10 s without input |
+| No frames | page hidden, gallery open |
+| Held | while typing or scrolling on a slow device |
+| One still frame | Flair off, reduced motion, WebGL drawn by the processor |
+| Frames late for 3 s | resolution x0.7, then x0.5, then it stands still |
+| No scene, the still gradient stays | no WebGL, no 32-bit precision, context lost (until it is back), forced colours |
+
+Subtle is half as fast and dimmer. The mood is only "any session works" (a little brighter) and "a turn ended" (one pulse over 4 s, at most every 10 s). Never content, and nothing for "needs you".
+
+**Readability.** No channel of a scene passes `SCENE_CAP` (0.86): the last line of the shared shader clamps it, whatever the scene, the mood or the pulse does. No text lies on the scene itself, only on sheets (`--scene-panel`, `--scene-row`, `--scene-head`), and `compile.ts` checks text on those sheets over the brightest scene. New text on the open page needs such a sheet: `--audit` treats the page as also being as bright as `SCENE_CAP` and finds what has none.
+
+**A new scene**: a file with `code` (`vec3 scene(vec2 frag)`, linear light) and `still` (the second that looks best), a line in `scenes/index.ts`, the id in `SCENES` (`spec.ts`) and `ENDLESS_SCENES`. Compose around `uFocus` (the middle of the chat on a wide window), use `uSeed` for variety, no `sin` hashes (phones), loops of constant length. Hide edges finer than a pixel: the picture is drawn at half size.
+
+- `bin/theme-shots --scenes strip <theme> out.png`: frames at several seconds and seeds, and the app over them. `raw`: only frames; `clip`: a film of the app.
+- `bin/theme-shots --scenes check`: every limit above in a real browser. `measure`: brightest pixel, flashes, time per frame. `perf`, `hidden`: scrolling on a slowed processor; processor time while hidden.
+- `/web/dev/scene-lab.html?theme=borealis&live` with the dev server. Without a graphics chip scenes stand still; `localStorage.companion_scene_software = '1'` lets them move.
+
 ## Endless
 
-A seed gives a theme: family (weighted), one of its colour plans, then values within the family's ranges. `isGoodTheme` refuses mud, clashes and dullness, then the next draw is taken. The feed refuses a theme too close to the last 12.
+A seed gives a theme: family (weighted), one of its colour plans, then values within the family's ranges. `isGoodTheme` refuses mud, clashes and dullness, then the next draw is taken. The feed refuses a theme too close to the last 12. About one theme in eight has a scene; the Moving filter shows only those.
 
 **A change to `families.ts`, `endless.ts` or `random()` changes what existing seeds look like.** That is allowed, because nothing saves a seed alone: kept themes are full specs. After such a change make sheets with new seeds, open them, and count what you would really keep (at least 9 in 10).
 

@@ -2,11 +2,15 @@
  * The living backgrounds (src/themes/scenes) in the real app. Usage:
  *   bin/theme-shots --scenes check                    every limit: hidden, still, slow, lost, taps, one canvas ...
  *   bin/theme-shots --scenes strip <theme> <out.png>  frames as drawn, and the app over them, on one picture
+ *   bin/theme-shots --scenes measure                  per scene: brightest pixel, flashes, time per frame
+ *   bin/theme-shots --scenes perf                     chat scrolling with the processor slowed 4x (about 2 minutes)
+ *   bin/theme-shots --scenes hidden                   processor time while the page is hidden
+ *   bin/theme-shots --scenes clip <theme> <out.mp4>   8 seconds of the real app
  *   bin/theme-shots --scenes raw <theme> <out.png> [query for dev/scene-lab.html]
  * Speed is that of this machine's processor when no graphics chip can be reached: the first line says what draws.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { SHOWPIECES, pin, start } from './app.mjs';
@@ -33,7 +37,119 @@ async function raw(path, params) {
   await page.close();
 }
 
+/** Processor seconds used so far by the browser and its helpers (Linux). */
+function cpu() {
+  const all = readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map((d) => { try { const t = readFileSync(`/proc/${d}/stat`, 'utf8'); const f = t.slice(t.lastIndexOf(')') + 2).split(' '); return { pid: +d, up: +f[1], used: (+f[11] + +f[12]) / 100, name: t }; } catch { return null; } }).filter(Boolean);
+  const mine = new Set([process.pid]);
+  for (let i = 0; i < 6; i++) for (const p of all) if (mine.has(p.up)) mine.add(p.pid);
+  return all.filter((p) => mine.has(p.pid) && p.pid !== process.pid && p.name.includes('chrom')).reduce((n, p) => n + p.used, 0);
+}
+const share = async (page, ms) => { const a = cpu(); await page.waitForTimeout(ms); return ((cpu() - a) / ms) * 1e5; };
+
 const jobs = {
+  async measure() {
+    for (const s of SHOWPIECES) {
+      const page = await app.browser.newPage();
+      await page.goto(`${app.base}dev/scene-lab.html?theme=${s.id}&times=0`);
+      await page.locator('body[data-ready]').waitFor({ timeout: 60000 });
+      const r = await page.evaluate(() => {
+        let most = 0;
+        // As bright as it gets: Claude works and a turn ends, tilted and scrolled, also just before the clock wraps.
+        for (const seed of [lab.seed, 11, 12345]) for (const t of [0, 1, 3, 7, 13, 29, 61, 600, 3601, 7199]) for (const shift of [[0, 0], [1, -1]]) {
+          lab.draw(seed, t, [390, 844], 0.5, 1.3, shift);
+          const p = lab.pixels();
+          for (let i = 0; i < p.length; i++) if (i % 4 < 3 && p[i] > most) most = p[i];
+        }
+        // Flashes (WCAG 2.3.1): pairs of opposite changes of 10% in relative light, in tiles of 1/8 by 1/16 of the screen, 10 s.
+        const N = 128, seen = Array.from({ length: N }, () => ({ low: 1, high: 0, dir: 0, turns: [] }));
+        let flashes = 0;
+        for (let f = 0; f < 300; f++) {
+          lab.draw(lab.seed, f / 30, [128, 256], 0.5);
+          const p = lab.pixels(), sum = new Float32Array(N);
+          for (let i = 0; i < p.length; i += 4) { const x = (i / 4) % 64, y = Math.floor(i / 256); const l = (v) => (v / 255) ** 2.2; sum[(y >> 3) * 8 + (x >> 3)] += (0.2126 * l(p[i]) + 0.7152 * l(p[i + 1]) + 0.0722 * l(p[i + 2])) / 64; }
+          sum.forEach((v, k) => {
+            const s = seen[k];
+            s.low = Math.min(s.low, v); s.high = Math.max(s.high, v);
+            if (s.dir <= 0 && v - s.low >= 0.1) { s.dir = 1; s.high = v; s.low = v; s.turns.push(f); }
+            else if (s.dir >= 0 && s.high - v >= 0.1) { s.dir = -1; s.low = v; s.high = v; s.turns.push(f); }
+            flashes = Math.max(flashes, s.turns.filter((t) => t > f - 30).length / 2);
+          });
+        }
+        const time = (scale) => { lab.draw(1, 5, [390, 844], scale); lab.pixels(); const a = performance.now(); for (let i = 0; i < 12; i++) { lab.draw(1, 5 + i / 30, [390, 844], scale); lab.pixels(); } return (performance.now() - a) / 12; };
+        return { most, flashes, ms: time(1.39) - time(0.05) };
+      });
+      check(r.most <= Math.ceil(255 * 0.86), `${s.name}: brightest channel ${r.most} (limit ${Math.ceil(255 * 0.86)})`);
+      check(r.flashes < 3, `${s.name}: at most ${r.flashes} flashes in a second (3 are allowed)`);
+      console.log(`     ${s.name}: ${r.ms.toFixed(1)} ms a frame at 640,000 pixels, ${((r.ms * 1e6) / 636000).toFixed(0)} ns a pixel`);
+      await page.close();
+    }
+  },
+
+  async perf() {
+    const scroll = async (options, slow) => {
+      const page = await app.open({ screen: 'chat', ...options });
+      if (options.spec) await ready(page);
+      await page.waitForTimeout(3500);
+      const cdp = await page.context().newCDPSession(page);
+      if (slow) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      const r = await page.evaluate(async () => {
+        const el = document.querySelector('.msg-list-scroll'), gaps = [];
+        let last = await new Promise(requestAnimationFrame);
+        const a = window.__scene?.frames ?? 0;
+        for (let i = 0; i < 240; i++) {
+          el.scrollTop += i % 120 < 60 ? -12 : 12;
+          el.dispatchEvent(new Event('scroll'));
+          const t = await new Promise(requestAnimationFrame);
+          gaps.push(t - last); last = t;
+        }
+        gaps.sort((x, y) => x - y);
+        return { mid: gaps[120], p95: gaps[228], max: gaps[239], late: gaps.filter((g) => g > 34).length, drawn: (window.__scene?.frames ?? 0) - a };
+      });
+      await page.context().close();
+      return `median ${r.mid.toFixed(1)} ms, 95% under ${r.p95.toFixed(1)}, longest ${r.max.toFixed(0)}, ${r.late} of 240 over 34 ms, ${r.drawn} scene frames`;
+    };
+    console.log(`Midnight, 4x slower:                ${await scroll({ theme: 'midnight' }, true)}`);
+    for (const s of name ? [spec] : SHOWPIECES) {
+      console.log(`${s.name}, moving on this processor:  ${await scroll({ spec: s }, true)}`);
+      console.log(`${s.name}, still (no graphics chip):  ${await scroll({ spec: s, storage: { companion_scene_software: '0' } }, true)}`);
+    }
+  },
+
+  async hidden() {
+    for (const options of [{ theme: 'midnight' }, ...SHOWPIECES.map((spec) => ({ spec }))]) {
+      const page = await app.open({ ...options });
+      if (options.spec) await ready(page);
+      await page.waitForTimeout(2500);
+      const seen = await share(page, 3000);
+      await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+      await page.waitForTimeout(500);
+      const from = options.spec ? await frames(page) : 0;
+      const hidden = await share(page, 5000);
+      console.log(`${options.spec?.name ?? 'Midnight'}: ${seen.toFixed(0)}% of one core while seen (idle list), ${hidden.toFixed(1)}% hidden, ${options.spec ? (await frames(page)) - from : 0} frames hidden`);
+      await page.context().close();
+    }
+  },
+
+  /** The scene is stepped by hand, so the film runs at full speed whatever draws it. */
+  async clip() {
+    const dir = mkdtempSync(join(tmpdir(), 'clip-'));
+    try {
+      const film = async (screen, from, n) => {
+        const page = await app.open({ spec, screen });
+        await pin(page, from / 20);
+        await page.waitForTimeout(screen === 'chat' ? 2600 : 900);
+        for (let i = 0; i < n; i++) {
+          await page.evaluate((t) => { window.__scene.pin(t); return new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))); }, (from + i) / 20);
+          await page.screenshot({ path: join(dir, `${String(from + i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92 });
+        }
+        await page.context().close();
+      };
+      await Promise.all([film('list', 0, 50), film('chat', 50, 60), film('empty', 110, 50)]);
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '20', '-i', join(dir, '%04d.jpg'), '-pix_fmt', 'yuv420p', '-crf', '20', out]);
+      console.log(out);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  },
+
   raw: () => raw(out, query),
 
   async strip() {

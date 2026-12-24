@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
+import { minifyShaders } from './scripts/glsl-min.mjs';
 import pkg from './package.json';
 
 /**
@@ -26,6 +27,15 @@ const VAD_TYPES: Record<string, string> = {
   '.wasm': 'application/wasm',
   '.onnx': 'application/octet-stream',
 };
+
+/** In development as well, so that what is looked at is what is shipped. */
+function smallShaders(): Plugin {
+  return {
+    name: 'small-shaders',
+    enforce: 'pre',
+    transform: (code, id) => (/\/themes\/scenes\/\w+\.ts$/.test(id) ? { code: minifyShaders(code), map: null } : null),
+  };
+}
 
 function heraldVadAssets(): Plugin {
   return {
@@ -91,7 +101,7 @@ function themeFirstPaint(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), heraldVadAssets(), themeFirstPaint()],
+  plugins: [react(), heraldVadAssets(), themeFirstPaint(), smallShaders()],
   // Worker / worklet bundles get their own plugin list.
   worker: { plugins: () => [heraldAecStrip()] },
   resolve: {
