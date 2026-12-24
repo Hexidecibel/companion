@@ -123,4 +123,13 @@ describe('themeLike', () => {
       }
     }
   });
+
+  it('every name is made of real words, also for neighbours of the hand-made themes', () => {
+    const words = new Set(FAMILIES.flatMap((f) => [...f.words[0], ...f.words[1]]));
+    const names = [
+      ...Array.from({ length: 1500 }, (_, i) => themeFromSeed(i * 7919).name),
+      ...PRESETS.flatMap((p) => Array.from({ length: 40 }, (_, n) => themeLike(p, n).name)),
+    ];
+    expect(names.filter((n) => n.split(' ').length !== 2 || !n.split(' ').every((w) => words.has(w)))).toEqual([]);
+  });
 });

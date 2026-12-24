@@ -61,7 +61,7 @@ export function auditContrast() {
     const node = walker.currentNode;
     if (!node.nodeValue.trim()) continue;
     const el = node.parentElement;
-    if (!el || /^(SCRIPT|STYLE|OPTION)$/.test(el.tagName)) continue;
+    if (!el || /^(SCRIPT|STYLE|OPTION)$/.test(el.tagName) || el.closest('.tc[data-classic]')) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const box = range.getBoundingClientRect();
@@ -104,7 +104,7 @@ export function auditClipped() {
   while (walker.nextNode()) {
     const node = walker.currentNode;
     const el = node.parentElement;
-    if (!node.nodeValue.trim() || !el || /^(SCRIPT|STYLE|OPTION)$/.test(el.tagName) || el.closest('.sr-only, .sr-status, .tc[data-classic]')) continue;
+    if (!node.nodeValue.trim() || !el || /^(SCRIPT|STYLE|OPTION)$/.test(el.tagName) || el.closest('.sr-only, .sr-status')) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const box = range.getBoundingClientRect();

@@ -91,7 +91,10 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   let cardL = dark ? clamp(given.surface.l, 0.1, 0.297) : clamp(given.surface.l, 0.935, 1);
   // A bubble or a card has to be seen on the page.
   if (dark) cardL = Math.max(cardL, bgL + 0.035);
-  else if (Math.abs(cardL - bgL) < 0.018) cardL = bgL > 0.97 ? bgL - 0.022 : Math.min(1, bgL + 0.03);
+  else if (Math.abs(cardL - bgL) < 0.018) {
+    // Lighter if that was meant and there is room: a darker card on a cream page looks dirty.
+    cardL = bgL <= (given.surface.l >= given.bg.l ? 0.984 : 0.97) ? Math.min(1, bgL + 0.03) : bgL - 0.022;
+  }
   const step = (n: number) => (dark ? cardL : Math.min(cardL, bgL)) + up * n;
   const bg = calm(given.bg, bgL);
   const card = calm(given.surface, cardL);

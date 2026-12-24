@@ -10,7 +10,7 @@
  * spec, never as its seed.
  */
 import { fromLch, hueDistance, parseHex, toHex, toLch, type Lch } from './color';
-import { FAMILIES, type Family, type Plan, type Range, type Tone } from './families';
+import { FAMILIES, WORD_HUES, type Family, type Plan, type Range, type Tone } from './families';
 import { FONTS, type SceneId, type ThemeSpec } from './spec';
 import { random } from './texture';
 
@@ -56,6 +56,29 @@ function hueOf(rnd: Rnd, from: { turn?: Range; at?: Range } | undefined, accent:
   return accent + (from?.turn ? between(rnd, from.turn) : 0);
 }
 
+/** A name whose colour word is true. */
+function nameFor(rnd: Rnd, { words, named }: Family, colors: ThemeSpec['colors']): string {
+  const [a, page] = [lch(colors.accent), lch(colors.bg)];
+  const hues = named === 'page' ? [page.h] : page.c > 0.02 ? [a.h, page.h] : [a.h];
+  const fits = (word: string) => {
+    const range = WORD_HUES[word];
+    return !range || hues.some((h) => (range[0] <= range[1] ? h >= range[0] && h <= range[1] : h >= range[0] || h <= range[1]));
+  };
+  // For a neighbour of a theme from elsewhere, no first word may fit: then two of the others.
+  const first = words[0].filter(fits);
+  const one = pick(rnd, first.length ? first : words[1]);
+  const two = pick(rnd, words[1]);
+  return `${one} ${two === one ? words[1][(words[1].indexOf(two) + 1) % words[1].length] : two}`;
+}
+
+/** A solid bubble is a dark shade of the accent, and dark yellow is olive or brown: those get a line instead. */
+function bubblesFor(rnd: Rnd, family: Family, accentHue: number): ThemeSpec['bubbles'] {
+  const chosen = pick(rnd, family.bubbles);
+  const h = turn(accentHue);
+  if (chosen !== 'filled' || family.mode === 'light' || h < 55 || h > 140) return chosen;
+  return family.bubbles.includes('outlined') ? 'outlined' : 'bar';
+}
+
 /** One draw; may still be refused by isGoodTheme. */
 function draw(rnd: Rnd, seed: number, family: Family): ThemeSpec {
   const plan: Plan = pick(rnd, family.plans);
@@ -71,10 +94,10 @@ function draw(rnd: Rnd, seed: number, family: Family): ThemeSpec {
   const strength = Math.round(between(rnd, [lo, hi])) as ThemeSpec['textureStrength'];
   const colors = { bg: hex(page), surface: hex(card), text: hex(text), accent: hex(accent), accent2: hex(second), spark: hex(spark) };
   const spec: ThemeSpec = {
-    v: 1, id: `e-${seed.toString(36)}`, name: `${pick(rnd, family.words[0])} ${pick(rnd, family.words[1])}`,
+    v: 1, id: `e-${seed.toString(36)}`, name: nameFor(rnd, family, colors),
     description: `${family.label}, ${colorWords(colors)}`, mode: family.mode, colors,
     corners: pick(rnd, family.corners), font: pick(rnd, family.fonts), texture, textureStrength: strength,
-    seed, surfaceStyle: pick(rnd, family.surfaces), bubbles: pick(rnd, family.bubbles), motion: pick(rnd, family.motions),
+    seed, surfaceStyle: pick(rnd, family.surfaces), bubbles: bubblesFor(rnd, family, accentHue), motion: pick(rnd, family.motions),
   };
   // Always drawn, so the day scenes arrive the rest of the theme stays put.
   const scene = rnd();
@@ -194,6 +217,17 @@ export class EndlessFeed {
   }
 }
 
+/** The family a theme from elsewhere looks most like, for its name. */
+function familyOf(s: ThemeSpec): Family {
+  const [page, a] = [lch(s.colors.bg), lch(s.colors.accent)];
+  const outside = (x: number, [lo, hi]: Range) => Math.max(0, lo - x, x - hi);
+  const inside = (h: number, [lo, hi]: Range) => Math.min(...[-360, 0, 360].map((t) => outside(h + t, [lo, hi])));
+  const far = (f: Family) => 3 * outside(page.l, f.page.l) + 6 * outside(page.c, f.page.c) + 2 * outside(a.c, f.accent.c) + outside(a.l, f.accent.l)
+    + Math.min(...f.plans.map((p) => inside(a.h, p.hue) + (p.page?.at ? inside(page.h, p.page.at) : 0))) / 150
+    + (f.textures.some(([t]) => t === s.texture) ? 0 : 0.15) + (f.fonts.includes(s.font) ? 0 : 0.1);
+  return FAMILIES.filter((f) => f.mode === s.mode).reduce((best, f) => (far(f) < far(best) ? f : best));
+}
+
 /** A neighbour of any theme: same mood, clearly another one. `n` counts up for more of them. */
 export function themeLike(base: ThemeSpec, n: number): ThemeSpec {
   let hash = 2166136261;
@@ -227,8 +261,8 @@ export function themeLike(base: ThemeSpec, n: number): ThemeSpec {
     ];
     pick(rnd, parts)();
     pick(rnd, parts)();
-    const words = FAMILIES.find((f) => base.name.split(' ').some((w) => f.words[0].includes(w)))?.words ?? pick(rnd, FAMILIES.filter((f) => f.mode === base.mode)).words;
-    spec.name = `${pick(rnd, words[0])} ${pick(rnd, words[1])}`;
+    const family = familyOf(base);
+    spec.name = nameFor(rnd, family, colors);
     if (isGoodTheme(spec) && difference(base, spec) > 0.1 && spec.name !== base.name) break;
   }
   return spec;

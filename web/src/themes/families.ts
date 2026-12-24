@@ -40,6 +40,8 @@ export interface Family {
   bubbles: readonly BubbleStyle[];
   motions: readonly Motion[];
   words: readonly [readonly string[], readonly string[]];
+  /** Colour words (WORD_HUES) are about the page here, not about the accent. */
+  named?: 'page';
 }
 
 export const FAMILIES: readonly Family[] = [
@@ -52,7 +54,7 @@ export const FAMILIES: readonly Family[] = [
       { hue: [335, 355], page: { at: [262, 285] }, second: { at: [195, 215] }, spark: { at: [95, 108] } },
       { hue: [188, 205], page: { at: [255, 285] }, second: { at: [300, 340] }, spark: { at: [340, 355] } },
       { hue: [292, 308], page: { at: [270, 295] }, second: { at: [205, 235] }, spark: { at: [160, 175] } },
-      { hue: [118, 132], page: { at: [265, 300] }, second: { at: [190, 205] }, spark: { at: [335, 350] } },
+      { hue: [140, 152], page: { at: [265, 300] }, second: { at: [190, 205] }, spark: { at: [335, 350] } },
     ],
     textures: [['waves', 2, 3], ['grid', 2, 3], ['scanlines', 2, 3], ['stars', 2, 3], ['aurora', 3, 3]],
     corners: ['soft', 'soft', 'round', 'sharp'], fonts: ['grotesk', 'grotesk', 'mono', 'system'],
@@ -61,16 +63,16 @@ export const FAMILIES: readonly Family[] = [
       ['Arcade', 'Boulevard', 'Signal', 'Avenue', 'Motel', 'Circuit', 'Drive', 'Skyline', 'Club', 'Horizon', 'Runner', 'District']],
   },
   {
-    id: 'earthy', label: 'Earthy', mode: 'dark', weight: 1, tags: [],
-    page: { l: [0.19, 0.235], c: [0.012, 0.028] }, card: { lift: [0.045, 0.06], share: 1.1 }, text: { l: [0.92, 0.95], c: [0.015, 0.035] },
-    accent: { l: [0.7, 0.79], c: [0.1, 0.14] }, second: { l: [0.68, 0.78], c: [0.06, 0.1] }, spark: { l: [0.7, 0.8], c: [0.1, 0.15] },
+    id: 'earthy', label: 'Earthy', mode: 'dark', weight: 1, tags: [], named: 'page',
+    page: { l: [0.185, 0.225], c: [0.024, 0.042] }, card: { lift: [0.045, 0.06], share: 1.1 }, text: { l: [0.93, 0.96], c: [0.015, 0.035] },
+    accent: { l: [0.74, 0.82], c: [0.125, 0.16] }, second: { l: [0.7, 0.8], c: [0.09, 0.13] }, spark: { l: [0.7, 0.8], c: [0.1, 0.15] },
     plans: [
       { hue: [42, 62], page: { at: [55, 85] }, second: { at: [115, 135] }, spark: { at: [85, 95] } },
-      { hue: [70, 84], page: { at: [100, 135] }, second: { at: [120, 140] }, spark: { at: [38, 48] } },
-      { hue: [118, 138], page: { at: [110, 150] }, second: { at: [80, 92] }, spark: { at: [45, 58] } },
+      { hue: [70, 84], page: { at: [140, 162] }, second: { at: [120, 140] }, spark: { at: [38, 48] } },
+      { hue: [124, 142], page: { at: [138, 162] }, second: { at: [80, 92] }, spark: { at: [45, 58] } },
       { hue: [36, 48], page: { at: [30, 55] }, second: { at: [75, 88] }, spark: { at: [170, 190], c: [0.06, 0.09] } },
     ],
-    textures: [['contours', 2, 3], ['contours', 3, 3], ['grain', 2, 3], ['none', 0, 0]],
+    textures: [['contours', 2, 3], ['contours', 3, 3], ['waves', 2, 3]],
     corners: ['soft', 'soft', 'round'], fonts: ['humanist', 'serif', 'humanist'],
     surfaces: ['inset', 'raised', 'flat'], bubbles: ['bar', 'filled', 'outlined'], motions: ['still', 'still', 'drift'],
     words: [['Canyon', 'Moss', 'Cedar', 'Clay', 'Saffron', 'Umber', 'Ember', 'Fern', 'Juniper', 'Ochre', 'Mesa', 'Harvest'],
@@ -99,7 +101,7 @@ export const FAMILIES: readonly Family[] = [
     accent: { l: [0.66, 0.8], c: [0.17, 0.23] }, second: { l: [0.78, 0.88], c: [0, 0.008] }, spark: { l: [0.9, 0.97], c: [0, 0.01] },
     plans: [
       { hue: [28, 45], second: {}, spark: {} }, { hue: [335, 355], second: {}, spark: {} }, { hue: [190, 230], second: {}, spark: {} },
-      { hue: [100, 128], second: {}, spark: {} }, { hue: [275, 300], second: {}, spark: {} }, { hue: [55, 70], second: {}, spark: {} },
+      { hue: [142, 156], second: {}, spark: {} }, { hue: [275, 300], second: {}, spark: {} }, { hue: [55, 70], second: {}, spark: {} },
     ],
     textures: [['halftone', 2, 3], ['grid', 2, 3], ['none', 0, 0], ['contours', 2, 3]],
     corners: ['sharp', 'soft', 'sharp'], fonts: ['grotesk', 'serif', 'system'],
@@ -112,12 +114,12 @@ export const FAMILIES: readonly Family[] = [
     page: { l: [0.95, 0.968], c: [0.022, 0.036] }, card: { lift: [0.018, 0.028], share: 0.5 }, text: { l: [0.24, 0.3], c: [0.015, 0.035] },
     accent: { l: [0.5, 0.58], c: [0.15, 0.2] }, second: { l: [0.45, 0.56], c: [0.09, 0.14] }, spark: { l: [0.7, 0.78], c: [0.13, 0.16] },
     plans: [
-      { hue: [32, 42], page: { at: [82, 98] }, second: { at: [195, 225] }, spark: { at: [78, 90] } },
-      { hue: [255, 268], page: { at: [85, 100] }, second: { at: [30, 40], c: [0.15, 0.19] }, spark: { at: [78, 90] } },
+      { hue: [32, 42], page: { at: [72, 90] }, second: { at: [195, 225] }, spark: { at: [78, 90] } },
+      { hue: [255, 268], page: { at: [72, 88] }, second: { at: [30, 40], c: [0.15, 0.19] }, spark: { at: [78, 90] } },
       { hue: [352, 366], page: { at: [75, 92] }, second: { at: [255, 268], c: [0.12, 0.16] }, spark: { at: [75, 88] } },
-      { hue: [172, 192], page: { at: [85, 102] }, second: { at: [35, 45], c: [0.14, 0.18] }, spark: { at: [75, 88] } },
+      { hue: [172, 192], page: { at: [72, 90] }, second: { at: [35, 45], c: [0.14, 0.18] }, spark: { at: [75, 88] } },
     ],
-    textures: [['halftone', 2, 3], ['halftone', 3, 3], ['grain', 2, 3], ['grid', 1, 2]],
+    textures: [['halftone', 2, 3], ['halftone', 3, 3], ['grain', 1, 1], ['grid', 2, 3]],
     corners: ['sharp', 'soft'], fonts: ['serif', 'grotesk', 'mono'],
     surfaces: ['flat', 'outlined'], bubbles: ['bar', 'filled', 'outlined'], motions: ['still'],
     words: [['Riso', 'Matinee', 'Almanac', 'Postcard', 'Gazette', 'Letterpress', 'Overprint', 'Ticket', 'Sunday', 'Corner', 'Summer', 'Weekend'],
@@ -125,16 +127,16 @@ export const FAMILIES: readonly Family[] = [
   },
   {
     id: 'terminal', label: 'Terminal', mode: 'dark', weight: 0.8, tags: ['retro'],
-    page: { l: [0.09, 0.15], c: [0.018, 0.04] }, card: { lift: [0.04, 0.055], share: 1.1 }, text: { l: [0.9, 0.95], c: [0.03, 0.05] },
+    page: { l: [0.1, 0.15], c: [0.028, 0.048] }, card: { lift: [0.04, 0.055], share: 1.1 }, text: { l: [0.9, 0.95], c: [0.03, 0.05] },
     accent: { l: [0.78, 0.86], c: [0.14, 0.2] }, second: { l: [0.78, 0.88], c: [0.1, 0.16] }, spark: { l: [0.9, 0.95], c: [0.07, 0.12] },
     plans: [
       { hue: [70, 82], page: { turn: [-12, 8] }, second: { turn: [-22, -12] }, spark: { turn: [12, 22] } },
       { hue: [142, 156], page: { turn: [-6, 12] }, second: { turn: [-32, -18] }, spark: { turn: [-45, -35] } },
       { hue: [190, 208], page: { turn: [5, 30] }, second: { turn: [-35, -22] }, spark: { at: [95, 108] } },
       { hue: [235, 250], page: { turn: [0, 15] }, second: { turn: [-45, -30] }, spark: { at: [85, 95] } },
-      { hue: [312, 330], page: { turn: [-25, -5] }, second: { turn: [-40, -25] }, spark: { at: [195, 205] } },
+      { hue: [328, 345], page: { turn: [-25, -10] }, second: { turn: [-50, -35] }, spark: { at: [195, 205] } },
     ],
-    textures: [['scanlines', 2, 3], ['scanlines', 3, 3], ['grid', 1, 2]],
+    textures: [['scanlines', 2, 3], ['scanlines', 3, 3], ['grid', 2, 3]],
     corners: ['sharp'], fonts: ['mono'],
     surfaces: ['outlined', 'outlined', 'flat'], bubbles: ['outlined', 'outlined', 'bar'], motions: ['still', 'pulse'],
     words: [['Amber', 'Cathode', 'Mainframe', 'Serial', 'Kernel', 'Boot', 'Uplink', 'Vector', 'Console', 'Root', 'Teletype', 'Analog'],
@@ -160,14 +162,14 @@ export const FAMILIES: readonly Family[] = [
   },
   {
     id: 'film', label: 'Washed film', mode: 'dark', weight: 0.8, tags: ['retro'],
-    page: { l: [0.2, 0.245], c: [0.016, 0.032] }, card: { lift: [0.04, 0.055], share: 1 }, text: { l: [0.9, 0.94], c: [0.015, 0.03] },
-    accent: { l: [0.74, 0.81], c: [0.085, 0.115] }, second: { l: [0.7, 0.78], c: [0.05, 0.08] }, spark: { l: [0.8, 0.88], c: [0.06, 0.09] },
+    page: { l: [0.19, 0.23], c: [0.03, 0.05] }, card: { lift: [0.045, 0.06], share: 1.1 }, text: { l: [0.9, 0.94], c: [0.015, 0.03] },
+    accent: { l: [0.76, 0.83], c: [0.115, 0.15] }, second: { l: [0.72, 0.8], c: [0.085, 0.12] }, spark: { l: [0.82, 0.89], c: [0.09, 0.12] },
     plans: [
       { hue: [35, 60], page: { at: [205, 240] }, second: { at: [195, 220] }, spark: { at: [80, 92] } },
       { hue: [10, 30], page: { at: [225, 270] }, second: { at: [215, 245] }, spark: { at: [65, 85] } },
       { hue: [185, 210], page: { at: [220, 250] }, second: { at: [45, 65] }, spark: { at: [75, 90] } },
     ],
-    textures: [['grain', 3, 3], ['grain', 2, 3], ['aurora', 2, 2]],
+    textures: [['grain', 1, 2], ['aurora', 3, 3], ['aurora', 3, 3]],
     corners: ['soft', 'round'], fonts: ['humanist', 'serif', 'system'],
     surfaces: ['flat', 'raised'], bubbles: ['filled', 'bar'], motions: ['still', 'drift'],
     words: [['Faded', 'Super', 'Golden', 'Slow', 'Expired', 'Coastal', 'Late', 'Soft', 'Double', 'Quiet', 'Distant', 'Seventies'],
@@ -178,7 +180,7 @@ export const FAMILIES: readonly Family[] = [
     page: { l: [0, 0.09], c: [0, 0.012] }, card: { lift: [0.1, 0.14], share: 1 }, text: { l: [0.98, 1], c: [0, 0.006] },
     accent: { l: [0.8, 0.9], c: [0.16, 0.21] }, second: { l: [0.74, 0.88], c: [0.12, 0.19] }, spark: { l: [0.92, 1], c: [0, 0.03] },
     plans: [
-      { hue: [98, 112], second: { at: [100, 112], l: [0.94, 1], c: [0, 0.02] }, spark: {} },
+      { hue: [98, 108], second: { at: [82, 92], l: [0.82, 0.88], c: [0.15, 0.18] }, spark: {} },
       { hue: [120, 132], second: { at: [185, 200] }, spark: {} },
       { hue: [192, 208], second: { at: [340, 355], l: [0.7, 0.76] }, spark: {} },
       { hue: [55, 68], second: { at: [90, 100], l: [0.86, 0.92] }, spark: {} },
@@ -208,15 +210,15 @@ export const FAMILIES: readonly Family[] = [
   },
   {
     id: 'metal', label: 'Metal', mode: 'dark', weight: 0.7, tags: [],
-    page: { l: [0.18, 0.235], c: [0.005, 0.016] }, card: { lift: [0.05, 0.065], share: 1.1 }, text: { l: [0.93, 0.96], c: [0.004, 0.012] },
-    accent: { l: [0.76, 0.84], c: [0.07, 0.11] }, second: { l: [0.74, 0.84], c: [0.03, 0.05] }, spark: { l: [0.86, 0.93], c: [0.03, 0.07] },
+    page: { l: [0.17, 0.22], c: [0.01, 0.024] }, card: { lift: [0.05, 0.065], share: 1.1 }, text: { l: [0.93, 0.96], c: [0.004, 0.012] },
+    accent: { l: [0.78, 0.85], c: [0.1, 0.14] }, second: { l: [0.78, 0.87], c: [0.04, 0.07] }, spark: { l: [0.86, 0.93], c: [0.03, 0.07] },
     plans: [
       { hue: [48, 62], page: { at: [240, 280] }, second: { at: [60, 80] }, spark: { at: [75, 90] } },
       { hue: [80, 92], page: { at: [60, 95] }, second: { at: [80, 95] }, spark: { at: [90, 100] } },
       { hue: [225, 250], page: { at: [240, 270] }, second: { at: [235, 260] }, spark: { at: [195, 215] } },
       { hue: [195, 212], page: { at: [220, 250] }, second: { at: [235, 255] }, spark: { at: [50, 65] } },
     ],
-    textures: [['grain', 1, 2], ['none', 0, 0], ['grid', 2, 2], ['contours', 2, 2]],
+    textures: [['none', 0, 0], ['grid', 2, 3], ['contours', 2, 3], ['halftone', 2, 2]],
     corners: ['soft', 'sharp'], fonts: ['grotesk', 'system', 'mono'],
     surfaces: ['raised', 'inset', 'raised'], bubbles: ['filled', 'bar', 'outlined'], motions: ['still'],
     words: [['Copper', 'Steel', 'Brushed', 'Titanium', 'Brass', 'Forged', 'Mercury', 'Iron', 'Polished', 'Cobalt', 'Tempered', 'Bronze'],
@@ -264,7 +266,7 @@ export const FAMILIES: readonly Family[] = [
       { hue: [325, 345], page: { at: [80, 110] }, second: { at: [145, 162], c: [0.08, 0.11] }, spark: { at: [75, 90] } },
       { hue: [38, 50], page: { at: [85, 110] }, second: { at: [148, 165], c: [0.08, 0.11] }, spark: { at: [80, 92] } },
     ],
-    textures: [['contours', 1, 2], ['none', 0, 0], ['grain', 1, 2]],
+    textures: [['contours', 2, 3], ['none', 0, 0], ['waves', 1, 2]],
     corners: ['soft', 'round'], fonts: ['serif', 'humanist', 'serif'],
     surfaces: ['raised', 'flat', 'outlined'], bubbles: ['filled', 'bar'], motions: ['still'],
     words: [['Wild', 'Herb', 'Olive', 'Clover', 'Sage', 'Rosewood', 'Meadow', 'Thyme', 'Fig', 'Pressed', 'Greenhouse', 'Peony'],
@@ -288,3 +290,16 @@ export const FAMILIES: readonly Family[] = [
       ['Window', 'Air', 'Draft', 'Desk', 'Morning', 'Slope', 'Gallery', 'Sheet', 'Coast', 'Start', 'Plan', 'Kite']],
   },
 ];
+
+/**
+ * First words that promise a colour: only for themes whose accent or page has
+ * a hue in this range (from may be larger than to: over red).
+ */
+export const WORD_HUES: Readonly<Record<string, Range>> = {
+  Amber: [50, 95], Mint: [150, 200], Lilac: [285, 335], Lavender: [280, 320], Peach: [25, 75], Vanilla: [65, 105], Blossom: [330, 25], Petal: [330, 25],
+  Violet: [285, 325], Coral: [5, 48], Plum: [300, 5], Apricot: [38, 75], Emerald: [145, 185], Sapphire: [240, 280], Garnet: [350, 32], Gilded: [70, 100],
+  Amethyst: [290, 328], Topaz: [60, 100], Canyon: [20, 70], Moss: [100, 155], Cedar: [25, 75], Clay: [25, 75], Saffron: [50, 92], Umber: [25, 90], Ember: [15, 65],
+  Fern: [105, 165], Juniper: [105, 185], Ochre: [60, 100], Mesa: [20, 80], Harvest: [35, 100], Cherry: [335, 25], Copper: [40, 72], Steel: [200, 280], Brass: [70, 100], Mercury: [190, 280],
+  Cobalt: [235, 280], Bronze: [45, 92], Titanium: [190, 280], Kelp: [140, 205], Glacier: [185, 260], Herb: [105, 170], Olive: [95, 135], Clover: [130, 175], Sage: [120, 185],
+  Rosewood: [335, 40], Thyme: [105, 185], Fig: [310, 5], Peony: [325, 20], Golden: [60, 98], Blacklight: [280, 325], Desert: [30, 90], Caution: [55, 115], Hazard: [55, 115], Alpine: [180, 280], Greenhouse: [120, 185],
+};
