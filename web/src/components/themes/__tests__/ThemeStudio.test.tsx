@@ -32,8 +32,7 @@ describe('theme gallery', () => {
   it('shows the groups that have something in them', async () => {
     await openGallery();
     const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(titles[0]).toBe('Styled');
-    expect(titles).not.toContain('Showpieces');
+    expect(titles.slice(0, 2)).toEqual(['Showpieces', 'Styled']);
     expect(titles).not.toContain('Yours');
   });
 

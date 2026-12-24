@@ -27,6 +27,9 @@ export function auditContrast() {
       const glow = getComputedStyle(document.body, '::before');
       const layers = glow.content !== 'none' ? all(glow.backgroundImage) : [];
       if (layers.length) page = page.concat(layers.map((c) => mix(c, page[0])));
+      // A scene behind the app: whatever it shows, no pixel is brighter than this.
+      const scene = document.documentElement.dataset.themeScene && /#([0-9a-f]{6})/.exec(getComputedStyle(document.documentElement).getPropertyValue('--scene-cap'));
+      if (scene) page.push([0, 2, 4].map((i) => parseInt(scene[1].slice(i, i + 2), 16)).concat(1));
       return page;
     }
     if (memo.has(el)) return memo.get(el);
@@ -41,7 +44,8 @@ export function auditContrast() {
         const stops = all(layer);
         if (!stops.length) continue;
         const next = stops.flatMap((c) => under.map((b) => mix(c, b)));
-        under = extremes(stops.every((c) => c[3] === 1) ? next : next.concat(under));
+        // One strength everywhere is a sheet: nothing shows without it.
+        under = extremes(stops.every((c) => c[3] === stops[0][3]) && stops[0][3] > 0.5 ? next : next.concat(under));
       }
     }
     under = extremes(under);

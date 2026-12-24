@@ -266,7 +266,7 @@ const AGENTS = [
 
 /** `review` = { summary, get: { turns, files } } built from the app's own review fixtures. */
 export function fixtures(screen, review) {
-  const highlights = HIGHLIGHTS[screen] ?? CHAT;
+  const highlights = screen === 'empty' ? [] : HIGHLIGHTS[screen] ?? CHAT;
   const waiting = ['approval', 'question', 'plan'].includes(screen);
   const working = screen === 'chat' || screen === 'terminal';
   // The opened session's own status follows the screen; the list screen shows the full mix.

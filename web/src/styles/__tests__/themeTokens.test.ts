@@ -96,7 +96,8 @@ describe('theme tokens', () => {
     // Only compiled themes have these; compile.test.ts checks that the compiler sets them.
     const compiled = ['--scheme', '--bubble-user-bar', '--bubble-agent-bar', '--mark-waiting', '--mark-error', '--mark-running',
       '--edge-error', '--edge-running', '--fill-waiting', '--on-fill-waiting',
-      '--status-strip', '--row-fill', '--row-fill-waiting', '--always-text', '--always-bg', '--always-line'];
+      '--status-strip', '--row-fill', '--row-fill-waiting', '--always-text', '--always-bg', '--always-line',
+      '--scene-panel', '--scene-head'];
     const defined = new Set(sheets.flatMap((f) => decls(f).filter((d) => d.prop.startsWith('--')).map((d) => d.prop)).concat(compiled));
     const bad = sheets.flatMap((f) =>
       decls(f).flatMap((d) => [...d.value.matchAll(/var\((--[\w-]+)\s*\)/g)].filter((m) => !defined.has(m[1])).map(() => where(f, d))));

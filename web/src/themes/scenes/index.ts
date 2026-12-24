@@ -1,0 +1,9 @@
+/** The scenes. Each is a file of its own, loaded when a theme uses it. */
+import type { SceneId } from '../spec';
+import type { SceneShader } from './look';
+
+const LOAD: Partial<Record<SceneId, () => Promise<{ default: SceneShader }>>> = {
+  borealis: () => import('./borealis'),
+};
+
+export const loadScene = async (id: SceneId): Promise<SceneShader | null> => (await LOAD[id]?.())?.default ?? null;

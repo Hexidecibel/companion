@@ -12,6 +12,7 @@ import { fromLch, hueDistance, luminance, over, parseHex, ratio, toHex, toLch, t
 import { Backdrop, MIN, readable } from './contrast';
 import { flairTokens, type FlairOptions, type FlairPalette } from './flairTokens';
 import { FONT_SETS } from './fonts';
+import type { SceneLook } from './scenes/look';
 import { makeTexture, strongest } from './texture';
 import type { Corners, ThemeSpec } from './spec';
 
@@ -29,6 +30,8 @@ export interface CompiledTheme {
   flair: { subtle: ThemeVars; full: ThemeVars };
   /** Status colours the accent is close to: those get a second sign besides the colour. */
   near: StatusId[];
+  /** The living background, or null. Only dark themes have one: a scene is light on black. */
+  scene: SceneLook | null;
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -62,6 +65,11 @@ const GLOW_SPOTS: [number, number, number][] = (() => {
   // Nearly the same spot twice says nothing new.
   return best.filter((p, i) => !best.slice(0, i).some((q) => q.every((v, k) => Math.abs(v - p[k]) < 0.06)));
 })();
+
+/** The brightest any colour channel of a scene can be; its shader clamps to it (scenes/common.ts). */
+export const SCENE_CAP = 0.86;
+/** Chat, code, cards and rows over a scene are at least this solid. */
+export const SCENE_PANEL = 0.9;
 
 const RADII = { '2xs': 2, 'xs-in': 3, xs: 4, 'sm-in': 5, sm: 6, 'md-in': 7, md: 8, 'lg-in': 9, lg: 10, 'xl-in': 11, xl: 12, '2xl-in': 13, '2xl': 14, '3xl-in': 15, '3xl': 16, '4xl': 18, '5xl': 20, '6xl': 22, '7xl': 32 };
 const CORNER: Record<Corners, (px: number) => number> = {
@@ -163,9 +171,10 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   vars['--texture-image'] = texture.image;
   vars['--texture-size'] = texture.size;
 
-  /** Overlay for hover and pressed states: soft enough for 7:1 text at the strongest use (0.2). */
-  const overlay = fromLch({ l: dark ? 0.74 : 0.3, c: 0.012, h: given.text.h });
-  const surfaces = [...under, ...page];
+  // Tints behind text: the header and a selected row may not pass the hover surface either.
+  const bases = [card, tinted, raised];
+  const sheets: [Rgb, number][] = [[washA, 0.28], [washB, 0.16], [washC, 0.12]];
+  const tint = Math.min(...bases.map((b) => strongest(b, sheets, Math.max(limit * up, luminance(line) * up) * up, 1)));
 
   // ---- Status: hue fixed, lightness free -----------------------------------
   const statusWash = {
@@ -173,6 +182,35 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
     error: fromLch({ l: dark ? 0.6 : 0.68, c: 0.2, h: STATUS_HUES.error }),
     running: fromLch({ l: dark ? 0.62 : 0.72, c: 0.16, h: STATUS_HUES.running }),
   };
+
+  // ---- Scene: nothing to read lies on it directly, only on sheets like these ---
+  const scene: SceneLook | null = spec.scene && dark
+    ? { id: spec.scene, seed: spec.seed ?? 1, colors: { bg: toHex(bg), accent: spec.colors.accent, accent2: spec.colors.accent2, spark: spec.colors.spark }, cap: SCENE_CAP }
+    : null;
+  let headBase = toHex(card);
+  if (scene) {
+    // White at the limit: no pixel of any scene is brighter, whatever it shows and however excited it is.
+    const top = Math.ceil(255 * SCENE_CAP);
+    const brightest: Rgb = [top, top, top];
+    /** The thinnest sheet of a colour (from `least`) that keeps the brightest scene, with what lies on the sheet, within the glow's limit. */
+    const sheet = (name: string, base: Rgb, least: number, on: [Rgb, number][] = []): string => {
+      let a = least;
+      const shown = (): Rgb[] => { const c = over(brightest, base, a); return [c, ...on.map(([ink, x]) => over(c, ink, x))]; };
+      while (a < 1 && shown().some((c) => luminance(c) > glowLimit)) a = Math.min(1, Math.round((a + 0.01) * 100) / 100);
+      page.push(...shown());
+      return (vars[`--scene-${name}`] = rgba(base, a));
+    };
+    vars['--scene-cap'] = toHex(brightest);
+    const waits: [Rgb, number][] = [[statusWash.waiting, 0.2 * tint]];
+    sheet('panel', card, SCENE_PANEL, waits);
+    sheet('page', bg, SCENE_PANEL);
+    sheet('row', raised, SCENE_PANEL, [...waits, [washA, 0.1 * tint]]);
+    headBase = sheet('head', card, 0.5, sheets.map(([ink, x]) => [ink, x * tint]));
+  }
+
+  /** Overlay for hover and pressed states: soft enough for 7:1 text at the strongest use (0.2). */
+  const overlay = fromLch({ l: dark ? 0.74 : 0.3, c: 0.012, h: given.text.h });
+  const surfaces = [...under, ...page];
 
   // ---- Text ----------------------------------------------------------------
   // Pale yellow highlight behind search hits, weak enough to keep 7:1 text.
@@ -359,6 +397,7 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   // Rows in a server card. On a light page an amber wash over a tinted row turns grey: waiting rows stand on the plain surface.
   set('row-fill', dark ? raised : over(card, raised, 0.55));
   set('row-fill-waiting', dark ? raised : card);
+  if (scene) vars['--row-fill'] = vars['--row-fill-waiting'] = vars['--scene-row'];
   if (style === 'outlined') set('border-color', over(line, washA, 0.28));
 
   // ---- Chat bubbles ----------------------------------------------------------------
@@ -555,23 +594,19 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
     a: toHex(washA), aL: toHex(inkA), b: toHex(washB), bH: toHex(fillB), bL: toHex(inkB), c: toHex(washC),
     border: toHex(cardLine),
   };
-  // Tints behind text: the header and a selected row may not pass the hover surface either.
-  const bases = [card, tinted, raised];
-  const sheets: [Rgb, number][] = [[washA, 0.28], [washB, 0.16], [washC, 0.12]];
-  const tint = Math.min(...bases.map((b) => strongest(b, sheets, Math.max(limit * up, luminance(line) * up) * up, 1)));
   const options: FlairOptions = {
     wordmark: [toHex(inkA), toHex(inkC), toHex(inkB)], fill: [toHex(fillA), toHex(fillB), toHex(fillC)],
     waiting: { main: toHex(washW), second: toHex(fromLch({ l: dark ? 0.76 : 0.8, c: 0.14, h: 62 })), pale: toHex(fromLch({ l: 0.9, c: 0.1, h: 88 })), ring: vars['--dot-waiting'] },
     running: toHex(washR), error: toHex(washE), gleam: channels(WHITE), shade: channels(shade),
     glow, tint, shine: dark ? 1 : 0.6, shadow: heavy, sheen: lightText ? 0.3 : 0.7,
-    headerBase: toHex(card), card: cardShadow ? `${cardShadow}, ` : '',
+    headerBase: headBase, card: cardShadow ? `${cardShadow}, ` : '',
     drift: spec.motion === 'still' ? 0 : spec.motion === 'pulse' ? 7 : 38, spin: spec.motion === 'still' ? 0 : 6,
   };
   const flair = {
     subtle: Object.fromEntries(flairTokens(palette, 'subtle', options)),
     full: Object.fromEntries(flairTokens(palette, 'full', options)),
   };
-  return { id: spec.id, mode: spec.mode, motion: spec.motion, vars, flair, near };
+  return { id: spec.id, mode: spec.mode, motion: spec.motion, vars, flair, near, scene };
 }
 
 /**

@@ -8,6 +8,7 @@ import { EndlessFeed, FILTERS, themeLike, type Filter } from '../../themes/endle
 import { keepTheme, loadKept, MAX_KEPT, removeKept, renameKept, restoreKept } from '../../themes/kept';
 import { LIGHT, PRESETS, SHOWPIECES, STYLED } from '../../themes/presets';
 import { MAX_NAME, type ThemeSpec } from '../../themes/spec';
+import { coverScene } from '../../themes/scene';
 import { eventBus } from '../../utils/eventBus';
 import { PromptDialog } from '../PromptDialog';
 import { ThemeBar } from './ThemeBar';
@@ -174,6 +175,12 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
   // Android back. While a theme is tried the app itself comes first (close a chat, a menu), then the bar.
   const inGallery = !trying && !shuffle;
   useBackLayer(inGallery, onClose);
+  // The gallery covers the whole app: a living background rests meanwhile.
+  useEffect(() => {
+    if (!inGallery) return;
+    coverScene(true);
+    return () => coverScene(false);
+  }, [inGallery]);
   useBackLayer(!!trying, backToMine, BACK_LEVEL.screen);
   // Browser back closes the gallery through the same signal as the other full-screen panels.
   useEffect(() => {

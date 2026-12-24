@@ -31,9 +31,10 @@
             return /^[\w#%.,' )-]*$/.test(rest);
           });
         });
-        if (!ok || todo.length !== c.count[level] || !/^(still|drift|pulse)$/.test(c.motion)) return;
+        if (!ok || todo.length !== c.count[level] || !/^(still|drift|pulse)$/.test(c.motion) || !/^[a-z]{0,12}$/.test(c.scene)) return;
         todo.forEach(function (p) { root.style.setProperty(p[0], p[1]); });
         root.dataset.themeMotion = c.motion;
+        if (c.scene) root.dataset.themeScene = c.scene;
         root.classList.add('theme-custom');
       } catch (e) { /* Midnight; the app makes the cache again */ }
     })();

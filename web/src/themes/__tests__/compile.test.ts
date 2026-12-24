@@ -48,7 +48,10 @@ describe('compileTheme', () => {
     expect(Object.keys(vars).filter((n) => !known.has(n))).toEqual([]);
     const used = [...readStyle('theme-custom.css').matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]);
     // --safe-top is the device's, not the theme's.
-    expect(used.filter((n) => !(n in vars) && n !== '--safe-top')).toEqual([]);
+    const scene = all({ ...samples[0], mode: 'dark', scene: 'holo' });
+    expect(used.filter((n) => !(n in vars) && !(n.startsWith('--scene-') && n in scene) && n !== '--safe-top')).toEqual([]);
+    // What only a scene has is asked for only where there is one.
+    for (const m of readStyle('theme-custom.css').matchAll(/([^{}]+)\{[^{}]*var\(--scene-/g)) expect(m[1]).toContain('[data-theme-scene]');
   });
 
   it('values stand on their own: no reference, no address, nothing undefined', () => {
@@ -133,6 +136,33 @@ describe('compileTheme', () => {
   });
 });
 
+describe('scenes', () => {
+  const specs = many(300, 12).filter((s) => s.scene);
+  it('only dark themes have one, coloured by the theme', () => {
+    expect(specs.length).toBeGreaterThan(50);
+    for (const s of specs) {
+      const { scene, vars } = compileTheme(s);
+      expect(!!scene).toBe(s.mode === 'dark');
+      expect('--scene-cap' in vars).toBe(s.mode === 'dark');
+      if (scene) expect(scene).toMatchObject({ id: s.scene, seed: s.seed ?? 1, colors: { accent: s.colors.accent, accent2: s.colors.accent2, spark: s.colors.spark } });
+    }
+  });
+  it('chat, code and rows stand on sheets at least 90% solid', () => {
+    for (const s of specs.filter((x) => x.mode === 'dark')) {
+      const { vars } = compileTheme(s);
+      for (const n of ['panel', 'page', 'row']) expect(parseColor(vars[`--scene-${n}`])![3]).toBeGreaterThanOrEqual(0.9);
+      expect(parseColor(vars['--scene-head'])![3]).toBeGreaterThanOrEqual(0.5);
+    }
+  });
+  it('approval, question, plan, trust and auto-mode cards let nothing through', () => {
+    const css = readStyle('theme-custom.css');
+    const opaque = css.slice(css.indexOf('/* Whatever asks for a decision'), css.indexOf('/* Amber in a light theme'));
+    expect(opaque).not.toContain('--scene-');
+    // Nor does a later rule for scenes touch them.
+    expect(css.slice(css.indexOf('   Scenes:'))).not.toMatch(/question-block|approval|plan-card|trust|waiting-banner|prompt-guard|herald-action|worker-card/);
+  });
+});
+
 describe('textures', () => {
   it('are only our own gradients or a small tile', () => {
     for (const texture of TEXTURES) {
@@ -191,7 +221,7 @@ describe('theme-custom.css', () => {
 
   it('uses nothing that is slow to paint, and animates opacity only', () => {
     const css = readStyle('theme-custom.css');
-    expect(css).not.toMatch(/backdrop-filter|filter:|background-attachment/);
+    expect(css).not.toMatch(/backdrop-filter|filter:(?! none)|background-attachment/);
     postcss.parse(css).walkAtRules('keyframes', (k) => k.walkDecls((d) => { expect(d.prop).toBe('opacity'); }));
     expect(css).toMatch(/prefers-reduced-motion/);
     expect(css).toMatch(/forced-colors/);

@@ -290,15 +290,19 @@ export function failures(vars: Record<string, string>, pairs = cssPairs(), slack
   const bg = parseColor(vars['--bg-primary'])!;
   const flair = (name: string) => vars[`--flair-${name}`];
   const special = new Map<string, Px[]>();
-  special.set('@header', [...colorsOf(vars['--gradient-header']), ...(flair('header-bg') ? colorsOf(flair('header-bg')).slice(0, 3).map((c) => mix(c, parseColor(vars['--bg-secondary'])!)) : [])]);
+  // A scene may show its brightest white anywhere: text stands on one of the sheets over it.
+  const cap = vars['--scene-cap'] && parseColor(vars['--scene-cap'])!;
+  const sheets = (names = ['panel', 'page', 'row', 'head']): Px[] => (cap ? names.map((n) => mix(parseColor(vars[`--scene-${n}`])!, cap)) : []);
+  special.set('@header', [...colorsOf(vars['--gradient-header']), ...(flair('header-bg') ? colorsOf(flair('header-bg')).slice(0, 3).flatMap((c) => [parseColor(vars['--bg-secondary'])!, ...sheets(['head'])].map((b) => mix(c, b))) : [])]);
   let page = texturePixels(vars['--texture-image'], bg);
   if (flair('bg-glow')) page = [...page, ...page.flatMap((p) => glowPixels(flair('bg-glow'), p))];
+  page = [...page, ...sheets()];
   special.set('@page', page);
   special.set('@hard', [parseColor(`rgb(${vars['--herald-hard-from-rgb']})`)!, parseColor(`rgb(${vars['--herald-hard-to-rgb']})`)!]);
   special.set('@bubble', withMiddle(colorsOf(vars['--bubble-user-bg'])));
   special.set('@accent-gradient', flair('accent-gradient') ? withMiddle(colorsOf(flair('accent-gradient'))) : withMiddle(colorsOf(vars['--gradient-button'])));
   special.set('@selected', flair('selected-bg') ? colorsOf(flair('selected-bg')).map((c) => mix(c, parseColor(vars['--bg-card-tinted'])!)) : [parseColor(vars['--bg-card-tinted'])!]);
-  special.set('@waiting-wash', flair('waiting-wash') ? colorsOf(flair('waiting-wash')).flatMap((c) => ['--bg-tertiary', '--bg-secondary'].map((n) => mix(c, parseColor(vars[n])!))) : [parseColor(vars['--bg-tertiary'])!]);
+  special.set('@waiting-wash', flair('waiting-wash') ? colorsOf(flair('waiting-wash')).flatMap((c) => [...['--bg-tertiary', '--bg-secondary'].map((n) => parseColor(vars[n])!), ...sheets(['panel', 'row'])].map((b) => mix(c, b))) : [parseColor(vars['--bg-tertiary'])!]);
   special.set('@card-wash', flair('card-wash') ? colorsOf(flair('card-wash')).map((c) => mix(c, parseColor(vars['--bg-tertiary'])!)) : [parseColor(vars['--bg-tertiary'])!]);
 
   const ground = new Map<Ground, Px[]>();

@@ -137,3 +137,95 @@
 
 /* Wider fonts: the status line ends in an ellipsis instead of running under its button. */
 .theme-custom .status-line-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --------------------------------------------------------------------------
+   Scenes: one canvas behind everything (themes/scenes/layer.ts). The attribute
+   data-theme-scene opens up headers, gaps and the list from the first paint on;
+   data-scene-on is there while the scene hides the still gradient.
+   Nothing to read lies on the scene itself, only on the sheets the compiler
+   made for it (--scene-*). bin/theme-shots --audit finds text without one.
+   -------------------------------------------------------------------------- */
+.theme-custom .scene-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+.theme-custom[data-scene-on][data-flair] body::before { content: none; }
+@media (forced-colors: active) {
+  .theme-custom .scene-canvas { display: none; }
+}
+
+/* Open: bars, lists and empty parts have no background of their own. */
+.theme-custom[data-theme-scene][data-flair] .mobile-dashboard,
+.theme-custom[data-theme-scene][data-flair] .mobile-dashboard-header,
+.theme-custom[data-theme-scene][data-flair] .sidebar,
+.theme-custom[data-theme-scene][data-flair] .sidebar-header,
+.theme-custom[data-theme-scene][data-flair] .session-header { background: none; }
+/* The name of the app on a plate of its own; a gradient cut out of text cannot have one. */
+.theme-custom[data-theme-scene][data-flair] .mobile-dashboard-title,
+.theme-custom[data-theme-scene][data-flair] .sidebar-title {
+  padding: 3px 12px;
+  margin-left: -6px;
+  border-radius: var(--radius-pill);
+  background: var(--scene-panel);
+  color: var(--accent-blue-light);
+  -webkit-text-fill-color: currentColor;
+  animation: none;
+  filter: none;
+}
+/* A server card is a frame around its rows. */
+.theme-custom[data-theme-scene][data-flair] .mobile-server-card {
+  border: 1px solid var(--card-line);
+  background: none;
+  box-shadow: none;
+}
+.theme-custom[data-theme-scene] .mobile-server-header {
+  margin: -5px -5px 10px;
+  padding: 5px 8px;
+  border-radius: var(--radius-lg);
+  background: var(--scene-panel);
+}
+
+/* Sheets under text that stands on the page itself in the other themes. */
+.theme-custom[data-theme-scene] .sidebar-filter,
+.theme-custom[data-theme-scene] .sidebar-footer,
+.theme-custom[data-theme-scene] .sidebar-server-name,
+.theme-custom[data-theme-scene] .sidebar-session:not(.active):not(.sidebar-session-waiting),
+.theme-custom[data-theme-scene] .sidebar-project-header,
+.theme-custom[data-theme-scene] .sidebar-worker-list,
+.theme-custom[data-theme-scene] .sidebar-server-offline,
+.theme-custom[data-theme-scene] .sidebar-add-server-btn,
+.theme-custom[data-theme-scene] .sidebar-empty,
+.theme-custom[data-theme-scene] .mobile-add-server-inline,
+.theme-custom[data-theme-scene] .task-list-header,
+.theme-custom[data-theme-scene] .recap-card,
+.theme-custom[data-theme-scene] .local-command-marker,
+.theme-custom[data-theme-scene] .msg-tools-toggle,
+.theme-custom[data-theme-scene] .msg-list-empty > span,
+.theme-custom[data-theme-scene] .session-view-empty > p,
+.theme-custom[data-theme-scene] .settings-section { background: var(--scene-panel); }
+.theme-custom[data-theme-scene] .status-line,
+.theme-custom[data-theme-scene] .dispatch-mobile-bar,
+.theme-custom[data-theme-scene] .input-bar { background: var(--scene-head); }
+.theme-custom[data-theme-scene][data-flair][data-flair][data-flair] .sidebar-session-waiting:not(.active) { background: linear-gradient(rgba(var(--status-waiting-rgb), 0.12), rgba(var(--status-waiting-rgb), 0.12)), var(--scene-panel); }
+.theme-custom[data-theme-scene] .local-command-marker,
+.theme-custom[data-theme-scene] .msg-list-empty > span,
+.theme-custom[data-theme-scene] .session-view-empty > p { border-radius: var(--radius-pill); }
+.theme-custom[data-theme-scene] .msg-list-empty > span,
+.theme-custom[data-theme-scene] .session-view-empty > p { padding: 6px 16px; }
+/* Buttons that are only a sign or a line elsewhere */
+.theme-custom[data-theme-scene] .mobile-settings-btn,
+.theme-custom[data-theme-scene] .mobile-server-new-btn,
+.theme-custom[data-theme-scene] .mobile-server-tmux-btn,
+.theme-custom[data-theme-scene] .session-recent-btn,
+.theme-custom[data-theme-scene] .sidebar-settings-btn,
+.theme-custom[data-theme-scene] .sidebar-bell-btn { background: var(--scene-panel); border-radius: var(--radius-md); }
+.theme-custom[data-theme-scene] .session-header-btn.terminal-active { background: linear-gradient(rgba(var(--status-running-rgb), 0.15), rgba(var(--status-running-rgb), 0.15)), var(--scene-panel); }
+.theme-custom[data-theme-scene] .agents-nav--active { background: linear-gradient(rgba(var(--panel-accent-rgb), 0.12), rgba(var(--panel-accent-rgb), 0.12)), var(--scene-panel); }
+.theme-custom[data-theme-scene] .settings-section { padding: 14px; border-radius: var(--radius-lg); }

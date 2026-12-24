@@ -41,6 +41,8 @@ export const SCREENS = {
     async open(page, { mobile }) { await page.locator(mobile ? '.mobile-settings-btn' : '.sidebar-settings-btn').click(); },
     ready: ['.ts-now .tc-btn', 'text=Garden tablet'], heights: { 390: 2900, 1280: 2700 },
   },
+  // A chat before its first message: the most of a living background there is to see.
+  empty: { extra: true, open: openSession, ready: ['.msg-list-empty', '.input-bar'] },
   // extra: only when asked for by name (they are not in the reference folder).
   gallery: { extra: true, open: openGallery, ready: ['.tg-card .tc-btn'], heights: { 390: 1700, 1280: 1200 } },
   trying: {

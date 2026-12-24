@@ -39,12 +39,15 @@ export function clearTheme(root: HTMLElement = document.documentElement): void {
   for (const n of names) if (n.startsWith('--') && !NOT_OURS.test(n)) root.style.removeProperty(n);
   root.classList.remove('theme-custom');
   delete root.dataset.themeMotion;
+  delete root.dataset.themeScene;
 }
 
 export function applyTheme(theme: CompiledTheme, flair: FlairId, root: HTMLElement = document.documentElement): void {
   clearTheme(root);
   for (const [name, value] of Object.entries(themeVars(theme, flair))) root.style.setProperty(name, value);
   root.dataset.themeMotion = theme.motion;
+  // Opens up headers and gaps (theme-custom.css); the scene itself comes later, from themes/scene.ts.
+  if (theme.scene) root.dataset.themeScene = theme.scene.id;
   root.classList.add('theme-custom');
 }
 
@@ -54,6 +57,8 @@ export interface ThemeCache {
   /** The stored spec this was made from, as text: if they differ, the cache is of another theme. */
   spec: string;
   motion: string;
+  /** Scene id, or '' */
+  scene: string;
   vars: ThemeVars;
   flair: { subtle: ThemeVars; full: ThemeVars };
   /** Number of variables per Flair level, so a lost part is noticed. */
@@ -63,7 +68,7 @@ export interface ThemeCache {
 export function cacheText(theme: CompiledTheme, specText: string): string {
   const n = Object.keys(theme.vars).length;
   const cache: ThemeCache = {
-    v: CACHE_VERSION, id: theme.id, spec: specText, motion: theme.motion, vars: theme.vars, flair: theme.flair,
+    v: CACHE_VERSION, id: theme.id, spec: specText, motion: theme.motion, scene: theme.scene?.id ?? '', vars: theme.vars, flair: theme.flair,
     count: { off: n, subtle: n + Object.keys(theme.flair.subtle).length, full: n + Object.keys(theme.flair.full).length },
   };
   return JSON.stringify(cache);

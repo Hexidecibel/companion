@@ -13,6 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { fixtures, NOW } from './fixtures.mjs';
+import { GL } from './app.mjs';
 import { auditClipped, auditContrast } from './audit.mjs';
 import { freeze, installMock } from './page-mock.mjs';
 import { SCREENS, SIZES } from './screens.mjs';
@@ -33,6 +34,8 @@ const HELP = `bin/theme-shots [options]
                     the theme lab (web/dev/theme-lab.html; picture in dir)
   --flair a,b       off, subtle, full (default: off,full)
   --size a,b        ${Object.keys(SIZES).join(', ')} (px wide)
+  --time a,b        for themes with a scene: the second it stands still at (default: the scene's own still moment)
+  --work            as bright as a scene gets: Claude works and a turn has just ended
   --font a,b        font scale, e.g. 0.85,1.3 (default 1; S 0.85, M 1, L 1.15, XL 1.3)
   --storage k=v     extra localStorage entry (repeatable), e.g. a saved custom theme
   --root <web dir>  serve another checkout's web/ (needs its node_modules)
@@ -47,7 +50,7 @@ const { values: opt } = parseArgs({
   options: {
     out: { type: 'string' }, ref: { type: 'string' }, 'compare-only': { type: 'boolean' },
     screen: { type: 'string' }, theme: { type: 'string' }, spec: { type: 'string' }, audit: { type: 'boolean' }, flair: { type: 'string' }, size: { type: 'string' },
-    font: { type: 'string' }, storage: { type: 'string', multiple: true }, root: { type: 'string' },
+    font: { type: 'string' }, time: { type: 'string' }, work: { type: 'boolean' }, storage: { type: 'string', multiple: true }, root: { type: 'string' },
     workers: { type: 'string' }, 'full-height': { type: 'boolean', default: true }, help: { type: 'boolean' },
   },
 });
@@ -71,7 +74,9 @@ for (const screen of list(opt.screen, Object.keys(SCREENS).filter((s) => !SCREEN
     for (const theme of list(opt.theme, SPECS.size ? [...SPECS.keys(), ...(opt.audit ? ['midnight'] : [])] : ['midnight', 'ocean', 'forest', 'warm', 'rose', 'graphite'])) {
       for (const flair of list(opt.flair, ['off', 'full'])) {
         for (const font of list(opt.font, ['1'])) {
-          jobs.push({ screen, size, theme, flair, font, name: `${screen}-${size}-${theme}-${flair}${font === '1' ? '' : `-font${font}`}.png` });
+          for (const time of list(opt.time, [''])) {
+            jobs.push({ screen, size, theme, flair, font, time, name: `${screen}-${size}-${theme}-${flair}${font === '1' ? '' : `-font${font}`}${time && `-t${time}`}.png` });
+          }
         }
       }
     }
@@ -115,6 +120,7 @@ async function shoot(browser, base, review, job) {
       ...(SPECS.has(job.theme) ? { companion_theme_spec: JSON.stringify(SPECS.get(job.theme)) } : {}),
       companion_flair: job.flair,
       companion_font_scale: job.font,
+      companion_scene_software: '1',
       ...spec.storage,
       ...(spec.file ? { companion_open_files: JSON.stringify({ [`studio:${SESSION}`]: [{ path: spec.file }] }) } : {}),
       ...Object.fromEntries((opt.storage ?? []).map((s) => [s.slice(0, s.indexOf('=')), s.slice(s.indexOf('=') + 1)])),
@@ -130,6 +136,15 @@ async function shoot(browser, base, review, job) {
       document.activeElement?.blur?.();
       await document.fonts.ready;
     });
+    if (await page.locator('html[data-theme-scene]').count()) {
+      await page.waitForFunction(() => window.__scene?.state.ready, null, { timeout: 30000 });
+      await page.evaluate(([t, work]) => {
+        const layer = window.__scene;
+        if (work) Object.assign(layer, { work: 1, pulse: 1.2 });
+        layer.pin(t === '' ? layer.shader.still : Number(t));
+      }, [job.time, !!opt.work]);
+      await page.locator('html[data-scene-on]').waitFor({ state: 'attached' });
+    }
     // Settled = four pictures in a row are the same.
     let last = null;
     let same = 0;
@@ -183,7 +198,8 @@ async function takeAll() {
     browser = await chromium.launch({ executablePath: findChromium(), args: [
       '--no-sandbox', '--force-color-profile=srgb', '--font-render-hinting=none',
       // The same pixels every time: one raster thread, no partial repaint, no CPU-specific paths, no GPU.
-      '--num-raster-threads=1', '--disable-partial-raster', '--disable-skia-runtime-opts', '--disable-gpu',
+      '--num-raster-threads=1', '--disable-partial-raster', '--disable-skia-runtime-opts',
+      ...([...SPECS.values()].some((x) => x.scene) ? GL : ['--disable-gpu']),
       '--disable-lcd-text', '--disable-low-res-tiling', '--disable-checker-imaging', '--disable-image-animation-resync',
       '--disable-threaded-animation', '--disable-threaded-scrolling',
     ] });

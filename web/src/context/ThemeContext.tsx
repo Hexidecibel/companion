@@ -3,6 +3,7 @@ import { THEME_KEY, THEME_SPEC_KEY, THEME_CACHE_KEY, FLAIR_KEY } from '../servic
 import { removeFromStore, syncToStore } from '../services/persistentStorage';
 import { applyTheme as applyCompiled, clearTheme, loadCompiler, writeCache } from '../themes/apply';
 import type { CompiledTheme } from '../themes/compile';
+import { showScene } from '../themes/scene';
 import { validateSpec, type ThemeSpec } from '../themes/spec';
 
 export type ThemeId = 'midnight' | 'ocean' | 'forest' | 'warm' | 'rose' | 'graphite';
@@ -142,6 +143,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const compiled = compileTheme(spec);
       applyClassic('midnight');
       applyCompiled(compiled, now.current.flair);
+      void showScene(compiled.scene, now.current.flair);
       now.current.shown = spec;
       writeCache(compiled, spec);
       return compiled;
@@ -155,6 +157,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     now.current.turn++;
     now.current.shown = null;
     applyClassic(id);
+    void showScene(null, now.current.flair);
   }, []);
 
   const setTheme = useCallback((id: ThemeId) => {

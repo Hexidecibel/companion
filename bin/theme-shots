@@ -21,6 +21,8 @@ if [ "${1:-}" = --textures ]; then shift; exec node "$ROOT/web/e2e/theme-shots/t
 if [ "${1:-}" = --sheet ]; then shift; exec node "$ROOT/web/e2e/theme-shots/sheet.mjs" "$@"; fi
 # "--gallery [dir]": use the gallery and try-on like a person, measure speed and memory.
 if [ "${1:-}" = --gallery ]; then shift; exec node "$ROOT/web/e2e/theme-shots/gallery-check.mjs" "$@"; fi
+# "--scenes check | strip | raw ...": the living backgrounds, their limits and frame strips (scenes.mjs).
+if [ "${1:-}" = --scenes ]; then shift; exec node "$ROOT/web/e2e/theme-shots/scenes.mjs" "$@"; fi
 # "--ref" alone means the default folder.
 args=()
 while [ $# -gt 0 ]; do

@@ -1,0 +1,5 @@
+[
+  { "v": 1, "id": "borealis", "name": "Borealis", "description": "Tall curtains of northern light", "mode": "dark",
+    "colors": { "bg": "#040a14", "surface": "#0d1626", "text": "#eaf6f4", "accent": "#4fe3b0", "accent2": "#8f7bff", "spark": "#c8ffe9" },
+    "corners": "round", "font": "humanist", "texture": "aurora", "textureStrength": 2, "scene": "borealis", "seed": 7, "surfaceStyle": "flat", "bubbles": "filled", "motion": "drift" }
+]
