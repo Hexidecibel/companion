@@ -6,8 +6,10 @@
 
 1. A theme changes the whole feel of the app: colour, background texture, corners, fonts, bubble and card style, terminal and code colours, motion.
 2. Eight new hand-made themes that look clearly different from each other.
-3. "Make a theme": type "rainy Tokyo at night", get three to choose from, tweak, save. Also "Surprise me", which works without AI.
-4. No theme, made by hand or by AI, can make an approval, a warning or a status hard to read.
+3. **Endless themes.** The user likes the current ones but has been through them all: the gallery must never run out. Scroll and more keep coming, all of them good.
+4. **Showpieces:** six themes with a living, animated background that make people say "wow".
+5. "Make a theme": type "rainy Tokyo at night", get three to choose from, tweak, save.
+6. No theme, made by hand or by AI, can make an approval, a warning or a status hard to read.
 
 The six themes there now (Midnight, Ocean, Forest, Warm, Rose, Graphite) and the Flair setting must look exactly as they do today.
 
@@ -15,10 +17,10 @@ The six themes there now (Midnight, Ocean, Forest, Warm, Rose, Graphite) and the
 
 - Read `CLAUDE.md` first; the user is away, so the `away` skill applies: no questions, no pushes, no deploys, no daemon restart, no app builds or releases. Take the default written here; note any other decision in the brief.
 - Work in a worktree: `git worktree add .claude/worktrees/themes-2 -b feat/themes-2 main`. The main checkout holds the user's own uncommitted work: never touch it. In the worktree run `NODE_ENV=development npm ci` in `web/` and `daemon/` (real installs, not symlinks: step 2 adds packages).
-- **One agent per step, one after another** (this replaces the "one agent" rule of `run-plan`: a single agent would run out of room). Give each agent this whole file, its step, and the previous agent's report. Steps 1 to 5 are five dispatches, plus one independent review at the end; at most two more for fixes.
-- Test-first with `bin/test --fast <files>`. Run jest with `HOME` set to a throwaway folder. The full `bin/test --where local` runs once at the end of steps 1, 4 and 5, in the background.
-- **Commit at the end of each step, only when its "Done when" list is met.** If a step cannot be met, stop there, leave the branch at the last good commit, and write the brief. Steps 1 to 3 are worth shipping without 4 and 5.
-- Ports: never 9877 or 9887. Use the probe (`bin/herald-sandbox --instance probe`, 9888) only for step 4, with a short private `TMUX_TMPDIR`, and stop it afterwards.
+- **One agent per step, one after another** (this replaces the "one agent" rule of `run-plan`: a single agent would run out of room). Give each agent this whole file, its step, and the previous agent's report. Steps 1 to 6 are six dispatches, plus one independent review at the end; at most two more for fixes.
+- Test-first with `bin/test --fast <files>`. Run jest with `HOME` set to a throwaway folder. The full `bin/test --where local` runs once at the end of steps 1, 5 and 6, in the background.
+- **Commit at the end of each step, only when its "Done when" list is met.** If a step cannot be met, stop there, leave the branch at the last good commit, and write the brief. Steps 1 to 3 (styled and endless themes) are worth shipping alone; 4 (showpieces) and 5 (AI) each add to that.
+- Ports: never 9877 or 9887. Use the probe (`bin/herald-sandbox --instance probe`, 9888) only for step 5, with a short private `TMUX_TMPDIR`, and stop it afterwards.
 - Screenshots: Chromium is in `~/.cache/ms-playwright/`. Agents must open the images and judge them, not only produce them.
 
 ## What is there today
@@ -51,6 +53,8 @@ interface ThemeSpec {
   font: 'system' | 'mono' | 'humanist' | 'serif' | 'grotesk' | 'rounded';
   texture: 'none' | 'aurora' | 'grid' | 'scanlines' | 'grain' | 'stars' | 'contours' | 'waves' | 'halftone';
   textureStrength: 0 | 1 | 2 | 3;
+  scene?: 'blackhole' | 'chrome' | 'neonrain' | 'borealis' | 'deepsea' | 'holo';  // replaces the texture
+  seed?: number;                    // varies texture and scene
   surfaceStyle: 'flat' | 'outlined' | 'raised' | 'inset';
   bubbles: 'filled' | 'outlined' | 'bar';
   motion: 'still' | 'drift' | 'pulse';
@@ -79,7 +83,7 @@ interface ThemeSpec {
 - **Status colours keep their meaning.** Waiting stays amber (hue 60-95 in OKLCH), error and danger red (10-35), running green (135-165); only lightness and saturation may change. They must differ clearly from the theme's accent: if the accent is within 25 degrees of one, add an icon or border, never rely on the hue.
 - **Approval, question, plan, trust and auto-mode cards** always have a solid background, no texture and no motion, and use the plain text font for the command (mono).
 - `prefers-reduced-motion` stops all motion. `forced-colors` turns textures off.
-- Performance: no `backdrop-filter`, no animated filters, one fixed background layer at most, only `transform` and `opacity` animated. Motion stops when the page is hidden.
+- Performance: no `backdrop-filter`, no animated filters, one fixed background layer at most, only `transform` and `opacity` animated (scenes have their own limits below). Motion stops when the page is hidden.
 
 ### New themes
 
@@ -94,14 +98,39 @@ interface ThemeSpec {
 | Nebula | deep space | stars, round, drift |
 | Contour | outdoor map | earth tones, contour lines, soft |
 
-They must be told apart in a small black-and-white screenshot. If two cannot, change one.
+### Showpieces
+
+One WebGL canvas behind the app, drawn by our own small fragment shaders (no library), coloured from the theme and varied by `seed`.
+
+| Name | What you see |
+|---|---|
+| Event Horizon | a black hole bending slow light around it |
+| Liquid Chrome | molten metal flowing under the panels |
+| Neon Rain | rain on glass with blurred city lights |
+| Borealis | tall curtains of northern light |
+| Deep Sea | dark water, drifting glowing creatures |
+| Holo Foil | trading-card foil; shifts with scrolling (and with tilt only where no permission is needed) |
+
+- They may react a little to what happens: brighter while Claude works, one soft pulse when a turn ends. Never to the content, and nothing that looks like a "needs you" signal.
+- Chat, code and cards sit on nearly solid panels (90% or more), so the scene shows at the edges, in headers, in the empty parts and in the list. The contrast rules are checked against the brightest frame.
+- Cost limits: half resolution at most, 30 fps at most (15 when idle for 10 s), stopped when the page is hidden, while typing or scrolling on a slow device, with reduced motion, and with Flair off (then one still frame). If frames take too long for 3 s, drop resolution, then freeze. No WebGL or a lost context: a still gradient, no error.
+- Flair: Full = moving, Subtle = slower and dimmer, Off = still.
+
+### Endless
+
+- `web/src/themes/endless.ts`: `themeFromSeed(seed): ThemeSpec`, pure and offline, so the same seed always gives the same theme. About 12 hand-tuned families (for example neon, earthy, pastel, mono + one accent, retro print, terminal, jewel tones, washed film, high contrast, candy, metal, dusk), each with its own ranges for colour, texture, scene, corners, font and motion. Random within good taste, not random everything. Names come from word lists per family.
+- `isGoodTheme(spec)`: rejects muddy, clashing or dull results; and each new card must differ enough from the last 12 shown (colour distance, texture, shape), so scrolling never feels like repeats.
+- In the gallery, below the hand-made themes: an "Endless" section that loads 12 more as you scroll, with filter chips (Dark, Light, Calm, Loud, Neon, Retro, Moving). Tap = try it at once in the whole app, with a small bar: Keep, Next, More like this, Back to mine. "Next" is also a shuffle button, so you can flip through full-screen.
+- Cards show a still picture; only the tried theme animates. Cards far off screen are removed, so long scrolling stays light.
+- Option, off by default: **"New look every day"** (from everything, or from the kept ones only). It changes at the first opening of the day, never while the app is in use, and Keep / Undo is offered once.
+
+The hand-made themes must be told apart in a small black-and-white screenshot. If two cannot, change one.
 
 ### Making a theme
 
-- **Surprise me:** picks a colour harmony, texture, font and shape from rules, in the app, offline.
-- **Describe it:** request `theme_generate { prompt, base?, avoid? }` to the daemon returns three specs. Text field, a few example chips, three live previews, then "More like this", "Darker", "Calmer", "Try again".
+- **Describe it:** request `theme_generate { prompt, base?, avoid? }` to the daemon returns three specs. Text field, a few example chips, three live previews, then "More like this", "Darker", "Calmer", "Wilder", "Try again". The answer may use textures and scenes, and `family` + `seed`, so one description can also feed an endless row ("More like this" keeps going without another AI call).
 - Uses Herald's configured provider with a strict JSON answer, validated on both sides; one retry on invalid JSON; 30 s limit; one request at a time; at most 20 an hour; cost counted in Herald's monthly budget. The description is sent to that provider and the app says so. It is treated as data in the prompt.
-- No provider configured, budget used up, or older daemon: "Describe it" is hidden or explains why; "Surprise me" still works.
+- No provider configured, budget used up, or older daemon: "Describe it" is hidden or explains why; Endless still works.
 - **Adjust:** corners, font, texture and strength, bubbles, motion, accent colour, with the preview updating at once. Not a full colour editor.
 - **Keep:** save (max 30), rename, delete with undo, copy as a short code (`cmp1:` + base64url JSON), paste a code. Codes go through `validateSpec`.
 - The chosen theme stays per device, as now. Trying a theme does not save it; leaving without Keep restores the old one.
@@ -125,31 +154,40 @@ They must be told apart in a small black-and-white screenshot. If two cannot, ch
 
 **Done when:** all of the above is tested and a temporary dev page shows any spec live.
 
-### 3. The eight themes and a gallery
+### 3. The eight themes, Endless and the gallery
 1. The themes as specs in `web/src/themes/presets/`.
-2. A gallery in Settings instead of the swatches: each card is a small live picture of the app (header, two bubbles, a status dot, a button) in that theme, drawn by scoping the variables to the card. Groups: Classic, Styled, Light, Yours. Works with keyboard and screen reader; the sheet uses `useBackLayer`.
+2. A gallery in Settings instead of the swatches: each card is a small live picture of the app (header, two bubbles, a status dot, a button) in that theme, drawn by scoping the variables to the card. Groups: Yours, Showpieces (from step 4), Styled, Light, Classic, then Endless. Works with keyboard and screen reader; the sheet uses `useBackLayer`.
 3. Flair still works on every theme. Off means no texture motion and no glow.
 4. Light themes: check every screen for leftovers (white text, dark shadows, images, scrollbars, native selects). On Android the status bar icons follow the system, not the app: keep a dark strip under the status bar in light themes (`--safe-top`), no native change.
-5. Look at every new theme on every reference screen at both sizes, and fix what looks wrong. Two rounds at least.
+5. Endless as designed. Tests: same seed gives the same theme; 5,000 seeds all pass the readability rules and `isGoodTheme`; no near-duplicates within 12; memory stays flat after 500 cards.
+6. Judge taste, not only rules: make a sheet of 120 endless themes, look at them, write down which are ugly or boring and why, fix the family ranges, repeat with new seeds until at least 9 in 10 are ones you would keep. At least three rounds.
+7. Look at every new theme on every reference screen at both sizes, and fix what looks wrong. Two rounds at least.
 
 **Done when:** an automated contrast check of the rendered pages (computed colours, all themes, all reference screens) has no failures, no layout shifts or clipped text at Font size S to XL, and a contact sheet of all themes is saved. If a light theme cannot be made good, leave it out and say so.
 
-### 4. Make a theme
+### 4. Showpieces
+1. The scene layer with the cost limits above, then the six scenes, one at a time, each judged from a series of frames and improved for at least three rounds. "Nice gradient" is not enough: each should be worth showing to a friend.
+2. Let Endless use scenes in about 1 card in 8 (the "Moving" filter shows only those).
+3. Tests: stops when hidden, with reduced motion and Flair off; context loss; no WebGL; never more than one canvas; nothing in front of taps.
+
+**Done when:** contrast holds on the brightest frame, a chat scrolls smoothly with the CPU slowed 4x, CPU is near zero when hidden, and the bundle grew by at most 40 KB (scenes loaded only when used). Leave out any scene that does not reach the bar and say so.
+
+### 5. Make a theme
 1. Daemon: `daemon/src/theme/{protocol,service}.ts` + `handlers/theme.ts`, protocol mirrored in `web/src/types/theme.ts` with the usual mirror test. Provider, budget and limits as above. Tests use a fake provider.
-2. App: the flow above, "Surprise me", adjust, keep, codes.
+2. App: the flow above, adjust, keep, codes.
 3. A small check with the real provider on the probe, if a key is available there without printing or copying secrets: 10 descriptions (vague, very specific, contradictory, another language, rude, one that tries to give the model orders). At most 15 calls. Save the results as fixtures.
 
 **Done when:** all ten give three valid, clearly different themes or a clear message; a bad answer from the model never changes the current theme; the full test run passes.
 
-### 5. Finish
+### 6. Finish
 1. Speed on a phone-like setup (CPU slowed 4x): scrolling a long chat with the heaviest theme is no more than 10% slower than Midnight with Flair full; no steady CPU use from "still" themes.
 2. `docs/themes.md` (how to add a theme, the rules, the licences), CLAUDE.md docs index, FEATURES.md, `plan.md`, `todo.md`.
 3. Full test run. Then an independent review agent that has not seen the work: tries to get CSS through a spec or a code, to make an approval card unreadable, and to break first paint; and judges the contact sheet. Fix what it finds and commit.
-4. Write the brief: contact sheet path, how to try it (`npm run dev` command in the worktree), decisions taken, what was left out, and the commands for merge, daemon restart and release for the user to approve.
+4. Write the brief: contact sheet path (hand-made, showpieces as short clips or frame strips, 60 endless), how to try it (`npm run dev` command in the worktree), decisions taken, what was left out, and the commands for merge, daemon restart and release for the user to approve.
 
 ## Left out on purpose
 - AI-made images as backgrounds: slow, large, hard to keep readable. Textures give most of the effect. Look at it again after this ships.
 - Any AI output that is CSS.
 - Syncing saved themes between devices (codes cover it for now). A good next step, in the way of `~/.companion/recent-dirs.json`.
-- A different accent per server or project, so you can see where you are; and day/night switching. Both become easy after step 2: add to `todo.md`.
+- A different accent per server or project, so you can see where you are; and switching by day and night. Both become easy after step 2: add to `todo.md`.
 - Sounds, app icons, Herald's voice.
