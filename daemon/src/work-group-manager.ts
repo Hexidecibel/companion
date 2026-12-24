@@ -153,7 +153,10 @@ export class WorkGroupManager extends EventEmitter {
 
       // Inject the worker prompt
       const prompt = this.buildWorkerPrompt(request);
-      await this.injector.sendInput(prompt, sessionName);
+      if ((await this.injector.sendInput(prompt, sessionName)) === false)
+        throw new Error(
+          `The prompt was not sent to ${sessionName}: its terminal shows a prompt or could not be read`
+        );
 
       worker.status = 'working';
 

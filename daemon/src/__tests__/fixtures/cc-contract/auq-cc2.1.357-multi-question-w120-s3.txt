@@ -1,0 +1,23 @@
+[48;5;236m❯ [38;5;231mCall the AskUserQuestion tool exactly once with exactly this input, copying every string character for character: [39m
+  [38;5;231m{"questions":[{"header":"Food","question":"Which main [39m
+  [38;5;231mcourse?","multiSelect":false,"options":[{"label":"Pasta","description":"Penne [39m
+  [38;5;231marrabbiata."},{"label":"Curry","description":"Green curry with rice."}]},{"header":"Sides","question":"Which [39m
+  [38;5;231msides?","multiSelect":true,"options":[{"label":"Bread","description":"Garlic [39m
+  [38;5;231mbread."},{"label":"Soup","description":"Miso soup."},{"label":"Fries","description":"Thin [39m
+  [38;5;231mcut."}]},{"header":"Drink","question":"Which drink?","multiSelect":false,"options":[{"label":"Water","description":"S[39m
+  [38;5;231mtill."},{"label":"Lemonade","description":"Fresh."},{"label":"Tea","description":"Iced."}]}]} After the user answers,[39m
+  [38;5;231mreply with only the word OK. Say nothing else and use no other tool.[39m
+
+[49m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [0m Food ✔   Sides ✔  [1;7m Drink [0m  Submit
+
+  Which drink?
+  [38;5;153m❯ [38;5;248m1. [38;5;153mWater[39m
+[38;5;153m       [38;5;248mStill.[39m
+    [38;5;248m2. [39mLemonade
+       [38;5;248mFresh.[39m
+    [38;5;248m3. [39mTea
+       [38;5;248mIced.[39m
+[38;5;248m    4. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[39m

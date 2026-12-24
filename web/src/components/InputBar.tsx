@@ -11,6 +11,9 @@ import { useBackLayer } from '../hooks/useBackLayer';
 /** true = sent, false = not sent, 'uncertain' = it left but no answer came back. */
 export type InputSendResult = boolean | 'uncertain';
 
+/** true = typed, else why not (false = no answer from the server). */
+export type TerminalSendResult = boolean | { reason: string };
+
 /** A message that may not have reached the session, kept for Retry / Discard. */
 interface UnsentNotice {
   text: string;
@@ -25,7 +28,7 @@ interface InputBarProps {
   offline?: boolean;
   skills?: Skill[];
   terminalMode?: boolean;
-  onTerminalSend?: (text: string) => Promise<boolean>;
+  onTerminalSend?: (text: string) => Promise<TerminalSendResult>;
   onTerminalKey?: (key: string) => void;
 }
 
@@ -67,12 +70,21 @@ function formatBytes(bytes: number): string {
 }
 
 export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function InputBar({ onSend, onSendWithImages, disabled, offline, skills = [], terminalMode, onTerminalSend, onTerminalKey }, ref) {
-  const { value: text, onChange: setText, undo, redo, reset: resetHistory } = useUndoHistory();
+  // A draft of its own per mode: a chat message that was refused ("no") must not be one
+  // Enter away from the terminal, where Enter picks the highlighted row of a prompt.
+  const chatDraft = useUndoHistory();
+  const terminalDraft = useUndoHistory();
+  const { value: text, onChange: setText, undo, redo, reset: resetHistory } = terminalMode ? terminalDraft : chatDraft;
+  const setChatText = chatDraft.onChange;
   const [sending, setSending] = useState(false);
   const [unsent, setUnsent] = useState<UnsentNotice | null>(null);
   /** Set when the user types after a send started (so a failure won't overwrite it). */
   const typedSinceSendRef = useRef(false);
-  const [images, setImages] = useState<PendingAttachment[]>([]);
+  /** Why the last terminal text was not sent. */
+  const [terminalNotice, setTerminalNotice] = useState<string | null>(null);
+  const [chatImages, setChatImages] = useState<PendingAttachment[]>([]);
+  const [terminalImages, setTerminalImages] = useState<PendingAttachment[]>([]);
+  const [images, setImages] = terminalMode ? [terminalImages, setTerminalImages] : [chatImages, setChatImages];
   const [dragging, setDragging] = useState(false);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
@@ -89,12 +101,12 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
 
   useImperativeHandle(ref, () => ({
     prefill(newText: string) {
-      setText(newText);
+      setChatText(newText);
       requestAnimationFrame(() => {
         focusComposer(textareaRef.current);
       });
     },
-  }), [setText]);
+  }), [setChatText]);
 
   const hasContent = text.trim().length > 0 || images.length > 0;
 
@@ -112,7 +124,7 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
       files.map(async (f) => (f.type.startsWith('image/') ? compressImage(f) : f)),
     );
     setImages((prev) => [...prev, ...processed.map(fileToAttachment)]);
-  }, []);
+  }, [setImages]);
 
   const removeImage = useCallback((id: string) => {
     setImages((prev) => {
@@ -120,7 +132,7 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
       if (img?.previewUrl) URL.revokeObjectURL(img.previewUrl);
       return prev.filter((i) => i.id !== id);
     });
-  }, []);
+  }, [setImages]);
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
@@ -165,7 +177,7 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
     }
     setSending(false);
     requestAnimationFrame(() => focusComposer(textareaRef.current));
-  }, [text, images, sending, disabled, onSend, onSendWithImages, resetHistory]);
+  }, [text, images, sending, disabled, onSend, onSendWithImages, resetHistory, setText, setImages]);
 
   const retryUnsent = useCallback(async () => {
     if (!unsent || sending) return;
@@ -179,6 +191,7 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
 
   const handleTerminalSend = useCallback(async () => {
     if (sending || !onTerminalSend) return;
+    setTerminalNotice(null);
 
     // If images are attached, use the normal image send path
     if (images.length > 0 && onSendWithImages) {
@@ -205,20 +218,24 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
     const savedText = text;
     resetHistory();
     setSending(true);
+    typedSinceSendRef.current = false;
 
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
 
     // Send the trimmed text, or empty string for bare Enter (accepts prompts)
-    const success = await onTerminalSend(trimmed);
+    const result = await onTerminalSend(trimmed);
 
-    if (!success) {
-      setText(savedText);
+    if (result !== true) {
+      const reason = result === false ? 'Not sent: no answer from the server. Look at the terminal before you try again.' : result.reason;
+      // Never over what was typed meanwhile.
+      if (!typedSinceSendRef.current) setText(savedText);
+      setTerminalNotice(typedSinceSendRef.current && trimmed ? `${reason} (${trimmed})` : reason);
     }
     setSending(false);
     requestAnimationFrame(() => focusComposer(textareaRef.current));
-  }, [text, images, sending, onTerminalSend, onSendWithImages, resetHistory, setText]);
+  }, [text, images, sending, onTerminalSend, onSendWithImages, resetHistory, setText, setImages]);
 
   const handleSlashSelect = useCallback(
     (item: SlashMenuItem) => {
@@ -239,6 +256,7 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
   const handleTextChange = useCallback(
     (value: string) => {
       typedSinceSendRef.current = true;
+      setTerminalNotice(null);
       setText(value);
       // Show slash menu when typing / at the start (only in chat mode)
       if (!terminalMode && value.match(/^\/\S*$/) && !value.includes(' ')) {
@@ -316,6 +334,12 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 160) + 'px';
   };
+
+  // Another draft: its own height, no menu of the other mode.
+  useEffect(() => {
+    setShowSlashMenu(false);
+    handleInput();
+  }, [terminalMode]);
 
   const handlePaste = useCallback((e: ClipboardEvent<HTMLTextAreaElement>) => {
     const items = e.clipboardData?.items;
@@ -427,7 +451,13 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
           onClose={() => setShowSlashMenu(false)}
         />
       )}
-      {unsent && (
+      {terminalMode && terminalNotice && (
+        <div className="input-bar-unsent" role="alert">
+          <span className="input-bar-terminal-notice">{terminalNotice}</span>
+          <button className="input-bar-unsent-btn" onClick={() => setTerminalNotice(null)}>Dismiss</button>
+        </div>
+      )}
+      {unsent && !terminalMode && (
         <div className="input-bar-unsent" role="status">
           <span className="input-bar-unsent-label">
             {unsent.kind === 'uncertain' ? 'May not have sent:' : 'Not sent:'}

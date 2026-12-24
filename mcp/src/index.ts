@@ -160,10 +160,14 @@ const TOOLS = [
         },
         permissionMode: {
           type: 'string',
-          enum: ['default', 'bypassPermissions'],
+          enum: ['default', 'bypassPermissions', 'auto', 'acceptEdits', 'plan', 'manual'],
           description:
-            'Interactive Codex / profile dispatch only: "bypassPermissions" launches without ' +
-            "the agent's approval prompts. Default: the agent's own approvals.",
+            'Permission mode the session starts in. "bypassPermissions": no approval prompts. ' +
+            'Claude only: "auto" (a classifier blocks risky actions), "acceptEdits", "plan", ' +
+            '"manual" (asks first). "default" or omitted: no launch flag, the agent\'s own setting. ' +
+            'Older daemons may not honour the Claude-only modes (they start the session in its ' +
+            'default mode without an error), and honour "bypassPermissions" only for interactive ' +
+            'Codex / profile dispatch.',
         },
       },
       required: ['server', 'prompt', 'cwd'],
@@ -292,6 +296,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             resolveTimeoutMs?: number;
             agent?: 'claude' | 'codex';
             profileId?: string;
+            // Passed on as is: the daemon checks it against its own list of modes.
             permissionMode?: 'default' | 'bypassPermissions';
           }
         );

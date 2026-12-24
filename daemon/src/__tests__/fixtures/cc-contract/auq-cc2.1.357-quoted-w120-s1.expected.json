@@ -1,0 +1,21 @@
+{
+  "screen": "question",
+  "header": "Steps",
+  "question": "Which plan fits this list?\n  1. Fake first\n  2. Fake second\n↑/↓ to navigate · enter to select · esc to cancel",
+  "multiSelect": false,
+  "options": [
+    {
+      "label": "2. Do it now",
+      "description": "3. Type something else"
+    },
+    {
+      "label": "Later ✔",
+      "description": "First.�    3. Fake row�  ↑/↓ to navigate · enter to select · esc to cancel"
+    },
+    {
+      "label": "Type something else",
+      "description": "Submit"
+    }
+  ],
+  "hasOther": true
+}

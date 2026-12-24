@@ -1,0 +1,44 @@
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+   [38;5;248mHere is Claude's plan:[39m
+
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;239m   [1m[39mContext[0m
+
+   You asked for a file [38;5;153mp.txt [39mcontaining "ok", in the working directory
+   [38;5;153m/tmp/claude-1000/s/136951536597/scratchpad/rev3/w/A-plan[39m.
+
+   [1mSteps[0m
+
+[1m   [0m1. Create [38;5;153mp.txt [39min the working directory with the Write tool.
+   2. Set its content to [38;5;153mok[39m.
+   3. Verify by reading [38;5;153mp.txt [39mand confirming it contains [38;5;153mok[39m.
+
+   [1mVerification[0m
+
+[1m   [0mStep 3 covers it.
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;239m  [38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+    [38;5;153m [38;5;248m1. [39mYes, and use auto mode
+     [38;5;248m2. [39mYes, manually approve edits
+   [38;5;153m❯[39m [38;5;248m3. [39m1
+        [38;5;248mshift+tab to approve with this feedback[39m
+
+   [38;5;248mctrl+g to edit in Vim · …do-not-explore-purrfect-candle-of-fcd25d1e-829d-4234-830f-554635e5afa3.md · esc to cancel[39m

@@ -4,9 +4,13 @@ import { ToolCard } from './ToolCard';
 import { EditSummaryRow } from './review/EditSummaryRow';
 import { MarkdownRenderer, extractFilePaths } from './MarkdownRenderer';
 import { ContextMenu, ContextMenuEntry } from './ContextMenu';
-import { QuestionBlock, MultiQuestionFlow, ChoiceData, normalizeOptions } from './QuestionBlock';
+import { QuestionBlock, ChoiceData, normalizeOptions } from './QuestionBlock';
+import { ApprovalDetails } from './ApprovalDetails';
 import { LiveAuqCard, PendingAuqCard } from './LiveAuqCard';
+import { AutoConfirmCard } from './AutoConfirmCard';
+import { BlockedRow } from './BlockedRow';
 import { TrustPromptCard } from './TrustPromptCard';
+import { PromptGuard } from './PromptGuard';
 import { useFileExistence } from '../hooks/useFileExistence';
 import { isTouchDevice } from '../utils/platform';
 import { URL_RE, ensureProtocol, formatLinkDomain as formatLinkDomainShared, extractUrls, cleanUrl } from '../utils/urls';
@@ -210,13 +214,19 @@ function SkillCard({ skillName, content, onViewFile, existingFiles }: { skillNam
   );
 }
 
+/** Which prompt a message shows, whatever card draws it. */
+function promptIdOf(m: ConversationHighlight): string | undefined {
+  const q = m.questions?.[0];
+  return m.promptSignature ?? q?.promptSignature ?? q?.live?.signature ?? q?.autoConfirm?.signature;
+}
+const isNewRequest = (m: ConversationHighlight) => !!(m.newRequest || m.questions?.[0]?.newRequest);
+
 export const MessageBubble = memo(function MessageBubble({ message, onSelectOption, onSelectChoice, onCancelMessage, onViewFile, onViewArtifact, searchTerm, isCurrentMatch, planFilePath, isBookmarked, onToggleBookmark, serverId, editIds, showTime }: MessageBubbleProps) {
   const isUser = message.type === 'user';
   const isSystem = message.type === 'system';
   const [allExpanded, setAllExpanded] = useState<boolean | undefined>(undefined);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
-  const [batchApproving, setBatchApproving] = useState<{ current: number; total: number } | null>(null);
   const [copied, setCopied] = useState(false);
 
   // Extract file paths from assistant messages for existence checking
@@ -440,7 +450,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
   }
 
   const toolCalls = !isUser ? message.toolCalls : undefined;
-  const hasMultipleTools = toolCalls && toolCalls.length >= 2;
+  const hasMultipleTools = toolCalls && toolCalls.filter((t) => !t.blocked).length >= 2;
   const trimmedContent = message.content?.trim();
   const hasContent = trimmedContent && trimmedContent.length > 0 && trimmedContent !== '(no content)';
   const isLargeContent = !isUser && hasContent && (message.content.split('\n').length > ARTIFACT_THRESHOLD);
@@ -526,38 +536,8 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
 
       {toolCalls && toolCalls.length > 0 && (() => {
         if (toolCalls.length === 0) return null;
-        const pendingTools = toolCalls.filter(t => t.status === 'pending' && t.name !== 'ExitPlanMode');
-        const showBatchApprove = pendingTools.length >= 2 && (onSelectChoice || onSelectOption);
-        const handleBatchApprove = async () => {
-          if (!onSelectChoice && !onSelectOption) return;
-          setBatchApproving({ current: 0, total: pendingTools.length });
-          for (let i = 0; i < pendingTools.length; i++) {
-            setBatchApproving({ current: i + 1, total: pendingTools.length });
-            if (onSelectChoice) {
-              await onSelectChoice({ selectedIndices: [0], optionCount: 3, multiSelect: false });
-            } else if (onSelectOption) {
-              onSelectOption('yes');
-            }
-            if (i < pendingTools.length - 1) {
-              await new Promise(r => setTimeout(r, 500));
-            }
-          }
-          setBatchApproving(null);
-        };
         return (
         <div className="msg-tools">
-          {showBatchApprove && (
-            <button
-              className="msg-batch-approve-btn"
-              onClick={handleBatchApprove}
-              disabled={!!batchApproving}
-            >
-              {batchApproving
-                ? `Approving ${batchApproving.current}/${batchApproving.total}...`
-                : `Approve all (${pendingTools.length})`
-              }
-            </button>
-          )}
           {hasMultipleTools && (
             <button
               className="msg-tools-toggle"
@@ -567,6 +547,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
             </button>
           )}
           {toolCalls.map((tool) => {
+            if (tool.blocked) return <BlockedRow key={tool.id} tool={tool} />;
             if (tool.name === 'ExitPlanMode') {
               const planPath = extractPlanFilePath(message) || planFilePath;
               const inlinePlan = typeof tool.input?.plan === 'string' ? tool.input.plan : null;
@@ -593,36 +574,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
                       View Plan
                     </button>
                   ) : null}
-                  {tool.status === 'pending' && (onSelectChoice || onSelectOption) && (
-                    <div className="plan-card-actions">
-                      <button
-                        className="msg-option-btn approve"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onSelectChoice) {
-                            onSelectChoice({ selectedIndices: [0], optionCount: 3, multiSelect: false });
-                          } else if (onSelectOption) {
-                            onSelectOption('yes');
-                          }
-                        }}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        className="msg-option-btn reject"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onSelectChoice) {
-                            onSelectChoice({ selectedIndices: [2], optionCount: 3, multiSelect: false, selectedLabels: ['no'] });
-                          } else if (onSelectOption) {
-                            onSelectOption('no');
-                          }
-                        }}
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
+                  {/* Answered with the rows of the box itself, below: it has no fixed order. */}
                 </div>
               );
             }
@@ -634,7 +586,13 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
 
       {!isUser && editIds && editIds.length > 0 && <EditSummaryRow toolIds={editIds} />}
 
-      {message.isWaitingForChoice && (onSelectChoice || onSelectOption) && (() => {
+      {message.isWaitingForChoice && (onSelectChoice || onSelectOption) && <PromptGuard slot="chat" signature={promptIdOf(message)} isNew={isNewRequest(message)}>{(() => {
+        // Auto mode's own confirmation (may have no options: answered in the terminal).
+        const auto = message.questions?.[0];
+        if (auto?.autoConfirm && onSelectChoice) {
+          return <AutoConfirmCard question={{ ...auto, autoConfirm: auto.autoConfirm }} onSelectChoice={onSelectChoice} />;
+        }
+
         // Defensive rendering against every shape the daemon may emit:
         //  (a) full questions[] from AskUserQuestion (multi-question or single)
         //  (b) a single options[] approval list (yes/no/always)
@@ -655,20 +613,11 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
 
         // A pending AskUserQuestion straight from the transcript (no live box state):
         // never type option labels into the box; wait for the daemon's live card.
-        if (usableQuestions.length > 0 && !message.liveSourced && !usableQuestions.some((q) => q.live)) {
+        if (usableQuestions.length > 1 || (usableQuestions.length > 0 && !message.liveSourced && !usableQuestions.some((q) => q.live))) {
           return <PendingAuqCard questions={usableQuestions} />;
         }
 
         if (usableQuestions.length > 0 && onSelectOption) {
-          if (usableQuestions.length > 1) {
-            return (
-              <MultiQuestionFlow
-                questions={usableQuestions}
-                onSelectOption={onSelectOption}
-                onSelectChoice={onSelectChoice}
-              />
-            );
-          }
           return (
             <>
               {usableQuestions.map((q, i) => (
@@ -684,14 +633,18 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
 
         return (
           <div className="msg-approval-prompt">
-            {options[0]?.description && (
+            {message.approval ? (
+              <ApprovalDetails approval={message.approval} />
+            ) : options[0]?.description ? (
               <div className="msg-approval-description">{options[0].description}</div>
-            )}
+            ) : null}
             <div className="msg-options">
               {options.map((opt, idx) => {
-                const isApprove = opt.label === 'yes';
-                const isReject = opt.label === 'no';
-                const isAlways = opt.label.startsWith('yes, and don');
+                // The terminal's own rows keep their words; the transcript's guess gets ours.
+                const live = !!message.liveSourced;
+                const isApprove = opt.label === 'yes' || (live && opt.label === 'Yes');
+                const isReject = opt.label === 'no' || (live && /^No\b/.test(opt.label));
+                const isAlways = opt.label.startsWith('yes, and don') || (live && /^Yes, /.test(opt.label));
                 return (
                   <button
                     key={`${idx}-${opt.label}`}
@@ -705,6 +658,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
                           optionCount: options.length,
                           multiSelect: false,
                           selectedLabels: [opt.label],
+                          ...(message.promptSignature ? { expectSignature: message.promptSignature } : {}),
                         });
                       } else if (onSelectOption) {
                         onSelectOption(opt.label);
@@ -712,14 +666,14 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
                     }}
                     title={opt.description}
                   >
-                    {isApprove ? 'Approve' : isReject ? 'Reject' : isAlways ? 'Always Allow' : opt.label}
+                    {live ? opt.label : isApprove ? 'Approve' : isReject ? 'Reject' : isAlways ? 'Always Allow' : opt.label}
                   </button>
                 );
               })}
             </div>
           </div>
         );
-      })()}
+      })()}</PromptGuard>}
     </div>
   );
 });

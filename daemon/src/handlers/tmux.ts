@@ -1,15 +1,74 @@
+import { boxSignature, unreadableSource } from '../pending-prompt';
+import { parseLaunchPermissionMode } from '../permission-mode/modes';
 import * as fs from 'fs';
+import * as path from 'path';
 import { isValidEffort, isValidModelId } from '../model/catalog';
 import { HandlerContext, MessageHandler } from '../handler-context';
 import { DEFAULT_TOOL_CONFIG } from '../tool-config';
 import {
+  BOX_CAPTURE_LINES,
   DEFAULT_TERMINAL_LINES,
   CLI_READY_POLL_INTERVAL_MS,
   CLI_READY_TIMEOUT_MS,
 } from '../constants';
 import { createAgentSession, agentLaunchOpts, resolveSpawnProfile } from '../session-spawn';
-import { getAgentAdapter } from '../agents';
+import { getAgentAdapter, type AgentId } from '../agents';
+import { refusalFor } from '../prompt-guard';
 import { getRecentDirsStore } from '../project-dirs/recents';
+
+function samePath(a: string, b: string): boolean {
+  const real = (p: string) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  return real(a) === real(b);
+}
+
+/** Raw keys that answer no prompt. */
+const MOVING_KEYS: ReadonlySet<string> = new Set(
+  ['Up', 'Down', 'Left', 'Right', 'Tab', 'BTab', 'Home', 'End'].concat([
+    'PageUp',
+    'PageDown',
+    'PPage',
+    'NPage',
+  ])
+);
+
+/** Longest wait for the user to answer the trust / bypass prompt of a new project. */
+const KICKOFF_MAX_WAIT_MS = 10 * 60_000;
+
+/**
+ * Wait until the agent of a new project takes its first message. False: it
+ * never got there (nothing may be typed: the pane can be a bare shell). The
+ * trust and bypass prompts are the user's; the clock stops while one is up.
+ */
+async function kickoffReady(
+  ctx: HandlerContext,
+  sessionName: string,
+  agentId: AgentId,
+  until: number
+): Promise<boolean> {
+  const terminal = getAgentAdapter(agentId).terminal;
+  let deadline = Date.now() + CLI_READY_TIMEOUT_MS;
+  while (Date.now() < Math.min(deadline, until)) {
+    await new Promise((resolve) => setTimeout(resolve, CLI_READY_POLL_INTERVAL_MS));
+    try {
+      const pane = await ctx.injector.capturePaneContent(sessionName);
+      const state = terminal.classifyStartupPane(pane);
+      if (state === 'trust_prompt' || state === 'bypass_warning')
+        deadline = Date.now() + CLI_READY_TIMEOUT_MS;
+      // Claude: its prompt box too, a shell prompt can look like a ready screen.
+      else if (state === 'ready' && (agentId !== 'claude' || terminal.readPromptBox(pane).found))
+        return true;
+    } catch (err) {
+      console.log(`[SCAFFOLD] Poll error: ${err}`);
+    }
+  }
+  return false;
+}
 
 export function registerTmuxHandlers(ctx: HandlerContext): Record<string, MessageHandler> {
   return {
@@ -52,16 +111,38 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
           );
           // Only surface a tappable choice prompt for the live view (offset 0);
           // paginated history captures should never drive the selector.
-          const choicePrompt =
-            (termPayload.offset || 0) === 0
-              ? ctx.watcher
-                  .agentFor(termPayload.sessionName)
-                  .terminal.detectActiveChoicePrompt(output)
-              : null;
+          const name = termPayload.sessionName;
+          const { terminal } = ctx.watcher.agentFor(name);
+          let choicePrompt =
+            (termPayload.offset || 0) === 0 ? terminal.detectActiveChoicePrompt(output) : null;
+          // This capture is shared and of another depth. Which box it is comes from one
+          // like all the others that read boxes.
+          if (choicePrompt) {
+            const pane = await ctx.injector.captureTmuxPane(name, BOX_CAPTURE_LINES, {
+              ansi: true,
+            });
+            const box = pane ? terminal.detectActiveChoicePrompt(pane) : null;
+            if (pane) ctx.watcher.noteStartupPane?.(name, pane);
+            choicePrompt = box && (ctx.watcher.identifyBox?.(name, box, pane) ?? box);
+          }
+          // With it the rows answer by send_choice: this prompt and no other.
+          const signature = boxSignature(choicePrompt);
           ctx.send(client.ws, {
             type: 'terminal_output',
             success: true,
-            payload: { output, sessionName: termPayload.sessionName, choicePrompt },
+            payload: {
+              output,
+              sessionName: termPayload.sessionName,
+              // Nothing to tap in a box only the terminal answers.
+              choicePrompt:
+                !choicePrompt || unreadableSource(choicePrompt)
+                  ? null
+                  : {
+                      ...choicePrompt,
+                      ...(signature ? { signature } : {}),
+                      ...(choicePrompt.appearance?.repeat ? { newRequest: true } : {}),
+                    },
+            },
             requestId,
           });
         } catch {
@@ -86,23 +167,17 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
       const termTextPayload = payload as { sessionName: string; text: string } | undefined;
       if (termTextPayload?.sessionName && typeof termTextPayload.text === 'string') {
         try {
-          const ok = await ctx.tmux.sendKeys(termTextPayload.sessionName, termTextPayload.text);
-          if (ok) {
-            const enterOk = await ctx.tmux.sendRawKeys(termTextPayload.sessionName, ['Enter']);
-            ctx.send(client.ws, {
-              type: 'terminal_text_sent',
-              success: enterOk,
-              error: enterOk ? undefined : 'Failed to send text',
-              requestId,
-            });
-          } else {
-            ctx.send(client.ws, {
-              type: 'terminal_text_sent',
-              success: false,
-              error: 'Failed to send text',
-              requestId,
-            });
-          }
+          // Not with a prompt up: Enter would answer it (see sendTerminalTextDetailed).
+          const sent = await ctx.injector.sendTerminalTextDetailed(
+            termTextPayload.text,
+            termTextPayload.sessionName
+          );
+          ctx.send(client.ws, {
+            type: 'terminal_text_sent',
+            success: sent.ok,
+            ...(sent.ok ? {} : { error: sent.code, payload: { message: sent.message } }),
+            requestId,
+          });
         } catch {
           ctx.send(client.ws, {
             type: 'terminal_text_sent',
@@ -133,6 +208,24 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
           if (agent.id !== 'claude' && keys.length === 1 && keys[0] === 'C-c') {
             keys = agent.terminal.interruptKeys().flatMap((k) => (k.type === 'key' ? [k.key] : []));
           }
+          const interrupt = keys.length === 1 && (keys[0] === 'C-c' || keys[0] === 'Escape');
+          if (
+            !interrupt &&
+            (await ctx.injector.holdOver?.(termKeysPayload.sessionName)) === false
+          ) {
+            const { code, message } = refusalFor('switching');
+            ctx.send(client.ws, {
+              type: 'terminal_keys_sent',
+              success: false,
+              error: code,
+              payload: { message },
+              requestId,
+            });
+            return;
+          }
+          // Anything but moving around may answer the box that is up.
+          if (!keys.every((k) => MOVING_KEYS.has(k)))
+            ctx.injector.boxes?.pressed(termKeysPayload.sessionName, false);
           const ok = await ctx.tmux.sendRawKeys(termKeysPayload.sessionName, keys);
           ctx.send(client.ws, {
             type: 'terminal_keys_sent',
@@ -177,7 +270,7 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
             agent?: string;
             /** Optional account profile id (the agent follows it). */
             profileId?: string;
-            /** Optional: 'default' = the agent's own approval prompts instead of bypass. */
+            /** Optional PermissionMode; 'default' = no launch flag; omitted = bypass. */
             permissionMode?: string;
             /** Optional launch model (alias / id / slug) and effort (model/protocol.ts). */
             model?: string;
@@ -208,6 +301,16 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
         return;
       }
       const agent = spawnRef.agent;
+      const launchMode = parseLaunchPermissionMode(createPayload.permissionMode, agent);
+      if ('error' in launchMode) {
+        ctx.send(client.ws, {
+          type: 'tmux_session_created',
+          success: false,
+          error: launchMode.error,
+          requestId,
+        });
+        return;
+      }
       const badModel =
         (createPayload.model !== undefined &&
           createPayload.model !== '' &&
@@ -238,9 +341,7 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
           startCli: createPayload.startCli,
           agent,
           ...(spawnRef.profile ? { profile: spawnRef.profile } : {}),
-          ...(createPayload.permissionMode === 'default'
-            ? { permissionMode: 'default' as const }
-            : {}),
+          ...(launchMode.mode ? { permissionMode: launchMode.mode } : {}),
           ...(createPayload.model ? { model: createPayload.model } : {}),
           ...(createPayload.effort ? { effort: createPayload.effort } : {}),
         }
@@ -294,7 +395,10 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
             agent?: string;
             /** Optional account profile id (the agent follows it). */
             profileId?: string;
-            /** Optional, Codex only: 'default' = Codex's own approval prompts instead of bypass. */
+            /**
+             * Optional PermissionMode, or 'default' = no launch flag. Omitted:
+             * Claude goes by the project's settings, Codex runs in bypass.
+             */
             permissionMode?: string;
           }
         | undefined;
@@ -323,6 +427,16 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
         return;
       }
       const agentId = scaffoldRef.agent;
+      const scaffoldMode = parseLaunchPermissionMode(scaffoldPayload.permissionMode, agentId);
+      if ('error' in scaffoldMode) {
+        ctx.send(client.ws, {
+          type: 'scaffold_session_opened',
+          success: false,
+          error: scaffoldMode.error,
+          requestId,
+        });
+        return;
+      }
       const scaffoldProfile =
         scaffoldRef.profile && !scaffoldRef.profile.isDefault ? scaffoldRef.profile : undefined;
 
@@ -334,24 +448,23 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
 
       let result: { success: boolean; error?: string };
       if (agentId === 'claude') {
-        // Claude reads bypass from the project's .claude/settings.json (the scaffold wrote it).
+        // Without a mode Claude reads bypass from the project's .claude/settings.json
+        // (when the scaffold wrote it).
+        const permissionMode =
+          scaffoldMode.mode && scaffoldMode.mode !== 'default' ? scaffoldMode.mode : undefined;
         // Another account profile: its CLAUDE_CONFIG_DIR + env file (default: nothing).
         const launch = scaffoldProfile
           ? await agentLaunchOpts('claude', scaffoldProfile, ctx.watcher)
           : {};
-        result = await ctx.tmux.createSession(
-          sessionName,
-          scaffoldPayload.workingDir,
-          true,
-          launch
-        );
+        result = await ctx.tmux.createSession(sessionName, scaffoldPayload.workingDir, true, {
+          ...launch,
+          ...(permissionMode ? { permissionMode } : {}),
+        });
         if (result.success) {
-          ctx.storeTmuxSessionConfig(
-            sessionName,
-            scaffoldPayload.workingDir,
-            true,
-            scaffoldProfile ? { profileId: scaffoldProfile.id } : undefined
-          );
+          ctx.storeTmuxSessionConfig(sessionName, scaffoldPayload.workingDir, true, {
+            ...(scaffoldProfile ? { profileId: scaffoldProfile.id } : {}),
+            ...(permissionMode ? { permissionMode } : {}),
+          });
           if (scaffoldProfile) ctx.watcher.noteSessionProfile?.(sessionName, scaffoldProfile.id);
           ctx.watcher.markSessionAsNew(sessionName);
         }
@@ -370,9 +483,7 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
             name: sessionName,
             agent: agentId,
             ...(scaffoldRef.profile ? { profile: scaffoldRef.profile } : {}),
-            ...(scaffoldPayload.permissionMode === 'default'
-              ? { permissionMode: 'default' as const }
-              : {}),
+            ...(scaffoldMode.mode ? { permissionMode: scaffoldMode.mode } : {}),
           }
         );
       }
@@ -405,39 +516,26 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
 
       // Fire-and-forget: poll for CLI readiness then inject initial message
       const { projectName, projectDescription, templateName } = scaffoldPayload;
-      const terminal = getAgentAdapter(agentId).terminal;
       (async () => {
-        const deadline = Date.now() + CLI_READY_TIMEOUT_MS;
-        const promptRe = /[>$]\s*$/;
-        const isReady = (pane: string) =>
-          agentId === 'claude'
-            ? promptRe.test(pane)
-            : terminal.classifyStartupPane(pane) === 'ready';
-
-        while (Date.now() < deadline) {
-          await new Promise((resolve) => setTimeout(resolve, CLI_READY_POLL_INTERVAL_MS));
-          try {
-            const paneContent = await ctx.injector.capturePaneContent(sessionName);
-            if (isReady(paneContent)) {
-              console.log(`[SCAFFOLD] CLI ready in "${sessionName}", injecting initial message`);
-              const templateNote = templateName
-                ? ` The project has been scaffolded with the "${templateName}" template.`
-                : '';
-              const description = projectDescription ? ` ${projectDescription}` : '';
-              const message =
-                agentId === 'claude'
-                  ? `I'm starting a new project called "${projectName}".${description}${templateNote} Please:\n1. Review the project structure and CLAUDE.md\n2. Create a prioritized todo list (TaskCreate) with concrete steps to accomplish the goal\n3. Begin working on the first task`
-                  : `I'm starting a new project called "${projectName}".${description}${templateNote} Please: 1. Review the project structure and its notes (CLAUDE.md / README). 2. Make a short prioritized plan with concrete steps to accomplish the goal. 3. Begin working on the first step.`;
-              await ctx.injector.sendInput(message, sessionName);
-              return;
-            }
-          } catch (err) {
-            console.log(`[SCAFFOLD] Poll error: ${err}`);
-          }
+        const until = Date.now() + KICKOFF_MAX_WAIT_MS;
+        while (await kickoffReady(ctx, sessionName, agentId, until)) {
+          console.log(`[SCAFFOLD] CLI ready in "${sessionName}", injecting initial message`);
+          const templateNote = templateName
+            ? ` The project has been scaffolded with the "${templateName}" template.`
+            : '';
+          const description = projectDescription ? ` ${projectDescription}` : '';
+          const message =
+            agentId === 'claude'
+              ? `I'm starting a new project called "${projectName}".${description}${templateNote} Please:\n1. Review the project structure and CLAUDE.md\n2. Create a prioritized todo list (TaskCreate) with concrete steps to accomplish the goal\n3. Begin working on the first task`
+              : `I'm starting a new project called "${projectName}".${description}${templateNote} Please: 1. Review the project structure and its notes (CLAUDE.md / README). 2. Make a short prioritized plan with concrete steps to accomplish the goal. 3. Begin working on the first step.`;
+          const sent = await ctx.injector.sendInputDetailed(message, sessionName);
+          if (sent.ok) return;
+          console.log(`[SCAFFOLD] Initial message for "${sessionName}" refused: ${sent.message}`);
+          // A prompt came up or someone is typing: wait for the prompt box again.
+          if (sent.reason !== 'trust' && sent.reason !== 'choice' && sent.reason !== 'typing')
+            return;
         }
-        console.log(
-          `[SCAFFOLD] CLI readiness timeout for "${sessionName}" after ${CLI_READY_TIMEOUT_MS}ms`
-        );
+        console.log(`[SCAFFOLD] "${sessionName}" never got ready; initial message not sent`);
       })().catch((err) => console.error(`[SCAFFOLD] Unexpected error: ${err}`));
     },
 
@@ -529,13 +627,22 @@ export function registerTmuxHandlers(ctx: HandlerContext): Record<string, Messag
         // Keep what the session was started with (agent, permission mode): a
         // switch must not turn a saved Codex session back into Claude on recreate.
         const prev = ctx.tmuxSessionConfigs.get(switchPayload.sessionName);
-        const same = prev && prev.workingDir === tmuxSession.workingDir;
+        // tmux names the folder its own way (symlink, slash, a cd since). Only a tmux
+        // session created after the config was stored can be another one.
+        const replaced = !!prev && tmuxSession.created > prev.lastUsed + 2000;
+        const same = prev && (!replaced || samePath(prev.workingDir, tmuxSession.workingDir));
         const seenAgent = ctx.watcher.agentFor(switchPayload.sessionName).id;
         const agentToKeep = seenAgent !== 'claude' ? seenAgent : same ? prev.agent : undefined;
         ctx.storeTmuxSessionConfig(switchPayload.sessionName, tmuxSession.workingDir, true, {
           ...(same && prev.permissionMode && (prev.agent || 'claude') === (agentToKeep || 'claude')
-            ? { permissionMode: prev.permissionMode }
+            ? {
+                permissionMode: prev.permissionMode,
+                ...(prev.launchPermissionMode
+                  ? { launchPermissionMode: prev.launchPermissionMode }
+                  : {}),
+              }
             : {}),
+          ...(same && !replaced ? { sameProcess: true } : {}),
           ...(agentToKeep ? { agent: agentToKeep } : {}),
           ...(() => {
             // Keep the account profile the session runs under (else the saved one).

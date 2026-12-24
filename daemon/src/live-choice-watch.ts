@@ -1,42 +1,50 @@
 /**
- * Keeps the chat in step with a live AskUserQuestion box.
+ * Keeps the chat in step with the boxes on a Claude pane (AskUserQuestion,
+ * permission boxes, auto mode's confirmation).
  *
- * Claude Code writes nothing to the transcript while the picker is up: not
+ * Claude Code writes nothing to the transcript while a question is up: not
  * when it appears, not when the user checks a box or moves to the next
  * question in the terminal, not on the review screen. Without a capture the
  * chat learns of it only on its own 30 s poll. So:
  *
  *  - probe(session): after a transcript write (the turn that may end in a
- *    question), capture the pane a few times over the next 30 s
- *    (PROBE_SCHEDULE_MS, restarted by every write, so a busy session costs
- *    nothing until it goes quiet).
+ *    question), capture the pane every 2 s over the next 30 s
+ *    (PROBE_SCHEDULE_MS, restarted by every write), then every 5 s while the
+ *    session still works, at most PROBE_WORKING_MAX_MS.
  *  - once a box is seen (or watch() after an answer), capture every
- *    LIVE_INTERVAL_MS while it stays up, at most LIVE_MAX_MS.
+ *    LIVE_INTERVAL_MS while it stays up, at most LIVE_MAX_MS. When it goes
+ *    away the probe starts over: another question often follows.
  *  - every change of what the card shows (question, tab, checks, typed
  *    Other text, review) and the box going away emits one update.
  *
  * One capture in flight per session; captures are bounded by the injector's
  * tmux timeout. Timers are unref'd and all cleared by stopAll().
  */
+import { boxSignature } from './pending-prompt';
 import type { TerminalChoicePrompt } from './types';
 
 export interface LiveChoiceWatchDeps {
   /** ANSI capture of the pane, or null when it cannot be read. */
   capture(session: string): Promise<string | null>;
-  /** Feed the capture to the watcher's caches; returns the AskUserQuestion box on it (or null). */
+  /** Feed the capture to the watcher's caches; returns the box on it (or null). */
   note(session: string, pane: string): TerminalChoicePrompt | null;
   /** Tell clients to refetch the session (conversation-update). */
   emitUpdate(session: string): void;
   /**
-   * A box newly appeared (not one seen right after the user answered): the
-   * session now needs the user (notifications). Escalation dedupes repeats.
+   * A box newly appeared (not a question seen right after the user answered the
+   * one before it; any other box is announced each time): the session now needs the user (notifications). Escalation dedupes repeats.
    */
   onAppeared?(session: string, box: TerminalChoicePrompt): void;
+  /** The session's turn is still running: a box may yet come. */
+  isWorking?(session: string): boolean;
   now?: () => number;
 }
 
 /** Delays from the last transcript write at which a probe captures. */
-export const PROBE_SCHEDULE_MS = [1500, 3000, 5000, 8000, 12000, 20000, 30000];
+export const PROBE_SCHEDULE_MS = [1500, ...Array.from({ length: 14 }, (_, i) => 3000 + i * 2000)];
+/** After the schedule, while the session works (a long think writes nothing). */
+export const PROBE_WORKING_INTERVAL_MS = 5000;
+export const PROBE_WORKING_MAX_MS = 10 * 60 * 1000;
 export const LIVE_INTERVAL_MS = 1000;
 export const LIVE_MAX_MS = 30 * 60 * 1000;
 /** After an answer: first look this soon. */
@@ -50,6 +58,8 @@ interface Entry {
   probeStart: number;
   probeStep: number;
   lastSig: string | null;
+  /** The box last announced, unless it was a question (boxKey). */
+  lastKey: string | null;
   /** Emit on the next tick whatever it sees (an answer was just sent). */
   force: boolean;
 }
@@ -68,8 +78,25 @@ export function liveChoiceStateSig(c: TerminalChoicePrompt): string {
     !!a?.other?.checked,
     a?.review ?? null,
     !!a?.incomplete,
+    // Not the seconds: they tick.
+    c.autoMode ? [c.autoMode.kind, c.autoMode.command, !!c.autoMode.countdown] : null,
+    c.identity ?? null,
+    c.appearance?.id ?? null,
   ]);
 }
+
+/**
+ * Which box it is, whatever its countdown does; null for a question: the next
+ * one in the same picker is no news.
+ */
+function boxKey(c: TerminalChoicePrompt | null): string | null {
+  return c && (c.autoMode || !c.auq || c.auq.unreadable)
+    ? (c.appearance?.episode ?? boxSignature(c))
+    : null;
+}
+
+/** Another box than the one announced. */
+const isOther = (key: string | null, last: string | null): boolean => key !== null && key !== last;
 
 export class LiveChoiceWatch {
   private entries = new Map<string, Entry>();
@@ -90,6 +117,7 @@ export class LiveChoiceWatch {
         probeStart: 0,
         probeStep: 0,
         lastSig: null,
+        lastKey: null,
         force: false,
       };
       this.entries.set(session, e);
@@ -100,7 +128,11 @@ export class LiveChoiceWatch {
   /** A transcript write: look for a box over the next 30 s (restarts the schedule). */
   probe(session: string): void {
     const e = this.entry(session);
-    if (e.live) return;
+    // While a box is up it is captured anyway, and the probe starts once it is gone.
+    if (!e.live) this.startProbe(session, e);
+  }
+
+  private startProbe(session: string, e: Entry): void {
     e.probeStart = this.now();
     e.probeStep = 0;
     this.schedule(session, e, PROBE_SCHEDULE_MS[0]);
@@ -116,17 +148,28 @@ export class LiveChoiceWatch {
   }
 
   /**
-   * A box was seen by someone else's capture (get_highlights): follow it from
-   * here without an update for what the caller already has.
+   * A box was seen by someone else's capture (get_highlights, the start-up
+   * check): follow it from here. What is news goes to every client, once: the
+   * one that asked may be the only one that knows.
    */
   follow(session: string, box: TerminalChoicePrompt): void {
     const e = this.entry(session);
-    if (e.live) return;
-    e.live = true;
-    e.liveSince = this.now();
-    e.lastSig = liveChoiceStateSig(box);
-    this.deps.onAppeared?.(session, box);
-    this.schedule(session, e, LIVE_INTERVAL_MS);
+    // An answer was just sent: this may be the old box, and the next look tells anyway.
+    if (e.force) return;
+    const sig = liveChoiceStateSig(box);
+    const key = boxKey(box);
+    const isNew = !e.live;
+    if (!isNew && sig === e.lastSig) return;
+    const appeared = isNew || isOther(key, e.lastKey);
+    e.lastSig = sig;
+    e.lastKey = key;
+    if (isNew) {
+      e.live = true;
+      e.liveSince = this.now();
+      this.schedule(session, e, LIVE_INTERVAL_MS);
+    }
+    if (appeared) this.deps.onAppeared?.(session, box);
+    this.deps.emitUpdate(session);
   }
 
   isWatching(session: string): boolean {
@@ -175,7 +218,11 @@ export class LiveChoiceWatch {
 
     if (readable) {
       const sig = box ? liveChoiceStateSig(box) : null;
-      const appeared = box !== null && e.lastSig === null && !e.force;
+      // A second approval takes the first one's place without a gap, also right after
+      // an answer: announced on its own.
+      const key = boxKey(box);
+      const appeared = (box !== null && e.lastSig === null && !e.force) || isOther(key, e.lastKey);
+      e.lastKey = key;
       if (e.force || sig !== e.lastSig) {
         if (e.force || sig !== null || e.lastSig !== null) this.deps.emitUpdate(session);
         e.lastSig = sig;
@@ -197,9 +244,10 @@ export class LiveChoiceWatch {
       return;
     }
     if (e.live && readable) {
-      // The box went away (answered, cancelled): done until the next probe.
+      // The box went away (answered, cancelled): look out for what follows it.
       e.live = false;
       e.lastSig = null;
+      this.startProbe(session, e);
       return;
     }
     if (e.live) {
@@ -210,7 +258,11 @@ export class LiveChoiceWatch {
     }
     // Probing: next step of the schedule, if any.
     e.probeStep++;
-    if (e.probeStep >= PROBE_SCHEDULE_MS.length) return;
+    if (e.probeStep >= PROBE_SCHEDULE_MS.length) {
+      if (this.now() - e.probeStart < PROBE_WORKING_MAX_MS && this.deps.isWorking?.(session))
+        this.schedule(session, e, PROBE_WORKING_INTERVAL_MS);
+      return;
+    }
     const due = e.probeStart + PROBE_SCHEDULE_MS[e.probeStep];
     this.schedule(session, e, Math.max(0, due - this.now()));
   }

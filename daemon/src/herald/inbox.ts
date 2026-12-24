@@ -113,7 +113,7 @@ function blockedFor(s: SessionSnapshot): BlockedDescriptor | null {
     return {
       // Occurrence = prompt content + the turn it belongs to: stable across polls and
       // daemon restarts (so "heard" sticks), distinct when a new turn re-asks.
-      key: `c${s.pendingChoice.signature}.${fnv1a(s.lastTurnKey || '')}`,
+      key: `c${s.pendingChoice.episode ?? s.pendingChoice.signature}.${fnv1a(s.lastTurnKey || '')}`,
       headline: clip(`${s.sessionName} is asking: ${header}${q}`, 160),
       transitionOnly: false,
     };
@@ -241,7 +241,7 @@ export class InboxTracker {
         (wasHeld || prev.status === 'working' || prev.turnKey !== s.lastTurnKey)
       ) {
         const id = `${sk}:f${fnv1a(s.lastTurnKey)}`;
-        if (deferTurn?.(sk)) {
+        if (s.stoppedByUser || deferTurn?.(sk)) {
           this.seenKeys.add(id);
         } else if (!this.items.has(id) && !this.seenKeys.has(id)) {
           // One "finished" per session: a newer one replaces the older.

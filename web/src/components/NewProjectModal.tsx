@@ -5,6 +5,9 @@ import { connectionManager } from '../services/ConnectionManager';
 import { FileViewerModal } from './FileViewerModal';
 import { AgentPicker, readStoredAgent, writeStoredAgent } from './AgentPicker';
 import { ProfilePicker, pickProfile, readStoredProfile, writeStoredProfile } from './ProfilePicker';
+import { PermissionModePicker } from './PermissionModePicker';
+import { useLaunchPermissionMode } from '../hooks/useLaunchPermissionMode';
+import { launchModeError } from '../services/permissionModes';
 import { useProfiles } from '../hooks/useProfiles';
 import type { AccountProfileInfo } from '../types/profiles';
 import { useBackLayer } from '../hooks/useBackLayer';
@@ -144,7 +147,13 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
   );
   // Claude's bypass lives in the project's .claude/settings.json (written by the
   // scaffold); Codex's is a launch flag, so the scaffold writes nothing for it.
-  const scaffoldBypass = agent === 'claude' && bypassPermissions;
+  // Claude's other modes are a launch flag too. The checkbox stays for Codex and
+  // for Claude on a daemon without permission modes.
+  const launchMode = useLaunchPermissionMode(serverId);
+  const claudeMode = agent === 'claude' && launchMode.status === 'supported' ? launchMode.mode : undefined;
+  const modesLoading = agent === 'claude' && launchMode.status === 'loading';
+  const scaffoldBypass =
+    agent === 'claude' && (claudeMode ? claudeMode === 'bypassPermissions' : bypassPermissions);
   const [viewingFile, setViewingFile] = useState<string | null>(null);
 
   // Preview state
@@ -287,6 +296,11 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
     if (!conn || !result?.projectPath) return;
     setOpenError(null);
     try {
+      const modeError = await launchModeError(conn, claudeMode);
+      if (modeError) {
+        setOpenError(modeError);
+        return;
+      }
       const templateName = templates.find(t => t.id === selectedTemplate)?.name;
       const response = await conn.sendRequest('scaffold_open_session', {
         workingDir: result.projectPath,
@@ -296,6 +310,7 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
         // Older daemons ignore these and start Claude Code.
         ...(agent !== 'claude' ? { agent } : {}),
         ...(agent !== 'claude' && !bypassPermissions ? { permissionMode: 'default' } : {}),
+        ...(claudeMode && claudeMode !== 'bypassPermissions' ? { permissionMode: claudeMode } : {}),
         ...(profileId ? { profileId } : {}),
       });
       if (!response.success) {
@@ -309,7 +324,7 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
       // Fall through to close
     }
     onClose();
-  }, [conn, result, onComplete, onClose, templates, selectedTemplate, projectName, projectDescription, agent, bypassPermissions, profileId]);
+  }, [conn, result, onComplete, onClose, templates, selectedTemplate, projectName, projectDescription, agent, bypassPermissions, claudeMode, profileId]);
 
   // Step navigation helpers
   const handleNextFromDetails = useCallback(() => {
@@ -482,16 +497,29 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
                 ) : (
                   <AgentPicker value={agent} onChange={pickAgent} className="wizard-agent-row" />
                 )}
-                <div className="form-group checkbox">
-                  <input type="checkbox" id="wiz-bypass" checked={bypassPermissions} onChange={(e) => setBypassPermissions(e.target.checked)} />
-                  <label htmlFor="wiz-bypass">Bypass permission prompts</label>
-                </div>
-                {bypassPermissions && (
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', paddingLeft: 30, marginTop: -4, marginBottom: 8 }}>
-                    {agent === 'codex'
-                      ? 'Starts Codex with --dangerously-bypass-approvals-and-sandbox: no approval prompts, no sandbox'
-                      : 'Auto-approves Bash, Edit, Write tools — no permission dialogs'}
-                  </div>
+                {claudeMode ? (
+                  <PermissionModePicker
+                    options={launchMode.options}
+                    value={claudeMode}
+                    onChange={launchMode.setMode}
+                    className="wizard-agent-row"
+                  />
+                ) : modesLoading ? (
+                  <div className="new-session-mode-desc">Checking permission modes...</div>
+                ) : (
+                  <>
+                    <div className="form-group checkbox">
+                      <input type="checkbox" id="wiz-bypass" checked={bypassPermissions} onChange={(e) => setBypassPermissions(e.target.checked)} />
+                      <label htmlFor="wiz-bypass">Bypass permission prompts</label>
+                    </div>
+                    {bypassPermissions && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', paddingLeft: 30, marginTop: -4, marginBottom: 8 }}>
+                        {agent === 'codex'
+                          ? 'Starts Codex with --dangerously-bypass-approvals-and-sandbox: no approval prompts, no sandbox'
+                          : 'Auto-approves Bash, Edit, Write tools — no permission dialogs'}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -619,7 +647,7 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
               </button>
             )}
             {step === 'options' && (
-              <button className="btn-primary" onClick={handleNextFromOptions}>
+              <button className="btn-primary" onClick={handleNextFromOptions} disabled={modesLoading}>
                 Preview Files
               </button>
             )}

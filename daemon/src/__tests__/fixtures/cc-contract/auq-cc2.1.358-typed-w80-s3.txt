@@ -1,0 +1,23 @@
+[38;5;248m[48;5;236m❯ [38;5;231mCall the AskUserQuestion tool exactly once with exactly this input, copying [39m
+  [38;5;231mevery string character for character: [39m
+  [38;5;231m{"questions":[{"header":"Venue","question":"Where should we [39m
+  [38;5;231mmeet?","multiSelect":false,"options":[{"label":"Office","description":"Third [39m
+  [38;5;231mfloor."},{"label":"Cafe","description":"Around the [39m
+  [38;5;231mcorner."}]},{"header":"Extras","question":"What else should be [39m
+  [38;5;231mthere?","multiSelect":true,"options":[{"label":"Coffee","description":"Filter[39m
+  [38;5;231m."},{"label":"Cake","description":"Carrot."}]}]} After the user answers, [39m
+  [38;5;231mreply with only the word OK. Say nothing else and use no other tool.[39m
+
+[49m────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [7m Venue ✔ [0m  Extras   Submit
+
+  Where should we meet?
+  [38;5;153m❯ [38;5;248m1. [38;5;153mOffice[39m
+[38;5;153m       [38;5;248mThird floor.[39m
+    [38;5;248m2. [39mCafe
+       [38;5;248mAround the corner.[39m
+    [38;5;248m3. [39mAt the big table by the window on the second floor of the old         [38;5;114m✔[39m
+       library, not before 10, and please bring 2 spare chargers for
+       everybody who forgot theirs
+
+  [38;5;248m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[39m

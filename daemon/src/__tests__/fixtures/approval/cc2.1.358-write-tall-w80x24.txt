@@ -1,0 +1,24 @@
+  [2m45 [0mline 45
+  [2m46 [0mline 46
+  [2m47 [0mline 47
+  [2m48 [0mline 48
+  [2m49 [0mline 49
+  [2m50 [0mline 50
+  [2m51 [0mline 51
+  [2m52 [0mline 52
+  [2m53 [0mline 53
+  [2m54 [0mline 54
+  [2m55 [0mline 55
+  [2m56 [0mline 56
+  [2m57 [0mline 57
+  [2m58 [0mline 58
+  [2m59 [0mline 59
+  [2m60 [0mline 60
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [39mDo you want to create [1mtall.txt[0m?
+ [38;5;153m❯ [38;5;248m1. [38;5;153mYes[39m
+   [38;5;248m2. [39mYes, and switch to [1maccept edits (auto-approve file edits and common file[0m
+[1m      commands) [0mfor this session [1m(shift+tab)[0m
+   [38;5;248m3. [39mNo
+ [38;5;220m↑ 48 more lines[39m
+ [38;5;248mtab to amend · ctrl+x r to report unwanted prompt · esc to cancel[39m

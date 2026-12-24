@@ -514,6 +514,13 @@ export class ActionManager {
           );
           return { ...rec.action };
         }
+        if (live?.approval?.hiddenLines) {
+          fail(
+            'expired',
+            `The top of ${a.sessionName}'s permission prompt does not fit its terminal; only you answer that, in the app. Nothing was sent.`
+          );
+          return { ...rec.action };
+        }
         if (!live || live.signature !== c.signature) {
           fail(
             'expired',
@@ -530,7 +537,13 @@ export class ActionManager {
         }
         sendStarted = true;
         ok = await withTimeout(
-          source.sendChoice(a.sessionId, c.index, live.options.length, live.multiSelect),
+          source.sendChoice(
+            a.sessionId,
+            c.index,
+            live.options.length,
+            live.multiSelect,
+            live.signature
+          ),
           SEND_TIMEOUT_MS,
           'send'
         );

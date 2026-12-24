@@ -90,6 +90,14 @@ describe('inbox: finished vs current status', () => {
     expect(t.list()).toEqual([]);
   });
 
+  it('a turn the user stopped is not reported as finished', () => {
+    const t = new InboxTracker();
+    t.update([snap({ sessionId: 'docs', status: 'working', lastTurnKey: 'k1' })], 1);
+    const stopped = { sessionId: 'docs', status: 'idle' as const, lastTurnKey: 'k2' };
+    t.update([snap({ ...stopped, stoppedByUser: true })], 2);
+    expect(t.list()).toEqual([]);
+  });
+
   async function turnSnapshot(
     holder: { sessions: SessionSnapshot[] },
     before: () => Promise<void>

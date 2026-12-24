@@ -6,6 +6,7 @@ jest.mock('child_process', () => ({
   ...jest.requireActual('child_process'),
   execSync: jest.fn((cmd: string) => {
     if (cmd === 'which codex') return '/usr/local/bin/codex\n';
+    if (cmd === 'which claude') return '/usr/local/bin/claude\n';
     throw new Error('not found');
   }),
 }));
@@ -143,5 +144,54 @@ describe('remote_dispatch_spawn with agent / profileId', () => {
     await h.remote_dispatch_spawn(client, { prompt: 'x', cwd: os.homedir(), agent: 'codex' }, 'r');
     expect(inputs).toEqual([]);
     expect(sent[0]).toMatchObject({ success: false, error: 'agent_not_ready' });
+  });
+
+  describe('permissionMode', () => {
+    const CLAUDE = ['─'.repeat(40), '❯ ', '─'.repeat(40), '  ⏵⏵ auto mode on'].join('\n');
+    const spawn = async (over: Record<string, unknown>) => {
+      const c = makeCtx([over.agent === 'codex' ? READY : CLAUDE]);
+      (c.ctx.watcher as unknown as Record<string, unknown>).waitForSessionInCwd = async () => 'sid';
+      await registerRemoteHandlers(c.ctx).remote_dispatch_spawn(
+        client,
+        { prompt: 'go', cwd: os.homedir(), ...over },
+        'r'
+      );
+      return c;
+    };
+
+    it('launches Claude in the mode and saves it', async () => {
+      const c = await spawn({ permissionMode: 'auto' });
+      expect(c.created[0].opts).toMatchObject({ permissionMode: 'auto' });
+      expect(c.ctx.storeTmuxSessionConfig).toHaveBeenCalledWith(
+        'proj',
+        os.homedir(),
+        true,
+        expect.objectContaining({ permissionMode: 'auto' })
+      );
+      expect(c.inputs).toEqual([['go', 'proj']]);
+      expect(c.sent[0]).toMatchObject({ success: true });
+    });
+
+    it('one-shot passes the flag', async () => {
+      const c = await spawn({ permissionMode: 'plan', oneShot: true });
+      expect(c.created[0].opts.command).toBe(
+        "/usr/local/bin/claude --permission-mode plan -p 'go'; exit"
+      );
+    });
+
+    it('omitted: Codex still starts with its own approvals', async () => {
+      const c = await spawn({ agent: 'codex' });
+      expect(c.created[0].opts.permissionMode).toBeUndefined();
+    });
+
+    it.each([
+      [{ permissionMode: 'auto; id' }],
+      [{ permissionMode: 'dontAsk', oneShot: true }],
+      [{ permissionMode: 'auto', agent: 'codex' }],
+    ])('refuses %j', async (over) => {
+      const c = await spawn(over);
+      expect(c.sent[0]).toMatchObject({ success: false, error: 'invalid_payload' });
+      expect(c.created).toEqual([]);
+    });
   });
 });

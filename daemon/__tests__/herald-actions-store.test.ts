@@ -144,7 +144,7 @@ describe('ActionManager', () => {
       meta: { choice: { index: 1, optionCount: 2, multiSelect: false, signature: 'sigA' } },
     });
     expect((await mgr.confirm(a.id)).status).toBe('sent');
-    expect(src.sendChoice).toHaveBeenCalledWith('companion', 1, 2, false);
+    expect(src.sendChoice).toHaveBeenCalledWith('companion', 1, 2, false, 'sigA');
   });
 
   it('answer_choice expires (does not send) when the prompt changed', async () => {

@@ -57,12 +57,12 @@ describe('InputInjector and the AskUserQuestion box', () => {
     expect(sent).toEqual([['2']]);
   });
 
-  it('reports choice_not_applied when the box does not react', async () => {
+  it('reports choice_unclear when the box does not react', async () => {
     mockTmux.mockImplementation((_cmd: string, args: string[]) =>
       args[0] === 'capture-pane' ? { status: 0, stdout: SINGLE } : { status: 0, stdout: '' }
     );
     const r = await injector.sendChoiceDetailed([1], 3, false, undefined, 't');
-    expect(r).toMatchObject({ ok: false, error: 'choice_not_applied' });
+    expect(r).toMatchObject({ ok: false, error: 'choice_unclear' });
   });
 
   it('navigate with no question box on screen is prompt_gone, nothing typed', async () => {
@@ -75,6 +75,33 @@ describe('InputInjector and the AskUserQuestion box', () => {
   it('refuses free text while the box is up', async () => {
     const r = await injector.sendInputDetailed('hello', 't');
     expect(r.ok).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it('expectAuq: the question closed or changed meanwhile, nothing typed', async () => {
+    screen = GONE;
+    const gone = await injector.sendChoiceDetailed([1], 3, false, undefined, 't', {
+      expectAuq: 'sig',
+    });
+    expect(gone).toMatchObject({ ok: false, error: 'prompt_gone' });
+    screen = SINGLE;
+    const changed = await injector.sendChoiceDetailed([1], 3, false, undefined, 't', {
+      expectAuq: 'sig',
+    });
+    expect(changed).toMatchObject({ ok: false, error: 'prompt_gone' });
+    expect(sent).toEqual([]);
+  });
+
+  it('a question that cannot be read takes neither a choice nor text', async () => {
+    screen = fs.readFileSync(
+      path.join(__dirname, 'fixtures', 'cc-contract', 'auq-cc2.1.357-scrolled-w60-s1.txt'),
+      'utf8'
+    );
+    expect(await injector.sendChoiceDetailed([0], 3, false, undefined, 't')).toMatchObject({
+      ok: false,
+      error: 'unsupported',
+    });
+    expect((await injector.sendInputDetailed('1', 't')).ok).toBe(false);
     expect(sent).toEqual([]);
   });
 });

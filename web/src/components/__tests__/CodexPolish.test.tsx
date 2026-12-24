@@ -45,15 +45,17 @@ describe('SettingsModal bypass row', () => {
       />
     );
     expect(screen.getByText(/started without approval prompts/)).toBeTruthy();
+    expect(screen.getByText('Bypass permissions')).toBeTruthy();
     const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
     const bypass = boxes[1];
     expect(bypass.checked).toBe(true);
     expect(bypass.disabled).toBe(true);
   });
 
-  it('Claude: the usual switch', () => {
+  it('Claude: the folder default, not this chat', () => {
     render(<SettingsModal {...base} bypassEnabled={false} onToggleBypass={() => {}} />);
-    expect(screen.getByText('Tools run without permission prompts')).toBeTruthy();
+    expect(screen.getByText('Folder default: bypass')).toBeTruthy();
+    expect(screen.getByText(/new sessions in this folder.*not this chat/)).toBeTruthy();
     expect((screen.getAllByRole('checkbox')[1] as HTMLInputElement).disabled).toBe(false);
   });
 });

@@ -27,6 +27,11 @@ jest.mock('fs', () => ({
   unlinkSync: jest.fn(),
 }));
 
+// Creating a session records its folder: never in the real ~/.companion.
+jest.mock('../src/project-dirs/recents', () => ({
+  getRecentDirsStore: () => ({ record: async () => undefined }),
+}));
+
 // ========================================
 // Mock setup
 // ========================================
@@ -154,7 +159,7 @@ function createMockTmux() {
     listSessions: jest.fn(async () => [...sessions]),
     capturePane: jest.fn().mockResolvedValue('$ '),
     getHomeDir: jest.fn().mockReturnValue('/home/test'),
-    sessionExists: jest.fn(async (name: string) => sessions.some(s => s.name === name)),
+    sessionExists: jest.fn(async (name: string) => sessions.some((s) => s.name === name)),
     createSession: jest.fn(async (name: string, dir: string) => {
       const session = {
         name,
@@ -167,7 +172,7 @@ function createMockTmux() {
       return { success: true, sessionName: name };
     }),
     killSession: jest.fn(async (name: string) => {
-      const idx = sessions.findIndex(s => s.name === name);
+      const idx = sessions.findIndex((s) => s.name === name);
       if (idx >= 0) {
         sessions.splice(idx, 1);
         return { success: true };
@@ -183,7 +188,7 @@ function createMockTmux() {
     // Helper for tests
     _sessions: sessions,
     _addSession: (s: any) => sessions.push(s),
-    _clearSessions: () => sessions.length = 0,
+    _clearSessions: () => (sessions.length = 0),
   } as any;
 }
 
@@ -208,7 +213,14 @@ const mockStore = {
   getUnreadCount: jest.fn().mockReturnValue(0),
   deleteNotification: jest.fn(),
   getEscalation: jest.fn().mockReturnValue({
-    events: { waiting_for_input: true, error_detected: true, session_completed: false, worker_waiting: true, worker_error: true, work_group_ready: true },
+    events: {
+      waiting_for_input: true,
+      error_detected: true,
+      session_completed: false,
+      worker_waiting: true,
+      worker_error: true,
+      work_group_ready: true,
+    },
     pushDelaySeconds: 300,
     rateLimitSeconds: 60,
     quietHours: { enabled: false, start: '22:00', end: '08:00' },
@@ -323,14 +335,18 @@ describe('Session Management', () => {
 
   describe('session creation', () => {
     it('should create a tmux session with given directory', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'create_tmux_session',
-        payload: { workingDir: '/home/test/my-project', startCli: false },
-        requestId: 'req-create-1',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'create_tmux_session',
+          payload: { workingDir: '/home/test/my-project', startCli: false },
+          requestId: 'req-create-1',
+        },
+        100
+      );
 
       expect(responses.length).toBeGreaterThanOrEqual(1);
-      const response = responses.find(r => r.requestId === 'req-create-1');
+      const response = responses.find((r) => r.requestId === 'req-create-1');
       expect(response).toBeDefined();
       expect(response.success).toBe(true);
 
@@ -342,21 +358,29 @@ describe('Session Management', () => {
     });
 
     it('should set new session as active injector target', async () => {
-      await sendAndWait(client, {
-        type: 'create_tmux_session',
-        payload: { workingDir: '/home/test/my-project', startCli: true },
-        requestId: 'req-create-2',
-      }, 100);
+      await sendAndWait(
+        client,
+        {
+          type: 'create_tmux_session',
+          payload: { workingDir: '/home/test/my-project', startCli: true },
+          requestId: 'req-create-2',
+        },
+        100
+      );
 
       expect(mockInjector.setActiveSession).toHaveBeenCalled();
     });
 
     it('should clear watcher active session after creation', async () => {
-      await sendAndWait(client, {
-        type: 'create_tmux_session',
-        payload: { workingDir: '/home/test/my-project', startCli: false },
-        requestId: 'req-create-3',
-      }, 100);
+      await sendAndWait(
+        client,
+        {
+          type: 'create_tmux_session',
+          payload: { workingDir: '/home/test/my-project', startCli: false },
+          requestId: 'req-create-3',
+        },
+        100
+      );
 
       // Should clear active session because new conversation doesn't exist yet
       expect(mockWatcher.clearActiveSession).toHaveBeenCalled();
@@ -380,13 +404,17 @@ describe('Session Management', () => {
     });
 
     it('should kill an existing tmux session', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'kill_tmux_session',
-        payload: { sessionName: 'companion-myproject-abc1' },
-        requestId: 'req-kill-1',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'kill_tmux_session',
+          payload: { sessionName: 'companion-myproject-abc1' },
+          requestId: 'req-kill-1',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-kill-1');
+      const response = responses.find((r) => r.requestId === 'req-kill-1');
       expect(response).toBeDefined();
       expect(response.success).toBe(true);
 
@@ -396,13 +424,17 @@ describe('Session Management', () => {
     });
 
     it('should handle killing non-existent session gracefully', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'kill_tmux_session',
-        payload: { sessionName: 'does-not-exist' },
-        requestId: 'req-kill-2',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'kill_tmux_session',
+          payload: { sessionName: 'does-not-exist' },
+          requestId: 'req-kill-2',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-kill-2');
+      const response = responses.find((r) => r.requestId === 'req-kill-2');
       expect(response).toBeDefined();
       // Should not crash
     });
@@ -412,14 +444,18 @@ describe('Session Management', () => {
       client.emit('message', JSON.stringify({ type: 'subscribe', requestId: 'sub-1' }));
       client.send.mockClear();
 
-      await sendAndWait(client, {
-        type: 'kill_tmux_session',
-        payload: { sessionName: 'companion-myproject-abc1' },
-        requestId: 'req-kill-3',
-      }, 100);
+      await sendAndWait(
+        client,
+        {
+          type: 'kill_tmux_session',
+          payload: { sessionName: 'companion-myproject-abc1' },
+          requestId: 'req-kill-3',
+        },
+        100
+      );
 
       const sent = client.send.mock.calls.map((c: any) => JSON.parse(c[0]));
-      const broadcast = sent.find(s => s.type === 'tmux_sessions_changed');
+      const broadcast = sent.find((s) => s.type === 'tmux_sessions_changed');
       expect(broadcast).toBeDefined();
       expect(broadcast.payload.action).toBe('killed');
     });
@@ -440,13 +476,17 @@ describe('Session Management', () => {
         workingDir: '/home/test/existing-project',
       });
 
-      const responses = await sendAndWait(client, {
-        type: 'switch_tmux_session',
-        payload: { sessionName: 'user-session' },
-        requestId: 'req-adopt-1',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'switch_tmux_session',
+          payload: { sessionName: 'user-session' },
+          requestId: 'req-adopt-1',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-adopt-1');
+      const response = responses.find((r) => r.requestId === 'req-adopt-1');
       expect(response).toBeDefined();
       expect(response.success).toBe(true);
 
@@ -463,11 +503,15 @@ describe('Session Management', () => {
         workingDir: '/home/test/existing-project',
       });
 
-      await sendAndWait(client, {
-        type: 'switch_tmux_session',
-        payload: { sessionName: 'user-session' },
-        requestId: 'req-adopt-2',
-      }, 100);
+      await sendAndWait(
+        client,
+        {
+          type: 'switch_tmux_session',
+          payload: { sessionName: 'user-session' },
+          requestId: 'req-adopt-2',
+        },
+        100
+      );
 
       expect(mockInjector.setActiveSession).toHaveBeenCalledWith('user-session');
     });
@@ -499,25 +543,33 @@ describe('Session Management', () => {
     });
 
     it('should switch to session by UUID', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'switch_session',
-        payload: { sessionId: UUID_1 },
-        requestId: 'req-switch-1',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'switch_session',
+          payload: { sessionId: UUID_1 },
+          requestId: 'req-switch-1',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-switch-1');
+      const response = responses.find((r) => r.requestId === 'req-switch-1');
       expect(response.success).toBe(true);
       expect(response.payload?.sessionId).toBe(UUID_1);
     });
 
     it('should handle switching to non-existent session gracefully', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'switch_session',
-        payload: { sessionId: 'non-existent' },
-        requestId: 'req-switch-2',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'switch_session',
+          payload: { sessionId: 'non-existent' },
+          requestId: 'req-switch-2',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-switch-2');
+      const response = responses.find((r) => r.requestId === 'req-switch-2');
       // handleSwitchSession succeeds but can't resolve a tmux session
       expect(response.success).toBe(true);
       expect(response.payload?.sessionId).toBe('non-existent');
@@ -528,11 +580,15 @@ describe('Session Management', () => {
       await sendAndWait(client, { type: 'subscribe', requestId: 'sub-1' }, 50);
 
       // Then switch
-      await sendAndWait(client, {
-        type: 'switch_session',
-        payload: { sessionId: UUID_2 },
-        requestId: 'req-switch-3',
-      }, 100);
+      await sendAndWait(
+        client,
+        {
+          type: 'switch_session',
+          payload: { sessionId: UUID_2 },
+          requestId: 'req-switch-3',
+        },
+        100
+      );
 
       // Client should now be subscribed to UUID_2
       const clients = (handler as any).clients;
@@ -553,11 +609,15 @@ describe('Session Management', () => {
         workingDir: '/home/test/project-a',
       });
 
-      await sendAndWait(client, {
-        type: 'switch_session',
-        payload: { sessionId: UUID_1 },
-        requestId: 'req-switch-4',
-      }, 100);
+      await sendAndWait(
+        client,
+        {
+          type: 'switch_session',
+          payload: { sessionId: UUID_1 },
+          requestId: 'req-switch-4',
+        },
+        100
+      );
 
       // Should set the matching tmux session as active injector target
       expect(mockInjector.setActiveSession).toHaveBeenCalledWith('companion-project-a-xyz1');
@@ -604,11 +664,15 @@ describe('Session Management', () => {
     });
 
     it('should route input to correct tmux session via sessionId', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'send_input',
-        payload: { input: 'hello world', sessionId: UUID_1 },
-        requestId: 'req-input-1',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'send_input',
+          payload: { input: 'hello world', sessionId: UUID_1 },
+          requestId: 'req-input-1',
+        },
+        100
+      );
 
       // Should send to the tmux session matching project-a
       expect(mockInjector.sendInput).toHaveBeenCalledWith(
@@ -620,27 +684,32 @@ describe('Session Management', () => {
     it('should fall back to active session when no sessionId', async () => {
       mockInjector.getActiveSession.mockReturnValue('companion-default');
 
-      const responses = await sendAndWait(client, {
-        type: 'send_input',
-        payload: { input: 'hello' },
-        requestId: 'req-input-2',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'send_input',
+          payload: { input: 'hello' },
+          requestId: 'req-input-2',
+        },
+        100
+      );
 
       // Should use the active session from injector
-      expect(mockInjector.sendInput).toHaveBeenCalledWith(
-        'hello',
-        'companion-default'
-      );
+      expect(mockInjector.sendInput).toHaveBeenCalledWith('hello', 'companion-default');
     });
 
     it('should reject empty input', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'send_input',
-        payload: { input: '' },
-        requestId: 'req-input-3',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'send_input',
+          payload: { input: '' },
+          requestId: 'req-input-3',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-input-3');
+      const response = responses.find((r) => r.requestId === 'req-input-3');
       expect(response.success).toBe(false);
       expect(response.error).toContain('Missing input');
     });
@@ -672,12 +741,16 @@ describe('Session Management', () => {
     });
 
     it('should return server summary with session list', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'get_server_summary',
-        requestId: 'req-summary-1',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'get_server_summary',
+          requestId: 'req-summary-1',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-summary-1');
+      const response = responses.find((r) => r.requestId === 'req-summary-1');
       expect(response).toBeDefined();
       expect(response.success).toBe(true);
       expect(response.payload.sessions).toBeDefined();
@@ -694,12 +767,16 @@ describe('Session Management', () => {
         workingDir: '/home/test/project-a',
       });
 
-      const responses = await sendAndWait(client, {
-        type: 'get_server_summary',
-        requestId: 'req-summary-2',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'get_server_summary',
+          requestId: 'req-summary-2',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-summary-2');
+      const response = responses.find((r) => r.requestId === 'req-summary-2');
       const sessions = response.payload.sessions;
       for (const session of sessions) {
         expect(session.projectPath).toBeDefined();
@@ -728,12 +805,16 @@ describe('Session Management', () => {
         workingDir: '/home/test/other-project',
       });
 
-      const responses = await sendAndWait(client, {
-        type: 'list_tmux_sessions',
-        requestId: 'req-list-1',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'list_tmux_sessions',
+          requestId: 'req-list-1',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-list-1');
+      const response = responses.find((r) => r.requestId === 'req-list-1');
       expect(response.success).toBe(true);
       expect(response.payload.sessions.length).toBe(2);
 
@@ -744,12 +825,16 @@ describe('Session Management', () => {
     });
 
     it('should return empty list when no tmux sessions', async () => {
-      const responses = await sendAndWait(client, {
-        type: 'list_tmux_sessions',
-        requestId: 'req-list-2',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'list_tmux_sessions',
+          requestId: 'req-list-2',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-list-2');
+      const response = responses.find((r) => r.requestId === 'req-list-2');
       expect(response.success).toBe(true);
       expect(response.payload.sessions.length).toBe(0);
     });
@@ -763,13 +848,17 @@ describe('Session Management', () => {
     it('should capture terminal output from tmux session', async () => {
       mockTmux.capturePane.mockResolvedValue('$ ls\nfoo.txt\nbar.txt\n$ ');
 
-      const responses = await sendAndWait(client, {
-        type: 'get_terminal_output',
-        payload: { sessionName: 'companion-project', lines: 50 },
-        requestId: 'req-term-1',
-      }, 100);
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'get_terminal_output',
+          payload: { sessionName: 'companion-project', lines: 50 },
+          requestId: 'req-term-1',
+        },
+        100
+      );
 
-      const response = responses.find(r => r.requestId === 'req-term-1');
+      const response = responses.find((r) => r.requestId === 'req-term-1');
       expect(response.success).toBe(true);
       expect(response.payload.output).toContain('foo.txt');
     });
@@ -777,18 +866,18 @@ describe('Session Management', () => {
     it('should support offset for terminal pagination', async () => {
       mockTmux.capturePane.mockResolvedValue('old output line 1\nold output line 2');
 
-      const responses = await sendAndWait(client, {
-        type: 'get_terminal_output',
-        payload: { sessionName: 'companion-project', lines: 50, offset: 100 },
-        requestId: 'req-term-2',
-      }, 100);
-
-      // Should pass offset to capturePane
-      expect(mockTmux.capturePane).toHaveBeenCalledWith(
-        'companion-project',
-        50,
+      const responses = await sendAndWait(
+        client,
+        {
+          type: 'get_terminal_output',
+          payload: { sessionName: 'companion-project', lines: 50, offset: 100 },
+          requestId: 'req-term-2',
+        },
         100
       );
+
+      // Should pass offset to capturePane
+      expect(mockTmux.capturePane).toHaveBeenCalledWith('companion-project', 50, 100);
     });
   });
 
@@ -816,19 +905,27 @@ describe('Session Management', () => {
 
       // Client 1 subscribes to session 1
       await sendAndWait(client, { type: 'subscribe', requestId: 'sub-1' }, 50);
-      await sendAndWait(client, {
-        type: 'switch_session',
-        payload: { sessionId: UUID_1 },
-        requestId: 'sw-1',
-      }, 50);
+      await sendAndWait(
+        client,
+        {
+          type: 'switch_session',
+          payload: { sessionId: UUID_1 },
+          requestId: 'sw-1',
+        },
+        50
+      );
 
       // Client 2 subscribes to session 2
       await sendAndWait(client2, { type: 'subscribe', requestId: 'sub-2' }, 50);
-      await sendAndWait(client2, {
-        type: 'switch_session',
-        payload: { sessionId: UUID_2 },
-        requestId: 'sw-2',
-      }, 50);
+      await sendAndWait(
+        client2,
+        {
+          type: 'switch_session',
+          payload: { sessionId: UUID_2 },
+          requestId: 'sw-2',
+        },
+        50
+      );
 
       // Both clients should have different subscribed sessions
       const clients = (handler as any).clients;
@@ -871,7 +968,7 @@ describe('Session Management', () => {
       });
 
       const sent = client.send.mock.calls.map((c: any) => JSON.parse(c[0]));
-      const statusChange = sent.find(s => s.type === 'status_change');
+      const statusChange = sent.find((s) => s.type === 'status_change');
       expect(statusChange).toBeDefined();
       expect(statusChange.payload.isWaitingForInput).toBe(true);
     });
@@ -898,11 +995,15 @@ describe('Session Management', () => {
     it('should acknowledge session on send_input', async () => {
       mockWatcher.getActiveSessionId.mockReturnValue('active-session-id');
 
-      await sendAndWait(client, {
-        type: 'send_input',
-        payload: { input: 'yes' },
-        requestId: 'req-ack-1',
-      }, 100);
+      await sendAndWait(
+        client,
+        {
+          type: 'send_input',
+          payload: { input: 'yes' },
+          requestId: 'req-ack-1',
+        },
+        100
+      );
 
       // Escalation should be acknowledged for the active session
       // (The actual escalation module is mocked, but we verify the flow)
@@ -916,11 +1017,15 @@ describe('Session Management', () => {
         path: `/home/test/.claude/projects/-home-test-project/${UUID}.jsonl`,
       });
 
-      await sendAndWait(client, {
-        type: 'switch_session',
-        payload: { sessionId: UUID },
-        requestId: 'req-ack-2',
-      }, 100);
+      await sendAndWait(
+        client,
+        {
+          type: 'switch_session',
+          payload: { sessionId: UUID },
+          requestId: 'req-ack-2',
+        },
+        100
+      );
 
       // Flow verified by not crashing - escalation module handles the rest
     });

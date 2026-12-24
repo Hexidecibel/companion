@@ -57,6 +57,7 @@ const mockInjector = {
       ? { ok: true }
       : { ok: false, reason: 'tmux_error', code: 'send_failed', message: 'Failed' }
   ),
+  sendTerminalTextDetailed: jest.fn().mockResolvedValue({ ok: true }),
   getActiveSession: jest.fn().mockReturnValue('claude'),
   setActiveSession: jest.fn(),
   checkSessionExists: jest.fn().mockResolvedValue(true),
@@ -124,6 +125,13 @@ const mockConfig: DaemonConfig = {
   autoApproveTools: [],
   git: true,
 };
+
+// Never the real ~/.companion/tmux-sessions.json: a noted footer saves the mode.
+beforeAll(() => {
+  const proto = WebSocketHandler.prototype as any;
+  jest.spyOn(proto, 'loadTmuxSessionConfigs').mockImplementation(() => undefined);
+  jest.spyOn(proto, 'saveTmuxSessionConfigs').mockImplementation(() => undefined);
+});
 
 describe('WebSocketHandler', () => {
   let handler: WebSocketHandler;
@@ -447,6 +455,7 @@ describe('WebSocketHandler', () => {
     let tmuxWss: MockWebSocketServer;
 
     beforeEach(() => {
+      mockInjector.sendTerminalTextDetailed.mockClear();
       mockTmux = {
         sendKeys: jest.fn().mockResolvedValue(true),
         sendRawKeys: jest.fn().mockResolvedValue(true),
@@ -481,7 +490,7 @@ describe('WebSocketHandler', () => {
       authenticatedClient.send.mockClear();
     });
 
-    it('should send text and Enter to tmux', async () => {
+    it('should send the text through the injector', async () => {
       authenticatedClient.emit(
         'message',
         JSON.stringify({
@@ -493,15 +502,19 @@ describe('WebSocketHandler', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(mockTmux.sendKeys).toHaveBeenCalledWith('claude', 'ls -la');
-      expect(mockTmux.sendRawKeys).toHaveBeenCalledWith('claude', ['Enter']);
+      expect(mockInjector.sendTerminalTextDetailed).toHaveBeenCalledWith('ls -la', 'claude');
       expect(authenticatedClient.send).toHaveBeenCalledWith(
         expect.stringContaining('"success":true')
       );
     });
 
-    it('should not send Enter if sendKeys fails', async () => {
-      mockTmux.sendKeys.mockResolvedValue(false);
+    it('should say why the text was refused', async () => {
+      mockInjector.sendTerminalTextDetailed.mockResolvedValueOnce({
+        ok: false,
+        reason: 'choice',
+        code: 'prompt_waiting',
+        message: 'Not sent: why',
+      });
 
       authenticatedClient.emit(
         'message',
@@ -514,8 +527,9 @@ describe('WebSocketHandler', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(mockTmux.sendKeys).toHaveBeenCalledWith('claude', 'echo hello');
-      expect(mockTmux.sendRawKeys).not.toHaveBeenCalled();
+      expect(authenticatedClient.send).toHaveBeenCalledWith(
+        expect.stringContaining('"payload":{"message":"Not sent: why"}')
+      );
       expect(authenticatedClient.send).toHaveBeenCalledWith(
         expect.stringContaining('"success":false')
       );
@@ -533,7 +547,7 @@ describe('WebSocketHandler', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(mockTmux.sendKeys).not.toHaveBeenCalled();
+      expect(mockInjector.sendTerminalTextDetailed).not.toHaveBeenCalled();
       expect(authenticatedClient.send).toHaveBeenCalledWith(
         expect.stringContaining('Missing sessionName or text')
       );
@@ -551,7 +565,7 @@ describe('WebSocketHandler', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(mockTmux.sendKeys).not.toHaveBeenCalled();
+      expect(mockInjector.sendTerminalTextDetailed).not.toHaveBeenCalled();
       expect(authenticatedClient.send).toHaveBeenCalledWith(
         expect.stringContaining('Missing sessionName or text')
       );
@@ -569,11 +583,10 @@ describe('WebSocketHandler', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(mockTmux.sendKeys).toHaveBeenCalledWith(
-        'claude',
-        'echo "hello world!" | grep -i \'hello\''
+      expect(mockInjector.sendTerminalTextDetailed).toHaveBeenCalledWith(
+        'echo "hello world!" | grep -i \'hello\'',
+        'claude'
       );
-      expect(mockTmux.sendRawKeys).toHaveBeenCalledWith('claude', ['Enter']);
     });
   });
 
@@ -889,6 +902,22 @@ describe('WebSocketHandler', () => {
         );
       });
 
+      it('a turn the user stopped is no news, and settles what it was asking', () => {
+        const escalation = (handler as any).escalation;
+        const esc = jest.spyOn(escalation, 'handleEvent');
+        const ack = jest.spyOn(escalation, 'acknowledgeSession');
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'done',
+          prompt: null,
+          episodeKey: 'msg:m9',
+          lastText: 'I will delete it.',
+          stoppedByUser: true,
+        }));
+        (handler as any).handleStatusChange({ sessionId: 'w', isWaitingForInput: true });
+        expect(esc).not.toHaveBeenCalled();
+        expect(ack).toHaveBeenCalledWith('w');
+      });
+
       it('a pane-only approval box needs you', () => {
         const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
         mockWatcher.attentionFor = jest.fn(() => ({
@@ -927,7 +956,119 @@ describe('WebSocketHandler', () => {
         );
       });
 
-      it('a transcript-only approval in a bypass-permissions session is not a wait', () => {
+      it('permission mode: old records lose to a launch, a footer is saved, one in a box is not', () => {
+        const h = handler as any;
+        const T = Date.now();
+        mockWatcher.transcriptPermissionModeFor = jest.fn(() => ({
+          mode: 'manual',
+          seq: 3,
+          at: T - 60_000,
+        }));
+        h.storeTmuxSessionConfig('pm', '/x', true, { permissionMode: 'bypassPermissions' });
+        expect(h.permissionMode.stateFor('pm')).toEqual({
+          mode: 'bypassPermissions',
+          source: 'launch',
+        });
+        const R = '─'.repeat(60);
+        const pane = (mode: string) => ['● ok', R, '❯ ', R, `  ⏸ ${mode} on`].join('\n');
+        h.backgroundWork.noteCapture('pm', pane('plan mode'));
+        expect(h.tmuxSessionConfigs.get('pm')).toMatchObject({
+          permissionMode: 'plan',
+          launchPermissionMode: 'bypassPermissions',
+        });
+        mockWatcher.agentFor = jest.fn(() => ({
+          id: 'claude',
+          terminal: { detectActiveChoicePrompt: () => ({ question: 'q', options: [] }) },
+        }));
+        h.backgroundWork.noteCapture('pm', pane('manual mode'));
+        expect(h.tmuxSessionConfigs.get('pm').permissionMode).toBe('plan');
+        const at = h.tmuxSessionConfigs.get('pm').permissionModeAt;
+        h.storeTmuxSessionConfig('pm', '/x', true, { permissionMode: 'plan', sameProcess: true });
+        expect(h.tmuxSessionConfigs.get('pm').permissionModeAt).toBe(at);
+        h.tmuxSessionConfigs.delete('pm');
+        delete mockWatcher.agentFor;
+        delete mockWatcher.transcriptPermissionModeFor;
+      });
+
+      it.each([
+        [{ command: 'rm -rf x' }, 'Confirm: rm -rf x. Sure?'],
+        [{ openTerminal: true }, 'Open terminal to answer: auto mode blocked a command'],
+      ])("auto mode's confirmation %j is pushed at once", (auto, content) => {
+        const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+        mockWatcher.onScreenChoiceFor = jest.fn(() => ({ question: 'Sure?', options: [] }));
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'needs_you',
+          prompt: {
+            kind: 'approval',
+            question: 'Sure?',
+            options: [],
+            signature: 'am',
+            autoConfirm: { signature: 'am', ...auto },
+          },
+          episodeKey: 'prompt:am',
+        }));
+        (handler as any).escalateWaiting('w', undefined, undefined);
+        expect(esc).toHaveBeenCalledWith(
+          expect.objectContaining({ eventType: 'needs_input', immediate: true, content })
+        );
+      });
+
+      it.each([
+        [
+          { autoConfirm: { signature: 'x', openTerminal: true, source: 'question' } },
+          'Open terminal to answer: Claude is asking a question',
+        ],
+        [
+          { autoConfirm: { signature: 'x', openTerminal: true, source: 'approval' } },
+          'Open terminal to answer: Claude asks for your approval',
+        ],
+        [
+          { approval: { title: 'Bash command', detail: 'Clean up', command: 'rm -rf x' } },
+          'Approve? Bash command: rm -rf x',
+        ],
+        [
+          { approval: { title: 'Edit file', detail: 'src/a.ts', command: '1 -a' } },
+          'Approve? Edit file: src/a.ts',
+        ],
+      ])('a box seen only on the pane %j is pushed, saying what it is', (over, content) => {
+        const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+        mockWatcher.onScreenChoiceFor = jest.fn(() => ({ question: 'Go?', options: [] }));
+        mockWatcher.attentionFor = jest.fn(() => ({
+          attention: 'needs_you',
+          prompt: { kind: 'approval', question: 'Go?', options: [], signature: 'x', ...over },
+          episodeKey: 'prompt:x',
+        }));
+        (handler as any).escalateWaiting('w', undefined, undefined);
+        expect(esc).toHaveBeenCalledWith(
+          expect.objectContaining({ eventType: 'needs_input', content, episodeKey: 'prompt:x' })
+        );
+        // These do not run out: the usual grace delay.
+        expect((esc.mock.calls[0][0] as any).immediate).toBeUndefined();
+      });
+
+      it('a push held by the rate limit goes out only while its prompt is up', async () => {
+        const open = (keys: string[]) => (handler as any).promptStillOpen('w', new Set(keys));
+        const up = (episodeKey: string, attention = 'needs_you') =>
+          (mockWatcher.attentionFor = jest.fn(() => ({ attention, prompt: null, episodeKey })));
+        const capture = jest.spyOn(handler as any, 'capturePaneNoted').mockResolvedValue('pane');
+        mockWatcher.transcriptPromptSignatureFor = jest.fn(() => 'early');
+        up('prompt:b');
+        expect(await open(['prompt:b'])).toBe(true);
+        expect(await open(['prompt:a'])).toBe(false);
+        // Alerted from the transcript, before its box was drawn.
+        expect(await open(['prompt:early'])).toBe(true);
+        delete mockWatcher.transcriptPromptSignatureFor;
+        // A question in plain text.
+        expect(await open(['msg:1'])).toBe(true);
+        up('msg:2', 'done');
+        expect(await open(['msg:1'])).toBe(false);
+        // A screen that cannot be read is no reason to stay silent.
+        capture.mockResolvedValue('');
+        expect(await open(['prompt:a'])).toBe(true);
+        capture.mockRestore();
+      });
+
+      it('a transcript-only approval in a bypass-permissions session is not a wait', async () => {
         const esc = jest.spyOn((handler as any).escalation, 'handleEvent');
         (handler as any).tmuxSessionConfigs.set('bp', {
           name: 'bp',
@@ -942,8 +1083,13 @@ describe('WebSocketHandler', () => {
           prompt: { kind: 'approval', question: 'Bash: npm test', options: [], signature: 'a1' },
           episodeKey: 'prompt:a1',
         }));
+        // Launch config only: one look at the pane first, which may show another mode.
+        mockInjector.captureTmuxPane = jest.fn().mockResolvedValue('');
         (handler as any).handleStatusChange({ sessionId: 'bp', isWaitingForInput: true });
+        await new Promise((r) => setImmediate(r));
+        expect(mockInjector.captureTmuxPane).toHaveBeenCalledTimes(1);
         expect(esc).not.toHaveBeenCalled();
+        delete mockInjector.captureTmuxPane;
         (handler as any).tmuxSessionConfigs.delete('bp');
       });
 
@@ -970,6 +1116,124 @@ describe('WebSocketHandler', () => {
         await new Promise((r) => setImmediate(r));
         expect(esc).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'needs_input' }));
         delete mockInjector.captureTmuxPane;
+      });
+
+      describe('auto mode (live pane)', () => {
+        const RULE = '─'.repeat(40);
+        const AUTO = ['● x', RULE, '❯ ', RULE, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\n');
+        const BOX = ['Bash command', 'Do you want to proceed?', '❯ 1. Yes', '  2. No'].join('\n');
+        const tick = () => new Promise((r) => setImmediate(r));
+        let pane: string;
+        let esc: jest.SpyInstance;
+        let now: jest.SpyInstance;
+        let t: number;
+
+        beforeEach(() => {
+          t = 1_800_000_000_000;
+          now = jest.spyOn(Date, 'now').mockImplementation(() => t);
+          esc = jest.spyOn((handler as any).escalation, 'handleEvent');
+          pane = AUTO;
+          let seen = '';
+          mockInjector.captureTmuxPane = jest.fn(async () => (seen = pane));
+          const { defaultAgent } = jest.requireActual('../src/agents');
+          mockWatcher.agentFor = jest.fn(() => defaultAgent());
+          const messages = [
+            {
+              id: 'm',
+              type: 'assistant',
+              content: '',
+              timestamp: t - 3000,
+              toolCalls: [{ id: 't', name: 'Bash', input: {}, status: 'pending' }],
+            },
+          ];
+          const bg = (handler as any).backgroundWork;
+          bg.now = () => t;
+          mockWatcher.sessionOverlay = jest.fn((id: string, w: boolean, act?: string) =>
+            bg.overlay(id, w, messages, act)
+          );
+          mockWatcher.getStatus.mockReturnValue({ isWaitingForInput: true });
+          mockWatcher.getClientStatus = jest.fn((id: string) => ({
+            isWaitingForInput: bg.overlay(id, true, messages).waiting,
+          }));
+          mockWatcher.onScreenChoiceFor = jest.fn(() => (seen === BOX ? { options: [] } : null));
+          mockWatcher.attentionFor = jest.fn(() => ({
+            attention: 'needs_you',
+            prompt: { kind: 'approval', question: 'Bash: make', options: [], signature: 'a3' },
+            episodeKey: 'prompt:a3',
+          }));
+        });
+        afterEach(() => {
+          clearInterval((handler as any).deferredIdleTimer);
+          now.mockRestore();
+          delete mockInjector.captureTmuxPane;
+          delete mockWatcher.agentFor;
+          delete mockWatcher.sessionOverlay;
+          mockWatcher.getStatus.mockReturnValue({
+            isRunning: true,
+            isWaitingForInput: false,
+            lastActivity: Date.now(),
+          });
+        });
+        const wait = () =>
+          (handler as any).handleStatusChange({ sessionId: 'au', isWaitingForInput: true });
+
+        it('no box: running, not an alert; a box that comes later alerts', async () => {
+          wait();
+          await tick();
+          expect(esc).not.toHaveBeenCalled();
+          t += 5000;
+          handler.releaseDeferredIdle(); // re-captures
+          await tick();
+          expect(mockInjector.captureTmuxPane).toHaveBeenCalledTimes(2);
+          expect(esc).not.toHaveBeenCalled();
+          pane = BOX;
+          t += 5000;
+          handler.releaseDeferredIdle();
+          await tick();
+          handler.releaseDeferredIdle();
+          expect(esc).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'needs_input' }));
+        });
+
+        it('a footer read before the tool started is not trusted', async () => {
+          t -= 10_000;
+          (handler as any).backgroundWork.noteCapture('au', AUTO);
+          t += 10_000;
+          pane = BOX;
+          wait();
+          await tick();
+          expect(mockInjector.captureTmuxPane).toHaveBeenCalledTimes(1);
+          expect(esc).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'needs_input' }));
+        });
+
+        it('a box only another capture saw still alerts', async () => {
+          wait();
+          await tick();
+          mockWatcher.onScreenChoiceFor = jest.fn(() => ({ options: [] }));
+          handler.releaseDeferredIdle();
+          expect(esc).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'needs_input' }));
+        });
+
+        it('an unreadable pane alerts', async () => {
+          pane = '';
+          wait();
+          await tick();
+          expect(esc).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'needs_input' }));
+        });
+
+        it('the live mode beats the launch mode: launched in bypass, now asking', async () => {
+          (handler as any).tmuxSessionConfigs.set('au', {
+            name: 'au',
+            workingDir: '/x',
+            startCli: true,
+            lastUsed: 1,
+            permissionMode: 'bypassPermissions',
+          });
+          pane = AUTO.replace('⏵⏵ auto mode', '⏸ manual mode');
+          wait();
+          await tick();
+          expect(esc).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'needs_input' }));
+          (handler as any).tmuxSessionConfigs.delete('au');
+        });
       });
     });
   });

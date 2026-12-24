@@ -1,0 +1,44 @@
+  [38;5;248m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+   [38;5;248mHere is Claude's plan:[39m
+
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;239m   [1m[39mContext[0m
+
+   You asked for a file [38;5;153mp.txt [39mcontaining "ok" in the working directory.
+
+   [1mSteps[0m
+
+   1. Create [38;5;153m/tmp/claude-1000/s/136951536597/scratchpad/rev3/w/plan-w120/p.txt [39mwith the Write tool (if it already
+      exists, read it first).
+   2. Set its content to [38;5;153mok[39m.
+   3. Verify by reading the file back and confirming it contains [38;5;153mok[39m.
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;239m  [38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+   [38;5;153m❯ [38;5;248m1. [38;5;153mYes, and use auto mode[39m
+     [38;5;248m2. [39mYes, manually approve edits
+     [38;5;248m3. Tell Claude what to change[39m
+        [38;5;248mshift+tab to approve with this feedback[39m
+
+   [38;5;248mctrl+g to edit in Vim · …lan-do-not-explore-zany-liskov-of-7901947b-1375-4b9a-9503-8544fde2fe08.md · esc to cancel[39m

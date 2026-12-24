@@ -65,6 +65,7 @@ describe('InputInjector with a Codex pane', () => {
     mockTmux.mockReset();
     mockStdin.length = 0;
     mockTmux.mockImplementation((args: string[]) => {
+      if (args[0] === 'send-keys' && /^\d$/.test(args[3])) pane = IDLE; // the box leaves
       if (args[0] === 'capture-pane') return { status: 0, stdout: pane };
       if (args[0] === 'list-clients') return { status: 0, stdout: '' };
       return { status: 0, stdout: '' };

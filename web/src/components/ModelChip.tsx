@@ -43,7 +43,17 @@ export function ModelChip({ serverId, sessionId, model, auth, className }: Model
           void m.loadOptions();
         }}
       >
-        <span className="session-model-chip-text">{modelChipText(m.state)}</span>
+        <span className="session-model-chip-text">
+          {m.state?.effort ? (
+            <>
+              <span className="session-model-chip-part">{m.state.label}</span>
+              <span className="session-model-chip-sep"> · </span>
+              <span className="session-model-chip-part">{m.state.effort}</span>
+            </>
+          ) : (
+            modelChipText(m.state)
+          )}
+        </span>
         {pending && <span className="session-model-chip-dot" aria-hidden="true" />}
       </button>
       {open && (

@@ -1,0 +1,23 @@
+{
+  "screen": "question",
+  "header": "Venue",
+  "question": "Where should we meet?",
+  "multiSelect": false,
+  "options": [
+    {
+      "label": "Office",
+      "description": "Third floor."
+    },
+    {
+      "label": "Cafe",
+      "description": "Around the corner."
+    }
+  ],
+  "otherText": "At the big table by the window on the second floor of the old library, not before 10, and please bring 2 spare chargers for everybody who forgot theirs",
+  "tabs": [
+    "Venue",
+    "Extras"
+  ],
+  "activeTab": 0,
+  "hasOther": true
+}

@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useConversation } from '../hooks/useConversation';
-import { sendChoice, type ChoiceData } from '../services/sendChoice';
+import { useAnswerChoice } from '../hooks/useAnswerChoice';
 import { WaitingIndicator } from './WaitingIndicator';
 import { MessageList } from './MessageList';
 import { InputBar } from './InputBar';
@@ -28,8 +28,10 @@ export function ConciergeView({ serverId, sessionId, onBack }: ConciergeViewProp
     hasMore,
     error,
     sendInput,
+    sendError,
     cancelMessage,
     loadMore,
+    refresh,
   } = useConversation(serverId, sessionId);
 
   const handleSend = useCallback(
@@ -42,11 +44,12 @@ export function ConciergeView({ serverId, sessionId, onBack }: ConciergeViewProp
     [sendInput],
   );
 
-  const handleSelectChoice = useCallback(
-    async (choice: ChoiceData): Promise<boolean> =>
-      // Mirror SessionView: choices go through the dedicated send_choice request.
-      (await sendChoice(choice, { serverId, sessionId })).ok,
-    [serverId, sessionId],
+  // Mirror SessionView: choices go through the dedicated send_choice request.
+  const { answer: handleSelectChoice, notice: choiceNotice } = useAnswerChoice(
+    serverId,
+    sessionId,
+    undefined,
+    refresh,
   );
 
   const handleCancelMessage = useCallback(
@@ -92,9 +95,9 @@ export function ConciergeView({ serverId, sessionId, onBack }: ConciergeViewProp
         </div>
       </div>
 
-      {error && (
-        <div style={{ color: '#ef4444', padding: '8px 12px', fontSize: 13 }}>
-          {error}
+      {(error || choiceNotice || sendError) && (
+        <div role="alert" style={{ color: '#ef4444', padding: '8px 12px', fontSize: 13 }}>
+          {error || choiceNotice || sendError}
         </div>
       )}
 

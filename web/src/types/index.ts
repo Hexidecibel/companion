@@ -1,6 +1,7 @@
 import type { SubagentStatus, SubagentSummary } from './subagents';
 import type { SessionThreadInfo } from './threads';
 import type { SessionModelState } from './model';
+import type { PermissionModeState } from './permissionMode';
 import type { SessionAuth } from './profiles';
 export interface Server {
   id: string;
@@ -72,6 +73,34 @@ export interface TerminalChoicePrompt {
   /** True when the selector is a multi-select (checkbox) list, e.g. an
    *  AskUserQuestion multiSelect question. */
   multiSelect?: boolean;
+  kind?: 'trust';
+  approval?: ApprovalBox;
+  /** Looks like the request right before it, but is another one: the card says so. */
+  newRequest?: boolean;
+  /** Which prompt it is (send_choice.expectSignature); absent from an older daemon. */
+  signature?: string;
+}
+
+/** What a permission box asks about, as on screen (line breaks of a wrap included). */
+export interface ApprovalBox {
+  /** "Bash command", "Edit file", "Tool use", ... Absent when unreadable. */
+  title?: string;
+  /** Between the title and the command: a file's path, a description. */
+  detail?: string;
+  /** The command, diff or plan; for an MCP tool or a web fetch the whole request. */
+  command?: string;
+  /** Not all of `command` is here: too long to send, or a plan longer than its box. */
+  clipped?: boolean;
+  /** The box is taller than the terminal: this many of its lines, from the top, are not on screen. */
+  hiddenLines?: number;
+  /** `command` is all of it, from the only pending tool call, whose text fits what is on screen. */
+  fromCall?: boolean;
+  /** Claude Code's remark on the request ("... can't be checked before it runs"). */
+  note?: string;
+  /** Answers of this box that need typing: only offered in the terminal. */
+  terminalOnly?: string[];
+  /** Recognized by its wording, but not readable: no options, only the terminal answers it. */
+  unreadable?: true;
 }
 
 export interface Question {
@@ -81,12 +110,41 @@ export interface Question {
   multiSelect: boolean;
   /** 'trust': an agent's start-up prompt; option 0 = yes, 1 = no, first line of question = title. */
   kind?: 'trust';
+  /** Looks like the request right before it, but is another one: the card says so. */
+  newRequest?: boolean;
+  /** An ordinary live box: its signature (send_choice.expectSignature). */
+  promptSignature?: string;
   /**
    * Claude Code's AskUserQuestion picker as on screen right now (live card):
    * which question of how many, the review screen, what is already checked or
    * typed. Echo `signature` back in send_choice.expectSignature.
    */
   live?: LiveAuqState;
+  /** Auto mode asks for confirmation (countdown, dangerous rm): answered by label. */
+  autoConfirm?: AutoConfirmState;
+  /** An ordinary permission box: what is being approved. */
+  approval?: ApprovalBox;
+  /** Free text may answer it (absent: it may not). */
+  allowOther?: boolean;
+}
+
+/** Claude Code's "Run anyway?" banner: only the terminal answers it, and it blocks nothing. */
+export interface RunAnywayNotice {
+  /** As on screen, line breaks of a wrap included. */
+  command: string;
+}
+
+/** Auto mode's confirmation box in the terminal. */
+export interface AutoConfirmState {
+  /** PendingPrompt signature of the box on screen (send_choice.expectSignature). */
+  signature: string;
+  command?: string;
+  /** Claude Code blocks the request by itself then (ms epoch). */
+  expiresAt?: number;
+  /** The app cannot answer it: "Open terminal to answer". */
+  openTerminal?: boolean;
+  /** An unreadable box that is not auto mode's: a question, or an ordinary approval. */
+  source?: 'question' | 'approval';
 }
 
 /** The live AskUserQuestion picker, for the chat card (get_highlights). */
@@ -126,6 +184,15 @@ export interface ToolCall {
   completedAt?: number;
   /** The tool_result was flagged is_error (non-zero exit, tool error). Status is then 'error'. */
   isError?: boolean;
+  /** Auto mode refused the action. */
+  blocked?: ToolBlock;
+}
+
+/** Claude Code's auto mode refused the action (transcript toolDenialKind). */
+export interface ToolBlock {
+  by: 'auto-mode';
+  /** Absent when Claude Code gave none. */
+  reason?: string;
 }
 
 /** Totals for the current turn (since the user's last message), get_highlights `turn`. */
@@ -155,6 +222,12 @@ export interface ConversationHighlight {
   skillName?: string; // User message is an expanded skill invocation (e.g., "todo", "apk")
   localCommand?: { name: string; args?: string; output?: string; isError?: boolean }; // Slash command run directly in the CLI (system marker)
   liveSourced?: boolean; // Synthesized from a live terminal capture (e.g. active AskUserQuestion), not JSONL
+  /** Looks like the request right before it, but is another one: the card says so. */
+  newRequest?: boolean;
+  /** Tool approval: signature of what `options` answer (send_choice.expectSignature). */
+  promptSignature?: string;
+  /** Tool approval: the box on screen, as it reads there. */
+  approval?: ApprovalBox;
 }
 
 // Feedback prompt types (CLI session rating)
@@ -238,6 +311,8 @@ export interface SessionSummary {
   thread?: SessionThreadInfo;
   /** Model + effort of the session, with any switch waiting for idle (newer daemons). */
   model?: SessionModelState;
+  /** Live permission mode of a Claude session (newer daemons). */
+  permissionMode?: PermissionModeState;
 }
 
 /** A question / approval / start-up prompt waiting on the user (summary field). */
@@ -250,6 +325,12 @@ export interface PendingPrompt {
   multiSelect?: boolean;
   /** More than 1: several questions in one prompt (answer in the session). */
   questionCount?: number;
+  /** Auto mode asks for confirmation (then options may be empty: openTerminal). */
+  autoConfirm?: AutoConfirmState;
+  /** An ordinary permission box on screen: what is being approved. */
+  approval?: ApprovalBox;
+  /** Looks like the request right before it, but is another one: the card says so. */
+  newRequest?: boolean;
   /** Identifies this exact prompt; send_choice expectSignature rejects a stale one. */
   signature: string;
 }

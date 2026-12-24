@@ -1,4 +1,5 @@
 import type { TerminalChoicePrompt } from '../types';
+import { NEW_REQUEST_TEXT } from './PromptGuard';
 
 interface TerminalChoiceOverlayProps {
   prompt: TerminalChoicePrompt;
@@ -8,8 +9,8 @@ interface TerminalChoiceOverlayProps {
 
 /**
  * Compact tappable overlay pinned to the bottom of the terminal pane. Renders one
- * numbered button per detected choice option. Tapping option N sends the digit (N)
- * + Enter to the live selector (handled by the parent). Small and dismissable so it
+ * numbered button per detected choice option. Tapping one answers that very prompt
+ * (handled by the parent). Small and dismissable so it
  * never obscures typing.
  */
 export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalChoiceOverlayProps) {
@@ -69,6 +70,14 @@ export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalCho
           x
         </button>
       </div>
+      {prompt.newRequest && (
+        <div className="prompt-guard-new" role="status">{NEW_REQUEST_TEXT}</div>
+      )}
+      {!!prompt.approval?.hiddenLines && (
+        <div className="approval-details-warning" style={{ marginBottom: 6 }}>
+          The top of this prompt is hidden: {prompt.approval.hiddenLines} lines do not fit the terminal.
+        </div>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {options.map((opt, i) => (
           <button

@@ -1,0 +1,18 @@
+
+[38;5;153m────────────────────────────────────────────────────────────
+ [1mCreate file[0m
+[1m[38;5;153m [0m[38;5;248m../../../../../../../rev3-outside.txt[39m
+
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  [2m[39m1 [0mhi
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [39mDo you want to create [1mrev3-outside.txt[0m?
+ [38;5;153m❯ [38;5;248m1. [38;5;153mYes[39m
+[38;5;153m   [38;5;248m2. [39mYes, and switch to [1maccept edits (auto-approve file[0m
+[1m      edits and common file commands) [0mfor this session;
+      Yes, and always allow access to [1m/tmp [0mfor this session
+      [1m(shift+tab)[0m
+   [38;5;248m3. [39mNo
+
+ [38;5;248mtab to amend · esc to cancel[39m

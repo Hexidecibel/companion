@@ -12,7 +12,7 @@ interface SettingsModalProps {
   bellMode?: SessionBellMode;
   bellArmed?: boolean;
   onSetBell?: (mode: SessionBellMode) => void;
-  // Bypass permissions
+  // Claude: the folder's default mode (project settings), not this chat's mode
   bypassEnabled: boolean;
   bypassLoading: boolean;
   onToggleBypass: () => void;
@@ -133,11 +133,11 @@ export function SettingsModal({
             />
           )}
           <ToggleRow
-            title="Bypass permissions"
+            title={bypassReadOnly ? 'Bypass permissions' : 'Folder default: bypass'}
             detail={
               bypassReadOnly
                 ? bypassNote || 'Set when this Codex session started; start a new session to change it.'
-                : 'Tools run without permission prompts'
+                : 'Skips permission prompts in new sessions in this folder, not this chat'
             }
             checked={bypassEnabled}
             disabled={bypassLoading || bypassReadOnly}

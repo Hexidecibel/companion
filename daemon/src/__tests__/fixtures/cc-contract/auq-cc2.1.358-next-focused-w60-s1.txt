@@ -1,0 +1,31 @@
+[38;5;248m[48;5;236m❯ [38;5;231mCall the AskUserQuestion tool exactly once with exactly [39m
+  [38;5;231mthis input, copying every string character for character:[39m
+  [38;5;231m{"questions":[{"header":"Food: main","question":"Which [39m
+  [38;5;231mmain [39m
+  [38;5;231mcourse?","multiSelect":false,"options":[{"label":"Pasta  [39m
+  [38;5;231mBake","description":"Penne arrabbiata."},{"label":"Curry [39m
+  [38;5;231mwith a really long name that surely wraps on the review [39m
+  [38;5;231mpage since it is wider than the terminal allows at one [39m
+  [38;5;231mhundred and [39m
+  [38;5;231mtwenty","description":"Green."}]},{"header":"Sides [39m
+  [38;5;231m✔","question":"Which sides?","multiSelect":true,"options"[39m
+  [38;5;231m:[{"label":"Bread","description":"Garlic [39m
+  [38;5;231mbread."},{"label":"Soup","description":"Miso [39m
+  [38;5;231msoup."}]},{"header":"Submit","question":"Which drink?","m[39m
+  [38;5;231multiSelect":false,"options":[{"label":"Water","descriptio[39m
+  [38;5;231mn":"Still."},{"label":"Tea","description":"Iced."}]}]} [39m
+  [38;5;231mAfter the user answers, reply with only the word OK. Say [39m
+  [38;5;231mnothing else and use no other tool.[39m
+
+[49m────────────────────────────────────────────────────────────
+  [1mAsk [0m Food: main ✔  [1;7m Sides ✔ ✔ [0m  Submit   Submit
+
+  Which sides?
+   [38;5;153m [38;5;248m1. [38;5;114m[✔][39m Bread
+           [38;5;248mGarlic bread.[39m
+    [38;5;248m2. [39m[ ] Soup
+           [38;5;248mMiso soup.[39m
+    [38;5;248m3. [38;5;114m[✔] [39mx y
+  [38;5;153m❯    [1mNext[0m
+
+[1m[38;5;153m  [0m[38;5;248m↑/↓ to navigate · enter to confirm · esc to cancel[39m

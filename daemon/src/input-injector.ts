@@ -3,16 +3,28 @@ import {
   TMUX_OPERATION_TIMEOUT_MS,
   INPUT_LOG_PREVIEW_LENGTH,
   POST_CHOICE_DELAY_MS,
+  BOX_CAPTURE_LINES,
   DEFAULT_PANE_CAPTURE_LINES,
   OVERLAY_DISMISS_DELAY_MS,
 } from './constants';
 import { incrementTmuxOperations } from './metrics';
 import { literalTextCommands, loadBufferArgs } from './tmux-text';
 import { impact } from './impact/state';
-import { defaultAgent, type AgentAdapter, type KeyStep } from './agents';
-import type { TrustLayout } from './types';
+import {
+  defaultAgent,
+  getAgentAdapter,
+  listAgentIds,
+  type AgentAdapter,
+  type KeyStep,
+} from './agents';
+import type { TerminalChoicePrompt, TrustLayout } from './types';
+import { BoxAppearances } from './box-appearance';
+import { boxSignature, normalizeChoice, unreadableSource } from './pending-prompt';
+import { stripAnsi } from './agents/claude/pane-text';
 import { secondsSinceClientActivity, refusalFor, type InputRefusal } from './prompt-guard';
 import {
+  AUQ_READ_RETRIES,
+  AUQ_VERIFY_DELAY_MS,
   driveClaudeAuq,
   type AuqAnswer,
   type AuqError,
@@ -24,8 +36,6 @@ export const TYPING_QUIET_S = 2;
 /** How long a send waits for the typing to pause before it is refused. */
 export const TYPING_MAX_WAIT_MS = 3000;
 const TYPING_POLL_MS = 500;
-/** Lines captured to find the prompt box (a long draft makes the box tall). */
-const GUARD_CAPTURE_LINES = 60;
 /** After a send to an agent with `verifySubmit`: wait this long, then look at its prompt box. */
 export const SUBMIT_CHECK_MS = 600;
 
@@ -51,6 +61,15 @@ export type SendInputResult =
       | { reason: 'no_session' | 'tmux_error'; code: string; message: string }
     ));
 
+export type GuardedKeyResult =
+  | { ok: true }
+  | {
+      ok: false;
+      /** 'blocked' = the caller's check, an overlay, or no readable prompt box. */
+      reason: InputRefusal['reason'] | 'no_session' | 'tmux_error' | 'blocked';
+      message: string;
+    };
+
 export interface ChoiceSendOptions {
   /**
    * The USER answered in the app. Everyone else (babysit, Herald,
@@ -62,13 +81,37 @@ export interface ChoiceSendOptions {
    * or Enter would land in the composer).
    */
   promptKind?: 'trust';
+  /**
+   * Signature (normalizeChoice) of the box being answered: nothing is sent once
+   * another box, or none, is on screen. An auto-mode confirmation is refused
+   * without it (it can run out at any moment, and only the user answers it).
+   */
+  expectBox?: string;
   /** AskUserQuestion: move to the previous / next question instead of answering. */
   navigate?: 'back' | 'next';
   /** AskUserQuestion: the user's explicit Submit (a one-question multi-select confirms the review). */
   submit?: boolean;
+  /** AskUserQuestion: signature (normalizeChoice) of the box answered; any other gets nothing. */
+  expectAuq?: string;
+  /**
+   * Also a box whose top is not on the terminal. The user's app says so on the
+   * card; auto-approval goes by the tool. Nobody else may answer it.
+   */
+  partlyHidden?: boolean;
+  /** Signature of the box answered, whichever kind it is (Herald, babysit). */
+  expectSignature?: string;
 }
 
-export type ChoiceSendError = AuqError | 'no_session' | 'refused';
+export type ChoiceSendError =
+  | AuqError
+  | 'no_session'
+  | 'refused'
+  /** The key was sent and the screen looks the same: nobody can tell whether it was taken. */
+  | 'choice_unclear';
+
+/** The answer may have arrived: only the user decides whether to give it again. */
+export const UNCLEAR_CHOICE_MESSAGE =
+  'The key was sent, but the terminal still shows the same prompt, so it is unclear whether it was taken. Check the terminal before you answer again.';
 
 export type ChoiceSendResult =
   | { ok: true; outcome?: AuqOutcome }
@@ -78,9 +121,36 @@ export type ChoiceSendResult =
       message?: string;
     };
 
+/** After answering any other box: Claude takes it away within a second. */
+const BOX_VERIFY_POLLS = 10;
+const BOX_VERIFY_DELAY_MS = 250;
+/** Claude writes a "No" given in the terminal to the transcript within ~150 ms. */
+const TERMINAL_ANSWER_SETTLE_MS = 300;
 /** After answering a trust prompt: how long it may stay on screen. */
 const TRUST_VERIFY_POLLS = 6;
 const TRUST_VERIFY_DELAY_MS = 500;
+
+/** How long input to a held session (withHold) waits before it is refused. */
+export const HOLD_MAX_WAIT_MS = 8000;
+/** An auto-mode box with less time left than this is not answered: the key could miss it. */
+const MIN_SECONDS_LEFT = 2;
+
+/** Digits of the numbered rows at the bottom of a pane, from the last "1." on. */
+function rowNumbers(pane: string): string[] {
+  const nums = stripAnsi(pane)
+    .split('\n')
+    .flatMap((l) => /^\s*[❯›>]?\s*(\d)[.)] \S/.exec(l)?.[1] ?? []);
+  const last = nums.slice(Math.max(0, nums.lastIndexOf('1')));
+  return last.every((n, i) => n === String(i + 1)) ? last : [];
+}
+
+/** Text goes into a field of this box, and Enter there approves nothing. */
+const takesText = (box: TerminalChoicePrompt | null): boolean =>
+  box?.textField === 'plan' ||
+  (box?.auq?.screen === 'question' &&
+    !box.auq.unreadable &&
+    !!box.auq.other &&
+    box.auq.cursor === box.options.length);
 
 export interface InputInjectorOptions {
   now?: () => number;
@@ -111,11 +181,15 @@ export class InputInjector {
   private agentResolver: (session: string) => AgentAdapter = () => defaultAgent();
   private pasteSeq = 0;
 
+  /** Tells boxes that look the same apart; one for everyone who reads or answers them. */
+  readonly boxes: BoxAppearances;
+
   constructor(tmuxSession: string, opts: InputInjectorOptions = {}) {
     this.defaultSession = tmuxSession;
     this.activeSession = tmuxSession;
     this.now = opts.now || Date.now;
     this.sleep = opts.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+    this.boxes = new BoxAppearances(this.now);
   }
 
   /** Which agent runs in each tmux session (SessionWatcher.agentFor). */
@@ -168,6 +242,53 @@ export class InputInjector {
     return { status, stdout: r.stdout, stderr: r.stderr, timedOut: r.timedOut };
   }
 
+  /** Sessions no input may reach right now, with the end of the hold. */
+  private holds = new Map<string, Promise<void>>();
+
+  /**
+   * Run `fn` while text, choices and keys from anywhere else in the daemon
+   * wait for `session` (the permission mode switch: a message must not start a
+   * turn in a mode that is only passed through). pressKeyGuarded and the
+   * user's interrupt are not held.
+   */
+  async withHold<T>(session: string, fn: () => Promise<T>): Promise<T> {
+    let end: () => void;
+    const hold = new Promise<void>((r) => {
+      end = r;
+    });
+    this.holds.set(session, hold);
+    try {
+      // Input already on its way goes first.
+      await this.sendLock;
+      return await fn();
+    } finally {
+      if (this.holds.get(session) === hold) this.holds.delete(session);
+      end!();
+    }
+  }
+
+  /** Wait (outside the send lock) for a hold to end; false when it takes too long. */
+  async holdOver(session: string): Promise<boolean> {
+    if (!this.holds.has(session)) return true;
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<false>((r) => {
+      timer = setTimeout(() => r(false), HOLD_MAX_WAIT_MS);
+      timer.unref?.();
+    });
+    try {
+      for (;;) {
+        const hold = this.holds.get(session);
+        if (!hold) return true;
+        if ((await Promise.race([hold.then(() => true), late])) === false) {
+          console.log(`Input to '${session}' refused: its permission mode is being changed`);
+          return false;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /**
    * Send input to the active session (or a specific session if provided)
    * Uses a lock to prevent concurrent sends from interleaving
@@ -184,6 +305,8 @@ export class InputInjector {
    * answers (`sendChoice`) never come here: a choice box replaces the prompt box.
    */
   async sendInputDetailed(input: string, targetSession?: string): Promise<SendInputResult> {
+    if (!(await this.holdOver(targetSession || this.activeSession)))
+      return { ok: false, ...refusalFor('switching') };
     // Wait for any pending send to complete before starting this one
     const previousLock = this.sendLock;
     let releaseLock: () => void;
@@ -210,8 +333,11 @@ export class InputInjector {
       }
 
       // A bare Ctrl+C character (the app's "/cancel" quick command) is the
-      // agent's interrupt, not text: Codex quits on a literal Ctrl+C.
-      if (input === '\x03' && agent.id !== 'claude') {
+      // agent's interrupt, not text: Codex quits on a literal Ctrl+C, and Claude's
+      // boxes would take the Enter after it.
+      if (input === '\x03' && (agent.id !== 'claude' || (await this.boxIsUp(session, agent)))) {
+        const refusal = await this.unreadableBoxRefusal(session, agent);
+        if (refusal) return refusal;
         const sent = await this.runSteps(session, agent.terminal.interruptKeys(), 'interrupt');
         return sent
           ? { ok: true }
@@ -229,28 +355,20 @@ export class InputInjector {
         return { ok: false, ...refusalFor('typing') };
       }
 
-      // A choice box that text would answer: the start-up trust prompt (any
-      // agent: the paste is dropped and Enter picks the highlighted "trust"),
-      // or any Codex box (Enter confirms its highlighted option). The user
-      // answers those as a choice; text is refused.
+      // Text answers whatever box is up: its Enter picks the highlighted row
+      // ("Yes" on an approval, "trust" on the start-up prompt). The user answers
+      // those as a choice; text is refused, also when the screen cannot be read.
       let pane = await this.captureForGuard(session);
+      const refuseBox = (blocking: 'trust' | 'choice'): SendInputResult => {
+        impact.count('inputCollisions');
+        console.log(
+          `Input to '${session}' refused: ${blocking === 'trust' ? 'the trust prompt' : 'a choice box'} is on screen`
+        );
+        return { ok: false, ...refusalFor(blocking, agent.displayName) };
+      };
       if (pane !== null) {
-        const choice = agent.terminal.detectActiveChoicePrompt(pane);
-        const blocking =
-          choice?.kind === 'trust'
-            ? 'trust'
-            : choice && (agent.terminal.requiresLiveChoiceBox || choice.auq)
-              ? // Claude's AskUserQuestion: typed digits pick options and
-                // Enter answers the focused row.
-                'choice'
-              : null;
-        if (blocking) {
-          impact.count('inputCollisions');
-          console.log(
-            `Input to '${session}' refused: ${blocking === 'trust' ? 'the trust prompt' : 'a choice box'} is on screen`
-          );
-          return { ok: false, ...refusalFor(blocking, agent.displayName) };
-        }
+        const blocking = this.blockingBox(agent, pane);
+        if (blocking) return refuseBox(blocking);
         // Codex's start-up update prompt: the paste is dropped and Enter picks
         // "Update now" (a global npm install, then Codex quits).
         if (agent.terminal.classifyStartupPane(pane) === 'update_prompt') {
@@ -269,8 +387,20 @@ export class InputInjector {
         await this.runTmux(['send-keys', '-t', session, 'Escape']);
         await this.sleep(OVERLAY_DISMISS_DELAY_MS);
         pane = await this.captureForGuard(session);
+        // It may have covered a box.
+        const under = pane !== null && this.blockingBox(agent, pane);
+        if (under) return refuseBox(under);
       }
-      if (pane !== null) {
+      if (pane === null) {
+        console.log(`Input to '${session}' refused: its screen could not be read`);
+        return {
+          ok: false,
+          reason: 'tmux_error',
+          code: 'send_failed',
+          message: 'Not sent: the terminal could not be read. Try again.',
+        };
+      }
+      {
         const box = agent.terminal.readPromptBox(pane);
         if (box.found && box.draft) {
           impact.count('inputCollisions');
@@ -314,6 +444,89 @@ export class InputInjector {
     }
   }
 
+  /** The box on screen that input must not reach: the trust prompt, or a choice box. */
+  private blockingBox(agent: AgentAdapter, pane: string): 'trust' | 'choice' | null {
+    const choice = agent.terminal.detectActiveChoicePrompt(pane);
+    if (!choice) return null;
+    return choice.kind === 'trust' ? 'trust' : 'choice';
+  }
+
+  private async boxIsUp(session: string, agent: AgentAdapter): Promise<boolean> {
+    const pane = await this.captureForGuard(session);
+    return pane === null || this.blockingBox(agent, pane) !== null;
+  }
+
+  /** A box that only the terminal answers gets no key, not even the interrupt. */
+  private async unreadableBoxRefusal(
+    session: string,
+    agent: AgentAdapter
+  ): Promise<Exclude<SendInputResult, { ok: true }> | null> {
+    const pane = await this.captureForGuard(session);
+    if (pane === null)
+      return {
+        ok: false,
+        reason: 'tmux_error',
+        code: 'send_failed',
+        message: 'Not stopped: the terminal could not be read. Try again.',
+      };
+    if (!unreadableSource(agent.terminal.detectActiveChoicePrompt(pane))) return null;
+    return {
+      ok: false,
+      reason: 'choice',
+      code: 'prompt_waiting',
+      message:
+        'Not stopped: the terminal shows a prompt this app cannot read. Open the terminal to answer or cancel it.',
+    };
+  }
+
+  /**
+   * One key into the bare prompt box (Shift+Tab), behind the same guards as
+   * text but stricter: refused on any box or overlay, a draft, recent typing,
+   * and when the pane or its prompt box cannot be read. `check` sees the same
+   * capture last, under the send lock, right before the key.
+   * `attended`: a draft or someone typing does not stop it (a box always does).
+   */
+  async pressKeyGuarded(
+    key: string,
+    session: string,
+    check: (pane: string) => boolean,
+    opts: { attended?: boolean } = {}
+  ): Promise<GuardedKeyResult> {
+    const previousLock = this.sendLock;
+    let releaseLock: () => void;
+    this.sendLock = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    const refuse = (
+      reason: Extract<GuardedKeyResult, { ok: false }>['reason'],
+      message: string
+    ): GuardedKeyResult => {
+      console.log(`Key ${key} to '${session}' not sent: ${reason}`);
+      return { ok: false, reason, message };
+    };
+    try {
+      await previousLock;
+      const agent = this.agentFor(session);
+      if ((await this.runTmux(['has-session', '-t', session])).status !== 0)
+        return refuse('no_session', 'The session is not running.');
+      if (!opts.attended && !(await this.waitForTypingPause(session)))
+        return refuse('typing', refusalFor('typing').message);
+      const pane = await this.captureForGuard(session);
+      if (pane === null) return refuse('tmux_error', 'The terminal could not be read.');
+      const box = this.blockingBox(agent, pane);
+      if (box) return refuse(box, refusalFor(box, agent.displayName).message);
+      const prompt = agent.terminal.readPromptBox(pane);
+      if (!prompt.found) return refuse('blocked', 'The prompt box is not on screen.');
+      if (prompt.draft && !opts.attended) return refuse('draft', refusalFor('draft').message);
+      if (!check(pane)) return refuse('blocked', 'The session is not ready for it.');
+      return (await this.runSteps(session, [{ type: 'key', key }], 'guarded key'))
+        ? { ok: true }
+        : refuse('tmux_error', 'The key could not be sent.');
+    } finally {
+      releaseLock!();
+    }
+  }
+
   /**
    * The text just sent is still sitting in the agent's prompt box: Enter is
    * pressed once more, and true is returned if even that did not submit it.
@@ -343,9 +556,14 @@ export class InputInjector {
     return true;
   }
 
-  /** `capture-pane -e` of the bottom of the pane; null when it cannot be read (fail open). */
+  /** `capture-pane -e` of the bottom of the pane; null when it cannot be read, also at a second try. */
   private async captureForGuard(session: string): Promise<string | null> {
+    return (await this.captureOnce(session)) ?? (await this.captureOnce(session));
+  }
+
+  private async captureOnce(session: string): Promise<string | null> {
     try {
+      const at = this.now();
       const r = await this.runTmux([
         'capture-pane',
         '-t',
@@ -353,9 +571,11 @@ export class InputInjector {
         '-p',
         '-e',
         '-S',
-        `-${GUARD_CAPTURE_LINES}`,
+        `-${BOX_CAPTURE_LINES}`,
       ]);
-      return r.status === 0 ? r.stdout : null;
+      if (r.status !== 0) return null;
+      this.boxes.captured(session, r.stdout, at);
+      return r.stdout;
     } catch {
       return null;
     }
@@ -383,7 +603,7 @@ export class InputInjector {
    * Detect and dismiss TUI overlays (e.g. "Background tasks" panel) before sending input.
    * Overlays intercept keystrokes, causing messages to silently fail. Only a real
    * overlay counts: the prompt box is gone and a key-hint line offers "Esc to close"
-   * (see prompt-guard.ts `detectOverlay`). Fails open on capture errors.
+   * (see prompt-guard.ts `detectOverlay`).
    */
   private async dismissOverlayIfPresent(session: string): Promise<void> {
     try {
@@ -546,6 +766,8 @@ export class InputInjector {
     targetSession?: string,
     opts?: ChoiceSendOptions
   ): Promise<ChoiceSendResult> {
+    if (!(await this.holdOver(targetSession || this.activeSession)))
+      return { ok: false, error: 'refused', message: refusalFor('switching').message };
     const previousLock = this.sendLock;
     let releaseLock: () => void;
     this.sendLock = new Promise<void>((resolve) => {
@@ -564,8 +786,46 @@ export class InputInjector {
       }
 
       const agent = this.agentFor(session);
-      const pane = await this.captureForGuard(session);
-      const box = pane === null ? null : agent.terminal.detectActiveChoicePrompt(pane);
+      let { pane, box } = await this.lookAtBox(session, agent);
+      if (pane !== null && !box && !agent.terminal.requiresLiveChoiceBox) {
+        // An overlay (background tasks) may cover it.
+        if (agent.terminal.detectOverlay(pane)) {
+          await this.dismissOverlayIfPresent(session);
+          ({ pane, box } = await this.lookAtBox(session, agent));
+        }
+      }
+      // Someone is at the terminal: an answer given there this very moment may not be
+      // in the transcript yet, and the next box may look the same.
+      if (box && box.kind !== 'trust' && ((await this.clientIdleSeconds(session)) ?? 9) < 2) {
+        await this.sleep(TERMINAL_ANSWER_SETTLE_MS);
+        ({ pane, box } = await this.lookAtBox(session, agent));
+      }
+      // Caught in the middle of a repaint?
+      for (let i = 0; box?.auq?.unreadable && i < AUQ_READ_RETRIES; i++) {
+        await this.sleep(AUQ_VERIFY_DELAY_MS);
+        ({ pane, box } = await this.lookAtBox(session, agent));
+      }
+      if (pane === null) {
+        console.log(`Choice for '${session}' not sent: its screen could not be read`);
+        return {
+          ok: false,
+          error: 'send_failed',
+          message: 'Not answered: the terminal could not be read. Try again.',
+        };
+      }
+      if (box && box.kind !== 'trust' && this.boxes.isSpent(session)) {
+        console.log(`Choice for '${session}' not sent: the box on screen already got an answer`);
+        return {
+          ok: false,
+          error: 'prompt_gone',
+          message: 'Not answered: this prompt already got an answer. Wait for what comes next.',
+        };
+      }
+      if (opts?.expectSignature) {
+        opts = box?.auq
+          ? { ...opts, expectAuq: opts.expectSignature }
+          : { ...opts, expectBox: opts.expectSignature };
+      }
       const trustBox = box?.kind === 'trust' ? box : null;
       if (trustBox && !opts?.answerTrust) {
         console.log(`Choice for '${session}' not sent: only the user answers the trust prompt`);
@@ -575,31 +835,91 @@ export class InputInjector {
         console.log(`Choice for '${session}' not sent: the trust prompt is gone`);
         return { ok: false, error: 'prompt_gone', message: 'The prompt is no longer on screen.' };
       }
+      if (box?.approval?.unreadable) {
+        console.log(`Choice for '${session}' not sent: the box on screen cannot be read`);
+        return {
+          ok: false,
+          error: 'refused',
+          message: box.textField
+            ? 'Not answered: a text field is open in the prompt, a choice would be typed into it. Finish it in the terminal.'
+            : 'The prompt could not be read. Open the terminal to answer it.',
+        };
+      }
+      if (box?.approval?.hiddenLines && !opts?.answerTrust && !opts?.partlyHidden) {
+        console.log(`Choice for '${session}' not sent: the top of the box is not on screen`);
+        return {
+          ok: false,
+          error: 'refused',
+          message:
+            'The top of this prompt does not fit the terminal: only the user answers it, in the app or the terminal.',
+        };
+      }
+      if (box?.autoMode || opts?.expectBox) {
+        const byUser = !!opts?.answerTrust && !!opts.expectBox;
+        const same =
+          (byUser || !box?.autoMode) &&
+          !!opts?.expectBox &&
+          box?.autoMode?.kind !== 'unknown' &&
+          normalizeChoice(box)?.signature === opts.expectBox;
+        if (!same || (box?.autoMode?.secondsLeft ?? Infinity) < MIN_SECONDS_LEFT) {
+          console.log(
+            `Choice for '${session}' not sent: ${box?.autoMode ? 'only the user answers this auto-mode confirmation, while it is up' : 'the box it answers is gone'}`
+          );
+          return box?.autoMode &&
+            !byUser &&
+            (!opts?.expectBox || boxSignature(box) === opts.expectBox)
+            ? {
+                ok: false,
+                error: 'refused',
+                message: 'Only the user answers this confirmation, in the app or the terminal.',
+              }
+            : {
+                ok: false,
+                error: 'prompt_gone',
+                message: 'The prompt is no longer on screen.',
+              };
+        }
+      }
       if (box?.auq && !trustBox) {
-        return this.driveAuq(session, agent, {
+        if (opts?.expectAuq && !box.auq.unreadable && boxSignature(box) !== opts.expectAuq) {
+          console.log(`Choice for '${session}' not sent: another question is up`);
+          return {
+            ok: false,
+            error: 'prompt_gone',
+            message: 'Another question is on screen now. Nothing was pressed.',
+          };
+        }
+        return this.driveAuq(session, agent, box, {
           selectedIndices,
           ...(otherText !== undefined ? { otherText } : {}),
           ...(opts?.navigate ? { navigate: opts.navigate } : {}),
           ...(opts?.submit ? { submit: true } : {}),
+          ...(opts?.expectAuq ? { expect: boxSignature({ ...box, appearance: undefined })! } : {}),
         });
+      }
+      if (opts?.expectAuq) {
+        // Its digits would be typed into the prompt box.
+        console.log(`Choice for '${session}' not sent: the question is gone`);
+        return { ok: false, error: 'prompt_gone', message: 'The question is no longer on screen.' };
       }
       if (opts?.navigate) {
         console.log(`Choice for '${session}' not sent: no question box to move in`);
         return { ok: false, error: 'prompt_gone', message: 'The question is no longer on screen.' };
       }
-      if (agent.terminal.requiresLiveChoiceBox) {
-        // Codex: a digit sent to the bare composer would be typed into it and
-        // Esc would interrupt, so answer only a box that is on screen now.
-        if (!box) {
-          console.log(
-            `Choice for '${session}' not sent: no ${agent.displayName} choice box on screen`
-          );
-          return { ok: false, error: 'prompt_gone', message: 'The prompt is no longer on screen.' };
+      // A digit sent to a bare prompt would be typed into it (and Codex's Esc would
+      // interrupt), so answer only a box that is on screen now.
+      if (!box) {
+        console.log(
+          `Choice for '${session}' not sent: no ${agent.displayName} choice box on screen`
+        );
+        return { ok: false, error: 'prompt_gone', message: 'The prompt is no longer on screen.' };
+      }
+      if (!trustBox) {
+        const bad = this.cannotTake(agent, box, selectedIndices, multiSelect, otherText);
+        if (bad) {
+          console.log(`Choice for '${session}' not sent: ${bad}`);
+          return { ok: false, error: 'unsupported', message: `Not answered: ${bad}` };
         }
-      } else if (!trustBox) {
-        // Dismiss any TUI overlay before sending (never on a start-up prompt:
-        // Esc there exits the agent).
-        await this.dismissOverlayIfPresent(session);
       }
 
       let sent = await this.doSendChoice(
@@ -613,6 +933,19 @@ export class InputInjector {
         trustBox?.trustLayout
       );
       if (sent && trustBox) sent = await this.trustPromptLeft(session, agent, trustBox.question);
+      const after = sent && !trustBox ? await this.boxLeft(session, agent, box) : 'left';
+      if (!trustBox) this.boxes.renew(session);
+      if (after !== 'left') {
+        this.notifyAfterChoice(session);
+        return after === 'field'
+          ? {
+              ok: false,
+              error: 'choice_not_applied',
+              message:
+                'Not answered: a text field opened in the prompt instead. Finish it in the terminal.',
+            }
+          : { ok: false, error: 'choice_unclear', message: UNCLEAR_CHOICE_MESSAGE };
+      }
       if (sent) this.notifyAfterChoice(session);
       return sent
         ? { ok: true }
@@ -620,6 +953,29 @@ export class InputInjector {
     } finally {
       releaseLock!();
     }
+  }
+
+  /** Why this box (no AskUserQuestion) cannot take the answer, or null. */
+  private cannotTake(
+    agent: AgentAdapter,
+    box: TerminalChoicePrompt,
+    selectedIndices: number[],
+    multiSelect: boolean,
+    otherText: string | undefined
+  ): string | null {
+    if (otherText !== undefined) {
+      // Codex takes feedback instead of an approval (Esc, then the text). On Claude's
+      // boxes the text would be keys, and its Enter picks the highlighted "Yes".
+      return agent.terminal.requiresLiveChoiceBox
+        ? null
+        : 'this prompt takes no text. Pick one of its choices.';
+    }
+    const ok = selectedIndices.every(
+      (i) => Number.isInteger(i) && i >= 0 && i < box.options.length
+    );
+    if (!ok || (!multiSelect && selectedIndices.length !== 1))
+      return 'that is not one of the choices in the terminal.';
+    return null;
   }
 
   private notifyAfterChoice(session: string): void {
@@ -635,16 +991,22 @@ export class InputInjector {
   private async driveAuq(
     session: string,
     agent: AgentAdapter,
+    box: TerminalChoicePrompt,
     answer: AuqAnswer
   ): Promise<ChoiceSendResult> {
     const r = await driveClaudeAuq(
       {
-        capture: () => this.captureForGuard(session),
-        send: (steps) => this.runSteps(session, steps, 'choice'),
+        capture: async () => (await this.lookAtBox(session, agent)).pane,
+        send: (steps) => {
+          this.boxes.pressed(session, true);
+          return this.runSteps(session, steps, 'choice');
+        },
         sleep: (ms) => this.sleep(ms),
+        replaced: () => this.boxes.isReplaced(session, box),
       },
       answer
     );
+    this.boxes.renew(session);
     console.log(
       `[AUQ] ${agent.displayName} '${session}': ${JSON.stringify(answer).slice(0, 200)} -> ${r.trace.join(' | ')}`
     );
@@ -652,6 +1014,139 @@ export class InputInjector {
     incrementTmuxOperations();
     this.notifyAfterChoice(session);
     return { ok: true, ...(r.outcome ? { outcome: r.outcome } : {}) };
+  }
+
+  /** The box on screen now, with the id of this very appearance. */
+  private async lookAtBox(
+    session: string,
+    agent: AgentAdapter
+  ): Promise<{ pane: string | null; box: TerminalChoicePrompt | null }> {
+    const pane = await this.captureForGuard(session);
+    if (pane === null) return { pane, box: null };
+    const box = agent.terminal.detectActiveChoicePrompt(pane);
+    return { pane, box: this.boxes.observe(session, box, pane) };
+  }
+
+  /**
+   * What became of the box answered: gone or replaced by another one ('left', also when
+   * that looks the same), a text field opened in it, or nobody can tell. An unreadable
+   * screen proves nothing, and nothing is ever pressed again.
+   */
+  private async boxLeft(
+    session: string,
+    agent: AgentAdapter,
+    was: TerminalChoicePrompt
+  ): Promise<'left' | 'field' | 'unclear'> {
+    let field = false;
+    for (let i = 0; i < BOX_VERIFY_POLLS; i++) {
+      if (i > 0) await this.sleep(BOX_VERIFY_DELAY_MS);
+      const { pane, box } = await this.lookAtBox(session, agent);
+      if (pane === null) continue;
+      // Another box never comes with a field open: it is this one, whose rows it changed.
+      field = !!box?.textField;
+      if (field) continue;
+      if (!box || box.kind === 'trust' || box.appearance?.id !== was.appearance?.id) return 'left';
+    }
+    console.warn(`The prompt in '${session}' looks the same after the answer`);
+    return field ? 'field' : 'unclear';
+  }
+
+  /**
+   * Text from the app's terminal view: typed as it is, then Enter. With a box up
+   * Enter would pick the highlighted row ("Yes"), so then only this goes through:
+   *  - nothing (Enter itself: the user sees which row is highlighted);
+   *  - the number of a row on screen, as that one key, without Enter;
+   *  - any text while the free-text row of a question, or the plan's "Tell Claude
+   *    what to change", is open: that is where it goes, and it approves nothing.
+   * Refused with another field open ("tab", or the pattern of "don't ask again for"):
+   * Enter would send that "Yes" with the text.
+   */
+  async sendTerminalTextDetailed(text: string, session: string): Promise<SendInputResult> {
+    if (!(await this.holdOver(session))) return { ok: false, ...refusalFor('switching') };
+    const previousLock = this.sendLock;
+    let releaseLock: () => void;
+    this.sendLock = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    const failed: SendInputResult = {
+      ok: false,
+      reason: 'tmux_error',
+      code: 'send_failed',
+      message: 'Not sent: the terminal did not take it.',
+    };
+    const refuse = (message: string): SendInputResult => {
+      console.log(`Terminal text to '${session}' refused: a prompt is on screen`);
+      return { ok: false, reason: 'choice', code: 'prompt_waiting', message };
+    };
+    const enter: KeyStep[] = [{ type: 'key', key: 'Enter' }];
+    const run = async (steps: KeyStep[]): Promise<SendInputResult> =>
+      (await this.runSteps(session, steps, 'terminal text')) ? { ok: true } : failed;
+    try {
+      await previousLock;
+      if (text === '') {
+        this.boxes.pressed(session, false);
+        return await run(enter);
+      }
+      const agent = this.agentFor(session);
+      const pane = await this.captureForGuard(session);
+      if (pane === null)
+        return { ...failed, message: 'Not sent: the terminal could not be read. Try again.' };
+      let box = agent.terminal.detectActiveChoicePrompt(pane);
+      if (box && (await this.isOtherProgramsMenu(session, box))) box = null;
+      if (box) {
+        const numbers = box.trustLayout?.numbered === false ? [] : rowNumbers(pane);
+        if (box.textField === 'amend')
+          return refuse(
+            'Not sent: a text field is open in the prompt, and Enter would send that answer with your text. Press Esc to leave it, or finish it at the computer.'
+          );
+        if (!takesText(box)) {
+          if (numbers.includes(text)) {
+            this.boxes.pressed(session, false);
+            return await run([{ type: 'key', key: text }]);
+          }
+          return refuse(
+            numbers.length
+              ? `Not sent: the terminal shows a prompt, and Enter after your text would pick its highlighted row. Send only a number on screen (${numbers.join(', ')}), or use the arrow keys and Enter.`
+              : 'Not sent: the terminal shows a prompt, and Enter after your text would pick its highlighted row. Use the arrow keys and Enter.'
+          );
+        }
+      }
+      if (!(await this.runSteps(session, [{ type: 'text', text }], 'terminal text'))) return failed;
+      // What Enter would reach may have changed while it was typed.
+      const now = await this.captureForGuard(session);
+      const box2 = now === null ? null : agent.terminal.detectActiveChoicePrompt(now);
+      const foreign = !box && !!box2 && (await this.isOtherProgramsMenu(session, box2));
+      if (
+        now === null ||
+        (box ? !takesText(box2) : !foreign && (box2 || this.blockingBox(agent, now)))
+      )
+        return refuse(
+          'Typed but not entered: the prompt in the terminal changed. Look there, then press Enter yourself.'
+        );
+      this.boxes.pressed(session, false);
+      return await run(enter);
+    } finally {
+      releaseLock!();
+    }
+  }
+
+  /**
+   * A numbered menu that is none of Claude's or Codex's own boxes, in a pane where
+   * neither runs (a script, gh, npm). With any doubt it is theirs.
+   */
+  private async isOtherProgramsMenu(session: string, box: TerminalChoicePrompt): Promise<boolean> {
+    if (box.kind === 'trust' || box.approval || box.auq || box.autoMode || box.textField)
+      return false;
+    const r = await this.runTmux(['display-message', '-p', '-t', session, '#{pane_pid}']);
+    const pid = r.status === 0 ? Number(r.stdout.trim()) : 0;
+    if (!Number.isInteger(pid) || pid <= 1) return false;
+    try {
+      for (const id of listAgentIds())
+        if (await getAgentAdapter(id).transcript.findAgentPid(pid)) return false;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** The prompt answered must really leave the screen, or the user is told it failed. */
@@ -695,6 +1190,7 @@ export class InputInjector {
       for (const w of plan.warnings) console.warn(w);
       if (plan.steps.length === 0) return false;
 
+      if (!trust) this.boxes.pressed(session, true);
       if (!(await this.runSteps(session, plan.steps, 'choice'))) return false;
 
       await this.sleep(POST_CHOICE_DELAY_MS);
@@ -712,11 +1208,32 @@ export class InputInjector {
    * Codex: Esc, since its Ctrl+C quits an idle session).
    */
   async cancelInput(targetSession?: string): Promise<boolean> {
+    return (await this.cancelInputDetailed(targetSession)).ok;
+  }
+
+  /** cancelInput with the reason when nothing was stopped. */
+  async cancelInputDetailed(
+    targetSession?: string
+  ): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
     const session = targetSession || this.activeSession;
     const checkResult = await this.runTmux(['has-session', '-t', session]);
-    if (checkResult.status !== 0) return false;
+    if (checkResult.status !== 0)
+      return {
+        ok: false,
+        code: 'tmux_session_not_found',
+        message: 'Not stopped: the session is not running.',
+      };
+    const agent = this.agentFor(session);
+    const refusal = await this.unreadableBoxRefusal(session, agent);
+    if (refusal) {
+      console.log(`Interrupt of '${session}' not sent: ${refusal.message}`);
+      return { ok: false, code: refusal.code, message: refusal.message };
+    }
     await this.dismissOverlayIfPresent(session);
-    return this.runSteps(session, this.agentFor(session).terminal.interruptKeys(), 'interrupt');
+    this.boxes.pressed(session, false);
+    return (await this.runSteps(session, agent.terminal.interruptKeys(), 'interrupt'))
+      ? { ok: true }
+      : { ok: false, code: 'send_failed', message: 'Not stopped: the key could not be sent.' };
   }
 
   /**
@@ -744,6 +1261,7 @@ export class InputInjector {
   ): Promise<string> {
     try {
       const session = targetSession || this.activeSession;
+      const at = this.now();
       const result = await this.runTmux([
         'capture-pane',
         '-t',
@@ -756,7 +1274,10 @@ export class InputInjector {
       if (result.status !== 0) {
         return '';
       }
-      return result.stdout.trim();
+      // The first line keeps its indentation: a box is read by columns.
+      const text = result.stdout.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd();
+      this.boxes.captured(session, text, at);
+      return text;
     } catch (err) {
       return '';
     }
@@ -769,6 +1290,7 @@ export class InputInjector {
   async sendKeypress(key: string, targetSession?: string): Promise<void> {
     try {
       const session = targetSession || this.activeSession;
+      if (!(await this.holdOver(session))) return;
       await this.runTmux(['send-keys', '-t', session, key]);
     } catch {
       // Silent fail — don't crash if tmux isn't available

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import type { SessionModelState } from './model/protocol';
-import type { TranscriptModelState } from './model/transcript-state';
+import type { PermissionModeState } from './permission-mode/protocol';
+import type { TranscriptModelState, TranscriptPermissionMode } from './model/transcript-state';
 import {
   SessionIdentity,
   identityChanged,
@@ -66,6 +67,7 @@ import {
   CONVERSATION_ID_LOG_LENGTH,
   USER_LINE_LOG_LENGTH,
   RECENT_ACTIVITY_LIMIT,
+  BOX_CAPTURE_LINES,
 } from './constants';
 import { atomicWriteFileSync, registerShutdownCallback, BoundedMap } from './utils';
 import { transcriptCache, TranscriptSnapshot } from './transcript-cache';
@@ -73,7 +75,16 @@ import { tmuxSnapshot } from './tmux-snapshot';
 import { isReadonlySharedState } from './sandbox';
 import type { BackgroundWork, BackgroundWorkMonitor, SessionOverlay } from './background-work';
 import { PANE_APPROVAL_ACTIVITY } from './background-work';
-import { buildPendingPrompt, lastAssistantLine, summaryAttention } from './pending-prompt';
+import {
+  boxIsForToolCall,
+  boxSignature,
+  buildPendingPrompt,
+  derivePendingApproval,
+  lastAssistantLine,
+  summaryAttention,
+  unreadableSource,
+} from './pending-prompt';
+import { bindToCall } from './agents/claude/approval-call';
 import { stripAnsi } from './prompt-guard';
 import { LiveChoiceWatch } from './live-choice-watch';
 import type { PendingPrompt, SummaryAttention } from './types';
@@ -356,21 +367,34 @@ export class SessionWatcher extends EventEmitter {
   private feedbackSessionId: string | null = null; // tmux session name that has the feedback prompt
   private static readonly FEEDBACK_POLL_INTERVAL_MS = 3000;
   private static readonly FEEDBACK_POLL_MAX_ATTEMPTS = 10;
-  /** Follows live AskUserQuestion boxes on Claude panes (they never reach the transcript). */
+  /** Follows the boxes on Claude panes (they never, or late, reach the transcript). */
   private liveChoice = new LiveChoiceWatch({
     capture: async (session) => {
       if (!this.inputInjector) return null;
-      const pane = await this.inputInjector.captureTmuxPane(session, 40, { ansi: true });
+      const pane = await this.inputInjector.captureTmuxPane(session, BOX_CAPTURE_LINES, {
+        ansi: true,
+      });
       return pane || null;
     },
     note: (session, pane) => {
+      // Same capture for the footer cache: the box and the mode must not disagree.
+      this.bgWork?.noteCapture(session, pane);
       this.noteStartupPane(session, pane);
       const c = this.agentFor(session).terminal.detectActiveChoicePrompt(pane);
-      return c?.auq ? c : null;
+      return c && c.kind !== 'trust' && (c.options.length >= 2 || unreadableSource(c))
+        ? this.identifyBox(session, c, pane)
+        : null;
     },
     emitUpdate: (session) => this.emit('conversation-update', { sessionId: session }),
-    // A pane-only AskUserQuestion box appeared: notifications (needs_input).
-    onAppeared: (session) => this.emit('pane-choice', { sessionId: session }),
+    // A box appeared that the transcript may never show: notifications (needs_input).
+    onAppeared: (session, box) => {
+      const which = box.appearance?.episode ?? boxSignature(box);
+      if (!which || this.announcedBoxes.get(session) === which) return;
+      this.announcedBoxes.set(session, which);
+      this.emit('box-waiting', { sessionId: session });
+      this.emit('pane-choice', { sessionId: session });
+    },
+    isWorking: (session) => this.isSessionWorking(session),
   });
 
   constructor(codeHome: string, inputInjector?: InputInjector, opts: SessionWatcherOptions = {}) {
@@ -382,6 +406,7 @@ export class SessionWatcher extends EventEmitter {
     this.profiles.on('changed', () => this.syncProfileRoots());
     this.authResolver = new SessionAuthResolver(this.profiles);
     this.inputInjector = inputInjector || null;
+    if (inputInjector?.boxes) inputInjector.boxes.transcriptOf = (s) => this.boxTranscript(s);
     this.loadPersistedMappings();
     this.loadPersistedSessions();
     // Refresh tmux paths periodically
@@ -1093,6 +1118,16 @@ export class SessionWatcher extends EventEmitter {
     return transcriptCache.getSync(conv.path)?.modelState() ?? null;
   }
 
+  /** Live permission mode per session for the summary (set by permission-mode/service.ts). */
+  permissionModeStateFor?: (sessionId: string) => PermissionModeState | null;
+
+  /** The last permission mode recorded in the session's transcript. */
+  transcriptPermissionModeFor(sessionId: string): TranscriptPermissionMode | null {
+    const conv = this.resolveConversationForSession(sessionId)?.conv;
+    if (!conv) return null;
+    return transcriptCache.getSync(conv.path)?.permissionModeState() ?? null;
+  }
+
   /**
    * The session is mid-turn (same rule as the summary's 'working'): not
    * waiting (transcript / background-work overlay / pane box / startup
@@ -1320,11 +1355,15 @@ export class SessionWatcher extends EventEmitter {
   private startupSettled = new Map<string, number>();
   private startupChecksInFlight = new Set<string>();
   private startupRecheckTimers = new Map<string, NodeJS.Timeout>();
+  /** Command of the "Run anyway?" banner on each session's last capture. */
+  private runAnyway = new Map<string, string>();
   /**
    * Last non-trust choice box seen on a session's pane (AskUserQuestion, a
    * permission box, Codex's approval box). Pending AUQs never reach the
    * transcript, so this is the summary's only source for them.
    */
+  /** Signature of the box last announced per session, until a capture shows none. */
+  private announcedBoxes = new Map<string, string>();
   private paneChoices = new Map<
     string,
     { choice: TerminalChoicePrompt; since: number; seenAt: number; sig: string }
@@ -1333,6 +1372,11 @@ export class SessionWatcher extends EventEmitter {
   private waitingSinceBySession = new Map<string, number>();
   /** Summary bookkeeping: last time a session was seen not waiting. */
   private notWaitingAtBySession = new Map<string, number>();
+
+  /** Feed a capture taken anyway to the footer cache (background shells, permission mode). */
+  noteFooter(sessionId: string, pane: string): void {
+    this.bgWork?.noteCapture(sessionId, pane);
+  }
 
   /**
    * A capture of a session's pane (taken anyway, or by checkStartupPrompts):
@@ -1346,7 +1390,7 @@ export class SessionWatcher extends EventEmitter {
     let choice: TerminalChoicePrompt | null = null;
     try {
       const c = agent.terminal.detectActiveChoicePrompt(pane);
-      this.notePaneChoice(sessionId, c && c.kind !== 'trust' ? c : null);
+      this.notePaneChoice(sessionId, c && c.kind !== 'trust' ? c : null, pane);
       if (c?.kind === 'trust') choice = c;
       else if (agent.terminal.classifyStartupPane(stripAnsi(pane)) === 'ready') {
         const pid = this.tmuxSessionIdentity.get(sessionId)?.claudePid;
@@ -1354,6 +1398,13 @@ export class SessionWatcher extends EventEmitter {
       }
     } catch {
       return;
+    }
+    // No prompt and no status: clients only refetch to show or drop the notice.
+    const banner = agent.terminal.parseRunAnyway?.(pane)?.command;
+    if (this.runAnyway.get(sessionId) !== banner) {
+      if (banner === undefined) this.runAnyway.delete(sessionId);
+      else this.runAnyway.set(sessionId, banner);
+      this.emit('conversation-update', { sessionId });
     }
     const was = this.startupPrompts.get(sessionId);
     if (choice && !was) {
@@ -1373,21 +1424,60 @@ export class SessionWatcher extends EventEmitter {
     }
   }
 
+  /** A box that is only partly on screen, tied to the transcript's only pending call. */
+  private boxWithCall(sessionId: string, c: TerminalChoicePrompt): TerminalChoicePrompt {
+    const last = this.resolveConversationForSession(sessionId)?.conv.cachedMessages?.at(-1);
+    return last?.type === 'assistant' ? bindToCall(c, last.toolCalls) : c;
+  }
+
+  /** The box on a capture, with which one it is (box-appearance.ts). */
+  identifyBox(
+    sessionId: string,
+    c: TerminalChoicePrompt | null,
+    pane: string
+  ): TerminalChoicePrompt | null {
+    const box = this.inputInjector?.boxes?.observe(sessionId, c, pane) ?? c;
+    return box && this.boxWithCall(sessionId, box);
+  }
+
+  /** The Claude transcript that tells when a box of this session was answered. */
+  private boxTranscript(sessionId: string): string | null {
+    if (this.agentFor(sessionId) !== this.agent) return null;
+    return this.resolveConversationForSession(sessionId)?.conv.path ?? null;
+  }
+
   /** Remember (or forget) the live choice box of a session's latest capture. */
-  private notePaneChoice(sessionId: string, c: TerminalChoicePrompt | null): void {
-    if (!c || c.options.length < 2) {
+  private notePaneChoice(sessionId: string, seen: TerminalChoicePrompt | null, pane: string): void {
+    let c = this.identifyBox(sessionId, seen, pane);
+    const sig = boxSignature(c);
+    if (!c || !sig) {
       this.paneChoices.delete(sessionId);
+      this.announcedBoxes.delete(sessionId);
       return;
     }
     const now = Date.now();
-    const sig = [c.header || '', c.question || '', ...c.options.map((o) => o.label)].join('\u0001');
     const was = this.paneChoices.get(sessionId);
+    if (c.autoMode?.secondsLeft !== undefined) {
+      // Whole seconds on screen: keep one end time, or every capture is news to the clients.
+      const end = now + c.autoMode.secondsLeft * 1000;
+      const before = was?.sig === sig ? was.choice.autoMode?.expiresAt : undefined;
+      const expiresAt = before && Math.abs(before - end) < 2500 ? before : end;
+      c = { ...c, autoMode: { ...c.autoMode, expiresAt } };
+    }
     this.paneChoices.set(sessionId, {
       choice: c,
       since: was && was.sig === sig ? was.since : now,
       seenAt: now,
       sig,
     });
+    // Whoever took the capture: tell the clients and the notifications now, and
+    // follow the box until it is gone (it may run out, or be answered in the
+    // terminal, without a word in the transcript).
+    if (this.inputInjector && this.agentFor(sessionId) === this.agent) {
+      this.liveChoice.follow(sessionId, c);
+    } else if (was?.sig !== sig) {
+      this.emit('conversation-update', { sessionId });
+    }
   }
 
   /** Forget a session's cached choice box (it was just answered). */
@@ -1408,7 +1498,7 @@ export class SessionWatcher extends EventEmitter {
 
   /** A capture elsewhere (get_highlights) saw this AskUserQuestion box: keep following it. */
   followLiveChoice(sessionId: string, box: TerminalChoicePrompt): void {
-    if (!this.inputInjector || !box.auq || !this.tmuxPathBySession.has(sessionId)) return;
+    if (!this.inputInjector || !this.tmuxPathBySession.has(sessionId)) return;
     this.liveChoice.follow(sessionId, box);
   }
 
@@ -1456,6 +1546,8 @@ export class SessionWatcher extends EventEmitter {
     prompt: PendingPrompt | null;
     episodeKey: string;
     lastText?: string;
+    /** The user stopped the turn (Escape, rejected approval): nothing to tell them. */
+    stoppedByUser?: boolean;
   } {
     const prompt = this.pendingPromptFor(sessionId);
     const messages = this.resolveConversationForSession(sessionId)?.conv.cachedMessages;
@@ -1472,9 +1564,20 @@ export class SessionWatcher extends EventEmitter {
     return {
       attention,
       prompt,
-      episodeKey: prompt ? `prompt:${prompt.signature}` : `msg:${last?.id ?? 'none'}`,
+      episodeKey: prompt
+        ? `prompt:${this.episodeOf(sessionId, prompt)}`
+        : `msg:${last?.id ?? 'none'}`,
       ...(lastText ? { lastText } : {}),
+      ...(!prompt && last?.turnEnded === 'interrupted' ? { stoppedByUser: true } : {}),
     };
+  }
+
+  /** What stays the same while a prompt is up, whatever its signature does. */
+  private episodeOf(sessionId: string, prompt: PendingPrompt): string {
+    const box = this.onScreenChoiceFor(sessionId);
+    return box?.appearance && boxSignature(box) === prompt.signature
+      ? box.appearance.episode
+      : prompt.signature;
   }
 
   /**
@@ -1496,6 +1599,14 @@ export class SessionWatcher extends EventEmitter {
   transcriptPromptSignatureFor(sessionId: string): string | null {
     if (this.startupPrompts.has(sessionId)) return null;
     const conv = this.resolveConversationForSession(sessionId)?.conv;
+    // Only when the box now up is for the tool that fallback named.
+    const box = this.onScreenChoiceFor(sessionId);
+    const agent = conv ? this.agentForFile(conv.path) : this.agentFor(sessionId);
+    const pending = derivePendingApproval(conv?.cachedMessages ?? [], agent);
+    const call = conv?.cachedMessages?.at(-1)?.toolCalls?.find((t) => t.id === pending?.toolUseId);
+    if (!box || !boxIsForToolCall(box, call?.input)) return null;
+    // Answered already: the box is for another call that looks the same.
+    if (call && this.inputInjector?.boxes?.isAnswered(sessionId, call.id)) return null;
     const p = buildPendingPrompt({
       messages: conv?.cachedMessages,
       agent: conv ? this.agentForFile(conv.path) : this.agentFor(sessionId),
@@ -1546,8 +1657,13 @@ export class SessionWatcher extends EventEmitter {
     if (!this.tmuxPathBySession.has(sessionId)) return;
     this.startupChecksInFlight.add(sessionId);
     try {
-      const pane = await this.inputInjector.captureTmuxPane(sessionId, 40, { ansi: true });
-      if (pane) this.noteStartupPane(sessionId, pane);
+      const pane = await this.inputInjector.captureTmuxPane(sessionId, BOX_CAPTURE_LINES, {
+        ansi: true,
+      });
+      if (pane) {
+        this.noteFooter(sessionId, pane);
+        this.noteStartupPane(sessionId, pane);
+      }
     } catch {
       /* capture failed: try again next refresh */
     } finally {
@@ -1726,10 +1842,13 @@ export class SessionWatcher extends EventEmitter {
       }
 
       try {
-        const paneText = await this.inputInjector!.captureTmuxPane(tmuxSessionName, 30, {
-          ansi: true,
-        });
+        const paneText = await this.inputInjector!.captureTmuxPane(
+          tmuxSessionName,
+          BOX_CAPTURE_LINES,
+          { ansi: true }
+        );
         if (!paneText) return;
+        this.noteFooter(tmuxSessionName, paneText);
 
         const prompt = parseFeedbackPrompt(paneText);
         if (prompt) {
@@ -1757,13 +1876,13 @@ export class SessionWatcher extends EventEmitter {
           // advancing to the next question) so the chat keeps pace with the terminal,
           // but stay quiet while the same question lingers across polls.
           this.noteStartupPane(tmuxSessionName, paneText);
-          const choice = this.agent.terminal.detectActiveChoicePrompt(paneText);
+          const choice = this.identifyBox(
+            tmuxSessionName,
+            this.agent.terminal.detectActiveChoicePrompt(paneText),
+            paneText
+          );
           if (choice) {
-            const sig = [
-              choice.header || '',
-              choice.question || '',
-              ...choice.options.map((o) => o.label),
-            ].join(' ');
+            const sig = boxSignature(choice);
             if (sig !== lastChoiceSig) {
               lastChoiceSig = sig;
               console.log(
@@ -3769,6 +3888,8 @@ export class SessionWatcher extends EventEmitter {
   checkAndEmitPendingApproval(sessionId?: string): void {
     const targetTmux = sessionId || this.activeTmuxSession;
     if (!targetTmux) return;
+    // The call of a box that is up is not in the transcript.
+    if (this.onScreenChoiceFor(targetTmux)) this.emit('box-waiting', { sessionId: targetTmux });
 
     const resolved = this.resolveConversationForSession(targetTmux);
     if (!resolved) return;
@@ -3866,6 +3987,8 @@ export class SessionWatcher extends EventEmitter {
       attention?: SummaryAttention;
       /** Current model + effort (model/protocol.ts). */
       model?: SessionModelState;
+      /** Live permission mode (permission-mode/protocol.ts). */
+      permissionMode?: PermissionModeState;
     }>;
     totalSessions: number;
     waitingCount: number;
@@ -3908,6 +4031,8 @@ export class SessionWatcher extends EventEmitter {
       attention?: SummaryAttention;
       /** Current model + effort (model/protocol.ts). */
       model?: SessionModelState;
+      /** Live permission mode (permission-mode/protocol.ts). */
+      permissionMode?: PermissionModeState;
     }> = [];
 
     let waitingCount = 0;
@@ -4037,6 +4162,10 @@ export class SessionWatcher extends EventEmitter {
         ...(() => {
           const model = this.modelStateFor?.(ts.name);
           return model ? { model } : {};
+        })(),
+        ...(() => {
+          const permissionMode = this.permissionModeStateFor?.(ts.name);
+          return permissionMode ? { permissionMode } : {};
         })(),
       });
     }

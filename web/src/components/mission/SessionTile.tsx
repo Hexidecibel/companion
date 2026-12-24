@@ -1,6 +1,9 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { PendingPrompt, SessionSummary } from '../../types';
 import { normalizeOptions } from '../QuestionBlock';
+import { AutoConfirmTime, OPEN_TERMINAL_TEXT } from '../AutoConfirmCard';
+import { ApprovalDetails } from '../ApprovalDetails';
+import { PromptGuard } from '../PromptGuard';
 import { StuckBadge } from '../stuck/StuckBadge';
 import { BabysitBadge } from '../babysit/BabysitBadge';
 import { ApiKeyBadge, ProfileBadge } from '../ProfilePicker';
@@ -62,11 +65,15 @@ export const STATE_LABEL: Record<MissionState, string> = {
   needs_you: 'needs you', done: 'done', working: 'working', idle: 'idle', error: 'error',
 };
 
+const UNCLEAR_MS = 12000;
+
 type AnswerState =
   | { step: 'sending'; signature: string; index: number }
   | { step: 'answered'; signature: string }
   | { step: 'stale'; signature: string }
-  | { step: 'error'; signature: string };
+  | { step: 'error'; signature: string }
+  /** The key was sent, nobody can tell what it did: the card starts over, this stays. */
+  | { step: 'unclear'; signature: string; message: string };
 
 export const SessionTile = memo(function SessionTile({
   serverId, session, serverLabel, unseen, state: stateProp, now = Date.now(), highlighted, onOpen, onMoveUp, onMoveDown, onMarkDone,
@@ -80,6 +87,12 @@ export const SessionTile = memo(function SessionTile({
 
   // An answer state only belongs to the prompt it was made for.
   const current = answer && prompt && answer.signature === prompt.signature ? answer : null;
+  const unclear = answer?.step === 'unclear' ? answer.message : null;
+  useEffect(() => {
+    if (!unclear) return;
+    const t = setTimeout(() => setAnswer((a) => (a?.step === 'unclear' ? null : a)), UNCLEAR_MS);
+    return () => clearTimeout(t);
+  }, [unclear]);
   const options = useMemo(() => (prompt ? normalizeOptions(prompt.options) : []), [prompt]);
   const inline = inlineAnswerable(prompt);
 
@@ -103,6 +116,8 @@ export const SessionTile = memo(function SessionTile({
       { serverId, sessionId: session.id, tmuxSessionName: session.tmuxSessionName, expectSignature: signature },
     );
     if (result.ok) setAnswer({ step: 'answered', signature });
+    else if (result.error === 'choice_unclear')
+      setAnswer({ step: 'unclear', signature, message: result.message ?? 'Unclear whether it was answered. Open it to check.' });
     else setAnswer({ step: result.reason === 'stale' ? 'stale' : 'error', signature });
   }, [prompt, options, serverId, session.id, session.tmuxSessionName]);
 
@@ -140,9 +155,13 @@ export const SessionTile = memo(function SessionTile({
       const sending = current?.step === 'sending';
       const title = prompt.kind === 'trust' ? prompt.question.split('\n')[0] : prompt.question;
       promptBody = (
+        <PromptGuard slot={`tile:${serverId}:${session.id}`} signature={prompt.signature} isNew={prompt.newRequest}>
         <div className="mission-tile__prompt" onClick={stop} onTouchStart={stop}>
           {prompt.header && prompt.kind !== 'trust' && <div className="mission-tile__prompt-header">{prompt.header}</div>}
           {title && <div className="mission-tile__question">{title}</div>}
+          {prompt.autoConfirm?.command && <code className="mission-tile__question">{prompt.autoConfirm.command}</code>}
+          {prompt.approval && <ApprovalDetails approval={prompt.approval} title={prompt.header !== prompt.approval.title} />}
+          <AutoConfirmTime expiresAt={prompt.autoConfirm?.expiresAt} />
           <div className="mission-tile__options">
             {options.map((o, i) => (prompt.kind !== 'trust' && FREE_TEXT_OPTION.test(o.label.trim())) ? null : (
               <button
@@ -160,13 +179,15 @@ export const SessionTile = memo(function SessionTile({
           {current?.step === 'error' && (
             <div className="mission-tile__error" role="alert">Did not reach the session. Try again or open it.</div>
           )}
+          {unclear && <div className="mission-tile__error" role="alert">{unclear}</div>}
         </div>
+        </PromptGuard>
       );
     } else {
       promptBody = (
         <div className="mission-tile__prompt">
           {prompt?.question && <div className="mission-tile__question">{prompt.question}</div>}
-          <div className="mission-tile__open-hint">{prompt ? 'Open to answer' : 'Waiting for you, open to answer'}</div>
+          <div className="mission-tile__open-hint">{prompt?.autoConfirm?.openTerminal ? OPEN_TERMINAL_TEXT : prompt ? 'Open to answer' : 'Waiting for you, open to answer'}</div>
         </div>
       );
     }

@@ -4,11 +4,20 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 
 ---
 ## Item: Android back button exits the app
-**Status:** implemented on branch `fix/back-navigation` (2026-12-24), uncommitted; needs an APK and the device check (docs/herald-real-device-checklist.md, "Android back button").
+**Status:** merged 2026-12-24; needs the device check (docs/herald-real-device-checklist.md, "Android back button").
 
 - Cause: history entries re-pushed in `popstate` without a touch are skipped by Chromium's Back, so terminal > back > back left the app. Reproduced with the old build in Chromium 159; not on a phone.
 - Fix, Android app only: layer stack `web/src/services/backStack.ts` + `useBackLayer`, driven by Tauri's back-button event; "Press back again to exit", then `move_to_background`. Browser, PWA, iOS and desktop unchanged (user decision), so the same history bug remains in mobile browsers.
 - Before the APK: re-run `desktop/scripts/setup-android.sh` (flips `handleBackNavigation` to false in the existing `gen/`); `bin/build-apk` and `bin/release` do it themselves.
+
+---
+## Item: Permission modes and auto mode
+**Status:** merged 2026-12-24 with the redrawn question cards and the safer approval answers (`feat/auto-mode-and-safe-answers`). Plan: `~/.claude/plans/zany-sniffing-harp-of-03389758-0351-42cf-b7ad-b7f804df5620.md`. Reference: `docs/permission-modes.md`.
+
+- Built: mode chip, sheet and picker; the Shift+Tab switch; confirmation cards with countdown; blocked rows; scaffold allow list and first message; `remote_dispatch` modes.
+- Probe run done on 2026-12-23 (Claude Code 2.1.358).
+- Reviewed three times against real Claude Code 2.1.358 boxes (captures in `daemon/src/__tests__/fixtures/approval/`).
+- Next: a phone test of a countdown push answered from the card.
 
 ---
 ## Item: iOS push (APNs direct)

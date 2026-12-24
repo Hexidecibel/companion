@@ -1,0 +1,25 @@
+{
+  "screen": "question",
+  "header": "Extras",
+  "question": "What else should be there?",
+  "multiSelect": true,
+  "options": [
+    {
+      "label": "Coffee",
+      "description": "Filter.",
+      "selected": false
+    },
+    {
+      "label": "Cake",
+      "description": "Carrot.",
+      "selected": false
+    }
+  ],
+  "tabs": [
+    "Venue",
+    "Extras"
+  ],
+  "activeTab": 1,
+  "hasOther": true,
+  "submitRow": "Next"
+}

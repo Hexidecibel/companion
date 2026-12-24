@@ -946,7 +946,7 @@ describe('babysit in HeraldService', () => {
     await tick(svc);
     expect(src.getLiveChoice).toHaveBeenCalledWith('out4');
     expect(src.sendChoice).toHaveBeenCalledTimes(1);
-    expect(src.sendChoice.mock.calls[0]).toEqual(['out4', 0, 2, false]);
+    expect(src.sendChoice.mock.calls[0]).toEqual(['out4', 0, 2, false, 'sig-db']);
     expect(src.sendText).not.toHaveBeenCalled();
     expect(svc.getState().babysits![0].log).toMatchObject([{ kind: 'answered', answer: 'SQLite' }]);
     expect(svc.getState().inbox.filter((i) => i.priority === 'blocked')).toEqual([]);
@@ -991,7 +991,7 @@ describe('babysit in HeraldService', () => {
     expect(src.sendChoice).not.toHaveBeenCalled();
     const sentCard = await svc.confirm(card.id, 'confirm', { addr: '', clientId: 'c1', isLocal: true, tls: false, origin: null });
     expect(sentCard.status).toBe('sent');
-    expect(src.sendChoice.mock.calls[0]).toEqual(['out4', 1, 2, false]);
+    expect(src.sendChoice.mock.calls[0]).toEqual(['out4', 1, 2, false, 'sig-db']);
     const b = svc.getState().babysits![0];
     expect(b.answersUsed).toBe(0); // the user's send does not use up Herald's answers
     expect(b.log.map((e) => e.kind)).toEqual(['escalated', 'user']);

@@ -2914,27 +2914,8 @@ html {
   color: var(--text-secondary);
 }
 
-.msg-batch-approve-btn {
-  background: var(--gradient-success);
-  border: none;
-  color: var(--color-white);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  align-self: flex-start;
-  margin-bottom: 4px;
-}
 
-.msg-batch-approve-btn:hover:not(:disabled) {
-  background: var(--gradient-success-hover);
-}
 
-.msg-batch-approve-btn:disabled {
-  opacity: 0.7;
-  cursor: default;
-}
 
 /* ========================================
    Modal Overlay (shared)
@@ -4432,18 +4413,7 @@ html {
   background: rgba(139, 92, 246, 0.35);
 }
 
-.plan-card-actions {
-  display: flex;
-  gap: 8px;
-  flex-basis: 100%;
-  margin-top: 2px;
-}
 
-.plan-card-actions .msg-option-btn {
-  flex: 1;
-  text-align: center;
-  padding: 8px 16px;
-}
 
 .session-header-btn.plan-btn {
   color: var(--accent-purple-light);
@@ -4978,6 +4948,130 @@ html {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+
+.auto-confirm {
+  border-color: rgba(245, 158, 11, 0.6);
+}
+
+.auto-confirm-time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #f59e0b;
+}
+
+.auto-confirm-command {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--bg-tertiary);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.approval-details-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.approval-details-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval-details-warning {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f59e0b;
+}
+
+.prompt-guard--blocked {
+  opacity: 0.45;
+  cursor: progress;
+}
+
+.prompt-guard-new {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #f59e0b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auto-confirm-terminal {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f59e0b;
+}
+
+.blocked-row {
+  max-width: min(640px, 100%);
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-left: 3px solid #ef4444;
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  font-size: 12px;
+}
+
+.blocked-row-title {
+  font-weight: 600;
+  color: #ef4444;
+}
+
+.blocked-row-action {
+  max-height: 120px;
+  overflow: auto;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.blocked-row-reason {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.blocked-row-hint {
+  color: var(--text-muted);
+}
+
+.run-anyway-banner {
+  flex-shrink: 0;
+  margin: 0 12px 8px;
+  padding: 8px 12px;
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.run-anyway-banner code {
+  display: block;
+  max-height: 72px;
+  margin-top: 4px;
+  overflow: auto;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .live-auq-tabs {
@@ -8710,120 +8804,23 @@ html {
    Multi-Question Flow
    ======================================== */
 
-.multi-question-flow {
-  padding: 8px 0;
-}
 
-.multi-question-progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-}
 
-.multi-question-step {
-  font-size: 11px;
-  color: var(--text-muted);
-}
 
-.multi-question-dots {
-  display: flex;
-  gap: 4px;
-}
 
-.mq-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
-  transition: background 0.15s, border-color 0.15s;
-}
 
-.mq-dot.active {
-  background: var(--accent-blue);
-  border-color: var(--accent-blue);
-}
 
-.mq-dot.answered:not(.active) {
-  background: var(--accent-green);
-  border-color: var(--accent-green);
-  cursor: pointer;
-}
 
-.multi-question-nav {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
 
-.multi-question-nav button {
-  padding: 6px 14px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid var(--border-color);
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  transition: background 0.15s;
-}
 
-.multi-question-nav button:hover:not(:disabled) {
-  background: var(--bg-secondary);
-}
 
-.multi-question-nav button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
 
-.multi-question-nav button.multi-question-submit {
-  background: var(--accent-blue);
-  color: var(--color-white);
-  border-color: var(--accent-blue);
-}
 
-.multi-question-nav button.multi-question-submit:hover:not(:disabled) {
-  background: var(--accent-blue-hover);
-}
 
-.multi-question-review {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 8px;
-}
 
-.multi-question-review-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 10px;
-  background: var(--bg-tertiary);
-  border-radius: 4px;
-  font-size: 12px;
-}
 
-.multi-question-review-item .review-question {
-  color: var(--text-muted);
-  margin-right: 8px;
-}
 
-.multi-question-review-item .review-answer {
-  color: var(--text-primary);
-  font-weight: 600;
-}
 
-.multi-question-review-item .review-edit {
-  color: var(--accent-blue);
-  cursor: pointer;
-  font-size: 11px;
-  margin-left: 8px;
-  background: none;
-  border: none;
-  padding: 0;
-}
 
 /* ========================================
    Split View (Desktop)
@@ -9418,9 +9415,11 @@ html {
 .fetch-error-banner-text {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* The whole message: on a phone the end says what to do. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 .fetch-error-banner-btn {
@@ -9917,6 +9916,25 @@ button.status-line-main {
   font-size: 12px;
   max-width: 11em;
 }
+/* Next to a mode chip the model chip stacks model over effort: neither is cut
+   off and the status line keeps its room on a narrow phone. */
+.session-subbar-controls .session-model-chip:has(~ .session-mode-chip) .session-model-chip-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 15px;
+}
+.session-subbar-controls .session-model-chip:has(~ .session-mode-chip) .session-model-chip-sep {
+  display: none;
+}
+.session-subbar-controls .session-model-chip:has(~ .session-mode-chip) .session-model-chip-part {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.session-subbar-controls .session-mode-chip {
+  padding: 0 8px;
+}
 
 /* ========================================
    Settings Modal (session-level toggles)
@@ -10076,6 +10094,7 @@ button.status-line-main {
   white-space: nowrap;
   color: var(--text-secondary, #9ca3af);
 }
+.input-bar-terminal-notice { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .input-bar-unsent-btn {
   flex-shrink: 0;
   background: transparent;
@@ -10548,6 +10567,34 @@ button.status-line-main {
   border-radius: 50%;
   background: #f59e0b;
   flex-shrink: 0;
+}
+.session-mode-chip {
+  flex-shrink: 0;
+}
+.permission-mode-option {
+  gap: 10px;
+}
+.permission-mode-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.permission-mode-option-desc {
+  font-size: 12px;
+  color: #9ca3af;
+}
+.permission-mode-option-reason {
+  font-size: 12px;
+  color: #f59e0b;
+}
+.new-session-mode-row {
+  flex-wrap: wrap;
+}
+.new-session-mode-desc {
+  flex: 1 1 100%;
+  font-size: 11px;
+  color: #9ca3af;
 }
 .model-sheet {
   max-width: 420px;

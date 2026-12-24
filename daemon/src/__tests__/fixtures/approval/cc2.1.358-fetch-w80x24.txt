@@ -1,0 +1,14 @@
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────
+ [1mFetch[0m                                       [38;5;248mctrl+x r to report unwanted prompt[39m
+[38;5;248m Claude wants to fetch content from example.com[39m
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [39murl: https://example.com/
+ prompt: What is the title of this page? Reply with the exact title text only.
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ [39mDo you want to allow Claude to fetch this content?
+ [38;5;153m❯ [38;5;248m1. [38;5;153mYes[39m
+   [38;5;248m2. [39mYes, and don't ask again for [1mexample.com[0m
+   [38;5;248m3. [39mNo, and tell Claude what to do differently
+
+ [38;5;248menter to confirm · esc to cancel[39m

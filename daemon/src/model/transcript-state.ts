@@ -14,6 +14,9 @@
  * `event_msg` thread_settings_applied (thread_settings.model).
  */
 
+import { transcriptMode } from '../permission-mode/modes';
+import type { PermissionMode } from '../permission-mode/protocol';
+
 export interface TranscriptModelState {
   /** Model id of the last turn. */
   model?: string;
@@ -23,6 +26,15 @@ export interface TranscriptModelState {
   at?: number;
   /** A /model or /effort applied after the last turn (Claude). */
   switched?: { modelLabel?: string; effort?: string; at: number };
+}
+
+/** The last permission mode a Claude transcript recorded. */
+export interface TranscriptPermissionMode {
+  mode: PermissionMode;
+  /** Bumped by every record: a later value is newer. */
+  seq: number;
+  /** When (ms): the record's own time, else that of the last entry before it. */
+  at?: number;
 }
 
 type Rec = Record<string, unknown>;
@@ -90,6 +102,34 @@ export class ClaudeModelTracker {
 
   state(): TranscriptModelState | null {
     return this.st.model || this.st.switched ? { ...this.st } : null;
+  }
+}
+
+/**
+ * `{"type":"permission-mode","permissionMode":...}` entries and the
+ * `permissionMode` user entries carry. Written with the next turn, not when
+ * Shift+Tab is pressed in an idle session.
+ */
+export class ClaudePermissionModeTracker {
+  private st: TranscriptPermissionMode | null = null;
+  private lastAt: number | undefined;
+
+  add(entry: unknown): void {
+    if (!isRec(entry) || entry.isSidechain === true) return;
+    const at = Date.parse(str(entry.timestamp) ?? '');
+    if (!Number.isNaN(at)) this.lastAt = at;
+    if (entry.type !== 'permission-mode' && entry.type !== 'user') return;
+    const mode = transcriptMode(entry.permissionMode);
+    if (!mode) return;
+    this.st = {
+      mode,
+      seq: (this.st?.seq ?? 0) + 1,
+      ...(this.lastAt !== undefined ? { at: this.lastAt } : {}),
+    };
+  }
+
+  state(): TranscriptPermissionMode | null {
+    return this.st;
   }
 }
 

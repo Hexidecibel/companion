@@ -5,12 +5,23 @@ Quick capture for ideas and tasks. Run `/plan` to process into detailed plans.
 ---
 
 ## Upcoming
+- BUG: opening a new project on desktop can jump to another chat (likely `web/src/components/Dashboard.tsx` ~578: the new session is not in the list yet)
+- Claude Code changes up to 2.1.357 that could break Companion (from the permission-modes plan, Part B):
+  - Prompts stay hidden while the input box has unsent text (2.1.339): a leftover draft could hide an approval from the app
+  - Several approvals stack as "2 of 5" (2.1.286-287): check that an answer goes to the right one
+  - Side-by-side diff and file panes (2.1.260, 2.1.335) may confuse screen reading
+- Claude Code features worth adding (same plan, Part B):
+  - "Send now" for queued messages (2.1.275-281)
+  - `~/.claude/sessions/<pid>.json` has a status field that might replace some screen reading (undocumented)
+  - `denyInsteadOfPrompting` (2.1.319) as an "unattended" option
+  - Remote buttons for `/output-style` and `/advisor`
+  - Resume failed workflows (2.1.345)
 - Re-shoot docs/screenshots/web-phone.jpg: it still shows the truncated "Compani..." header title from before the narrow-phone header tweak (50cd3be); same probe-sandbox flow as the 2026-11-15 README shots
 - BUG: `bin/companion restart` bypasses systemd -- spawned a stray daemon while systemd's auto-restart was pending (both fight over 9877). Make start/stop/restart go through `systemctl --user` when the unit exists
 - Recaps follow-ups -- feed `latestRecap` into Herald session context (skipped: no per-session summary hook yet); real-device check of the recap subtitle/card
 - AUQ live card follow-ups -- real-device test (phone + desktop); preview-panel content in chat; >9-option multi-select (number keys stop at 9); multi-select "skip"; event-driven instead of timer re-capture. Install the canary cron: `0 6 * * * cd /home/hexi/local/src/companion && bin/test-cc-contract --if-changed >> ~/.companion/cc-contract/cron.log 2>&1`
 - Local AppImage builds fail on hexinas because AppImageLauncher intercepts linuxdeploy ("Integrate and run" popups) -- build AppImages in CI, or disable AppImageLauncher's binfmt during `bin/build*`
-- Flaky test: `daemon` `subagents/__tests__/surfaces.test.ts` (real fs.watch; failed once in the 1.0.617 gate, 8/8 solo)
+- `daemon` `subagents/__tests__/surfaces.test.ts` (real fs.watch) is not flaky: it fails every time on the Mac and passes on this Linux machine
 - BUG: a new session alone in its folder can display an older transcript via `ensureConversationLoaded`
 - BUG (partly fixed): plain `codex` parks on an "Update available" screen that shows only in the terminal. Automated spawns now skip it with Esc, but app-started sessions still show no card for it. Options: a choice card in the app, or launch with `-c check_for_update_on_startup=false`
 - Agent extensibility cleanup (parked; do before adding a 3rd CLI) -- `daemon/src/agents/` has an AgentAdapter seam, but ~25 files hardcode `'claude' | 'codex'` / `=== 'codex'` (websocket.ts, handler-context.ts, herald/*, profiles/*; web CodingAgent type, AgentPicker, SessionView, MobileDashboard, SessionSidebar, SessionTile, NewProjectModal, ProfilesSettings). Plan: one source-of-truth id list, daemon sends agent metadata/capabilities to web, profiles/login as an optional adapter part, generic per-agent launch env instead of `launchEnv({codexHome})`
@@ -23,8 +34,16 @@ Quick capture for ideas and tasks. Run `/plan` to process into detailed plans.
 - [folded into Fleet Phase 2 -- Missions notes, see plan.md 'Fleet'] Server-level / session-persistent working memory -- across daemon rebuilds & restarts (and session compaction), Claude loses the live debugging context and re-derives or re-misdiagnoses the same problem. Want a durable "what we're mid-fixing + what we've already ruled out" store that survives. (Surfaced during the AUQ-render bug, which spun for multiple sessions partly from lost context.)
 - Babysit fixes (f9be1ed, live 1.0.605, 2026-11-03) not yet seen working for real: confirm the next escalation shows Send/Cancel in the session's BabysitBar and that a plain "continue" gets answered. Run `herald-babysit-probe.js` (probe changed for the new danger scope + optional bar check, never run). Known gap: if the user answers in the terminal while background agents still run, the stale card stays until that work ends or the next prompt appears. Flaky web test: audio timing CPU budget (10.8% vs 10%) failed once in the full gate, passes alone
 - Mission Control Phase 4: desktop grid (overview in main pane when nothing selected, sidebar "Overview" entry, 2x2..3x3 tiles with last ~4 highlights). See plan.md 'Mission Control' (plan: ~/.claude/plans/immutable-conjuring-lemon.md) [planned]
-- Mission Control follow-up: ExitPlanMode "Approve" and batch-approve still answer positionally (index 0); resolve by on-screen label like send_choice selectedLabels
-- Mission Control follow-up: pane-only AskUserQuestion prompts have unknown questionCount (multi-question flows may show answer buttons on the tile when they should say "Open to answer")
 - Herald "<session> needs you" announcement for sessions not on screen + waiting-count badge on the app icon
 - Mission Control: if tiles miss prompts while Herald is off, consider a defended capture of waiting panes (in-flight dedupe, timeout/SIGKILL, waiting sessions only)
 - Flaky web test: `aecCore.test.ts` CPU-budget test fails under full-gate load
+- `bin/herald-sandbox --instance probe start` has no private tmux server without `--fresh`
+- "20811d" shown as the age of an empty chat (`web/src/components/MobileDashboard.tsx:65`)
+- Wrapped approval options get split: fixed for boxes `approval-box.ts` reads, still open in the generic row parser (`parser.ts`)
+- Next button of a question card is below the fold on phones
+- The chat does not show the answer given to a question
+- Herald cannot answer a one-question multi-select
+- "Failed to scan project dir" ENOENT lines in the daemon log
+- Add the approval boxes to the live contract (`bin/test-cc-contract`): the fixtures in `fixtures/approval/` were captured by hand from 2.1.358
+- Idea: a larger tmux window for sessions the app creates (now 80x24), so that fewer approval boxes have their top cut off
+- Plan feedback ("Tell Claude what to change") from the chat card; now only in the terminal view

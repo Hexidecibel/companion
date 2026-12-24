@@ -45,6 +45,12 @@ export function clearAllCache(): void {
   cache.clear();
 }
 
+/** The prompt a message shows: another box may differ in nothing but its signature. */
+const samePrompt = (a: ConversationHighlight, b: ConversationHighlight): boolean =>
+  !a.isWaitingForChoice ||
+  JSON.stringify([a.promptSignature, a.newRequest, a.options, a.questions, a.approval]) ===
+    JSON.stringify([b.promptSignature, b.newRequest, b.options, b.questions, b.approval]);
+
 /**
  * Compare two individual highlights for equality.
  * Checks id, content, choice state, and tool call statuses.
@@ -57,6 +63,7 @@ export function highlightEqual(
   if (a.content !== b.content) return false;
   if (a.isWaitingForChoice !== b.isWaitingForChoice) return false;
   if (a.timestamp !== b.timestamp) return false;
+  if (!samePrompt(a, b)) return false;
   const tcA = a.toolCalls || [];
   const tcB = b.toolCalls || [];
   if (tcA.length !== tcB.length) return false;
@@ -86,6 +93,7 @@ export function highlightsEqual(
   const lastB = b[b.length - 1];
   if (lastA.content !== lastB.content) return false;
   if (lastA.isWaitingForChoice !== lastB.isWaitingForChoice) return false;
+  if (!samePrompt(lastA, lastB)) return false;
   const tcA = lastA.toolCalls || [];
   const tcB = lastB.toolCalls || [];
   if (tcA.length !== tcB.length) return false;

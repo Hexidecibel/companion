@@ -77,7 +77,11 @@ import { resolveVoiceUrl } from './herald/config';
 import { ModelService } from './model/service';
 import { parseCodexStatusLine } from './agents/codex/model-footer';
 import { SESSION_MODEL_EVENT } from './model/protocol';
-import { BackgroundWorkMonitor, PANE_APPROVAL_ACTIVITY } from './background-work';
+import { PermissionModeService } from './permission-mode/service';
+import { PERMISSION_MODE_EVENT, type PermissionMode } from './permission-mode/protocol';
+import { promptNotification } from './pending-prompt';
+import { BOX_CAPTURE_LINES } from './constants';
+import { BackgroundWorkMonitor, FOOTER_TTL_MS, PANE_APPROVAL_ACTIVITY } from './background-work';
 import {
   formatClientInfoLine,
   formatDisconnectLine,
@@ -154,6 +158,7 @@ export class WebSocketHandler {
   private review: ReviewService | null = null;
   private stuck: StuckDetector | null = null;
   private model: ModelService | null = null;
+  private permissionMode: PermissionModeService | null = null;
   private subagentAlerts: SubagentAlerts | null = null;
   private identity: DaemonIdentity;
   private devices: DeviceRegistry;
@@ -213,6 +218,7 @@ export class WebSocketHandler {
       }
       return false;
     });
+    this.escalation.setStillOpenCheck((id, keys) => this.promptStillOpen(id, keys));
     this.backgroundWork = new BackgroundWorkMonitor({
       runningAgents: (sessionId) => this.runningAgentsFor(sessionId),
       // Codex's edit approval leaves no transcript mark: read it from the pane
@@ -225,6 +231,12 @@ export class WebSocketHandler {
         return !!box && box.kind !== 'trust';
       },
       onPaneApprovalChange: (sessionId, up) => this.watcher.notePaneApproval?.(sessionId, up),
+      choiceBox: (sessionId, capture) =>
+        !!this.watcher.agentFor?.(sessionId)?.terminal.detectActiveChoicePrompt(capture),
+      onFooter: (sessionId, footer) => {
+        // A box may contain anything, also something like a footer.
+        if (footer.mode && !footer.box) this.permissionMode?.notePane(sessionId, footer.mode);
+      },
     });
     if (typeof this.watcher.setBackgroundWork === 'function') {
       this.watcher.setBackgroundWork(this.backgroundWork);
@@ -277,6 +289,7 @@ export class WebSocketHandler {
     }
 
     this.model = this.createModelService();
+    this.permissionMode = this.createPermissionModeService();
     this.stuck = this.createStuck();
     if (this.stuck && this.subAgentWatcher?.tracker) {
       const stuck = this.stuck;
@@ -451,9 +464,16 @@ export class WebSocketHandler {
           console.error('[model] state refresh failed:', err);
         }
       }
+      if (raw.sessionId) {
+        try {
+          this.permissionMode?.refresh(raw.sessionId);
+        } catch (err) {
+          console.error('[permission-mode] state refresh failed:', err);
+        }
+      }
     });
 
-    // A pane-only AskUserQuestion box appeared (nothing reaches the transcript).
+    // A box appeared on a pane: a question, an approval, auto mode's confirmation.
     this.watcher.on('pane-choice', (data: { sessionId: string }) => {
       if (data?.sessionId) this.escalateWaiting(data.sessionId, undefined, undefined);
     });
@@ -598,6 +618,7 @@ export class WebSocketHandler {
       review: this.review,
       stuck: this.stuck,
       model: this.model,
+      permissionMode: this.permissionMode,
 
       send: (ws, response) => this.send(ws, response),
       broadcast: (type, payload, sessionId) => this.broadcast(type, payload, sessionId),
@@ -937,24 +958,77 @@ export class WebSocketHandler {
     return svc;
   }
 
+  /** Per-session Claude permission mode (permission-mode/service.ts). */
+  private createPermissionModeService(): PermissionModeService {
+    const svc = new PermissionModeService({
+      agentOf: (id) => (this.watcher.agentFor?.(id)?.id === 'codex' ? 'codex' : 'claude'),
+      transcriptState: (id) => this.watcher.transcriptPermissionModeFor?.(id) ?? null,
+      launchConfig: (id) => {
+        const c = this.tmuxSessionConfigs.get(id);
+        return c
+          ? { mode: c.permissionMode, launched: c.launchPermissionMode, at: c.permissionModeAt }
+          : undefined;
+      },
+      saveMode: (id, mode, at) => {
+        const c = this.tmuxSessionConfigs.get(id);
+        if (!c) return;
+        // Which modes the running process can reach depends on how it started.
+        if (c.permissionMode !== mode) c.launchPermissionMode ??= c.permissionMode ?? 'default';
+        c.permissionMode = mode;
+        c.permissionModeAt = at;
+        this.saveTmuxSessionConfigs();
+      },
+      isWorking: (id) => this.watcher.isSessionWorking?.(id) ?? false,
+      hasPendingPrompt: (id) => !!this.watcher.pendingPromptFor?.(id),
+      sessionExists: (id) => this.injector.checkSessionExists(id),
+      capture: (id) => this.capturePaneNoted(id),
+      pressCycleKey: (id, check, opts) => this.injector.pressKeyGuarded('BTab', id, check, opts),
+      withHold: (id, fn) => this.injector.withHold(id, fn),
+      broadcast: (sessionId, state) => this.broadcast(PERMISSION_MODE_EVENT, { sessionId, state }),
+    });
+    this.watcher.permissionModeStateFor = (id) => {
+      svc.lookOnce(id);
+      return svc.stateFor(id);
+    };
+    return svc;
+  }
+
+  /** Capture a pane and feed the caches that read captures (footer, choice box). */
+  private async capturePaneNoted(sessionId: string): Promise<string> {
+    const pane = await this.injector.captureTmuxPane(sessionId, BOX_CAPTURE_LINES, { ansi: true });
+    if (pane) {
+      this.backgroundWork.noteCapture(sessionId, pane);
+      this.watcher.noteStartupPane?.(sessionId, pane);
+    }
+    return pane;
+  }
+
   private storeTmuxSessionConfig(
     name: string,
     workingDir: string,
     startCli: boolean = true,
     opts: {
-      permissionMode?: 'bypassPermissions';
+      permissionMode?: PermissionMode;
+      launchPermissionMode?: 'default' | PermissionMode;
+      sameProcess?: boolean;
       agent?: 'claude' | 'codex';
       profileId?: string;
       model?: string;
       effort?: string;
     } = {}
   ): void {
+    if (!opts.sameProcess) this.permissionMode?.forget(name);
+    const modeAt = opts.sameProcess
+      ? this.tmuxSessionConfigs.get(name)?.permissionModeAt
+      : Date.now();
     this.tmuxSessionConfigs.set(name, {
       name,
       workingDir,
       startCli,
       lastUsed: Date.now(),
       ...(opts.permissionMode ? { permissionMode: opts.permissionMode } : {}),
+      ...(opts.launchPermissionMode ? { launchPermissionMode: opts.launchPermissionMode } : {}),
+      ...(modeAt !== undefined ? { permissionModeAt: modeAt } : {}),
       ...(opts.agent && opts.agent !== 'claude' ? { agent: opts.agent } : {}),
       ...(opts.profileId && !this.watcher.profiles?.get(opts.profileId)?.isDefault
         ? { profileId: opts.profileId }
@@ -1716,8 +1790,8 @@ export class WebSocketHandler {
    * prompt, a pane-only approval or AskUserQuestion box, a trust prompt, or a
    * turn ending on a question), else 'waiting_for_input' (done, in-app only by
    * default). A tool approval known only from the transcript may just be a
-   * tool running in bypass-permissions mode: skip it for sessions started in
-   * that mode, and without a fresh pane footer capture the pane first.
+   * tool running in bypass or auto mode: judged by the live mode, on a fresh
+   * capture (in auto one that shows no box: background-work.ts).
    */
   private escalateWaiting(
     sessionId: string,
@@ -1727,6 +1801,11 @@ export class WebSocketHandler {
   ): void {
     const info = this.watcher.attentionFor?.(sessionId);
     const paneApproval = currentActivity === PANE_APPROVAL_ACTIVITY;
+    if (info?.stoppedByUser && !paneApproval) {
+      // They did it themselves: no news, and what it was asking is settled.
+      this.escalation.acknowledgeSession(sessionId);
+      return;
+    }
     const prompt = info?.prompt ?? null;
     const needsYou = paneApproval || info?.attention === 'needs_you';
     if (!needsYou && !info?.lastText && !fallbackContent) return;
@@ -1734,27 +1813,40 @@ export class WebSocketHandler {
     if (needsYou && prompt?.kind === 'approval' && !paneApproval) {
       const boxOnScreen = !!this.watcher.onScreenChoiceFor?.(sessionId);
       if (!boxOnScreen) {
-        if (this.tmuxSessionConfigs.get(sessionId)?.permissionMode === 'bypassPermissions') {
+        const footer = this.backgroundWork.footer(sessionId);
+        const mode = footer?.mode ?? this.permissionMode?.stateFor(sessionId)?.mode;
+        const bypass = mode === 'bypassPermissions';
+        if (bypass && (footer?.mode || opts.captured)) {
           console.log(`Escalation: "${sessionId}" runs in bypass mode — pending tool is running`);
           return;
         }
-        if (!opts.captured && !this.backgroundWork.footer(sessionId)) {
+        // Bypass from the transcript or the launch may be out of date, and an
+        // auto footer that did not settle it is older than the pending tool.
+        // Any other mode: the box itself says what is asked, and a second alert for the
+        // same approval is spared.
+        if (!opts.captured) {
           this.captureThenEscalate(sessionId, currentActivity, fallbackContent);
           return;
         }
       }
     }
 
+    const auto = prompt?.autoConfirm;
     const content = prompt
-      ? [prompt.header, prompt.question].filter(Boolean).join(': ')
+      ? promptNotification(prompt)
       : needsYou && paneApproval
         ? 'Approval needed'
         : info?.lastText || fallbackContent || 'Waiting for input';
+    // The same approval, alerted from the transcript before its box was drawn, or from
+    // the pane before the transcript had its call.
+    const seenAs = prompt ? this.otherPromptKeys(sessionId) : [];
     const event: EscalationEvent = {
       eventType: needsYou ? 'needs_input' : 'waiting_for_input',
       sessionId,
       sessionName: this.notificationNameFor(sessionId),
       content,
+      ...(auto && !auto.source ? { immediate: true } : {}),
+      ...(seenAs.length ? { sameAs: seenAs } : {}),
       ...(paneApproval && !prompt
         ? { episodeKey: `pane-approval:${info?.episodeKey ?? ''}` }
         : info?.episodeKey
@@ -1767,6 +1859,23 @@ export class WebSocketHandler {
     }
   }
 
+  /** Other episode keys the prompt now up may have been notified under. */
+  private otherPromptKeys(sessionId: string): string[] {
+    const sig = this.watcher.transcriptPromptSignatureFor?.(sessionId);
+    return sig ? [`prompt:${sig}`] : [];
+  }
+
+  /** Before a push held by the rate limit: is what it is about still being asked? */
+  private async promptStillOpen(sessionId: string, keys: ReadonlySet<string>): Promise<boolean> {
+    // Nothing readable: better a late alert than none.
+    if (!(await this.capturePaneNoted(sessionId))) return true;
+    const info = this.watcher.attentionFor?.(sessionId);
+    if (!info) return true;
+    const asked = [...keys].filter((k) => k.startsWith('prompt:'));
+    if (asked.length === 0) return info.attention === 'needs_you' || keys.size === 0;
+    return [info.episodeKey, ...this.otherPromptKeys(sessionId)].some((k) => asked.includes(k));
+  }
+
   /** Capture the pane (feeds the footer cache), then decide with fresh evidence. */
   private captureThenEscalate(
     sessionId: string,
@@ -1777,14 +1886,16 @@ export class WebSocketHandler {
     this.waitCaptureInFlight.add(sessionId);
     void (async () => {
       try {
-        const pane = await this.injector.captureTmuxPane(sessionId, 40, { ansi: true });
-        if (pane) {
-          this.backgroundWork.noteCapture(sessionId, pane);
-          this.watcher.noteStartupPane?.(sessionId, pane);
-        }
+        await this.capturePaneNoted(sessionId);
         const status = this.watcher.getClientStatus?.(sessionId);
         if (status && !status.isWaitingForInput) {
           console.log(`Escalation: "${sessionId}" is working per its pane — no needs-input`);
+          if (this.watcher.getStatus(sessionId).isWaitingForInput) {
+            // Clients were just told it waits: correct that, and keep watching.
+            const raw = { sessionId, isWaitingForInput: true, currentActivity };
+            this.deferIdle(sessionId, { status: raw });
+            this.broadcast('status_change', this.applyBackgroundOverlay(raw), sessionId);
+          }
           return;
         }
         this.escalateWaiting(sessionId, currentActivity, fallbackContent, { captured: true });
@@ -1827,10 +1938,38 @@ export class WebSocketHandler {
     const cur = this.deferredIdle.get(sessionId) || { since: Date.now() };
     this.deferredIdle.set(sessionId, { ...cur, ...part });
     if (!this.deferredIdleTimer) {
-      // In-memory only (tracker + cached pane footers): no subprocess here.
+      // In-memory (tracker + cached pane footers), except a bounded pane
+      // re-check while a tool is pending (recheckRunningTool).
       this.deferredIdleTimer = setInterval(() => this.releaseDeferredIdle(), 5000);
       this.deferredIdleTimer.unref?.();
     }
+  }
+
+  /**
+   * A tool counted as running (bypass / auto) while the transcript has it
+   * pending: capture the pane again when the last look is getting old, since
+   * auto mode can still raise an approval box. True = a capture is on its way,
+   * decide on the next tick. One at a time per session, bounded by the
+   * injector's tmux timeout; after FOOTER_TTL_MS without a readable pane this
+   * gives up and the session counts as waiting.
+   */
+  private recheckRunningTool(sessionId: string, since: number): boolean {
+    if (this.waitCaptureInFlight.has(sessionId)) return true;
+    if (this.watcher.onScreenChoiceFor?.(sessionId)) return false;
+    if (this.watcher.attentionFor?.(sessionId)?.prompt?.kind !== 'approval') return false;
+    const mode = this.permissionMode?.stateFor(sessionId)?.mode;
+    if (mode !== 'auto' && mode !== 'bypassPermissions') return false;
+    const now = Date.now();
+    const age = now - this.backgroundWork.capturedAt(sessionId);
+    if (age > FOOTER_TTL_MS) return false;
+    // Boxes come soon after the tool call: look often at first, then less.
+    const every = mode === 'auto' ? Math.min(20_000, Math.max(4_000, (now - since) / 4)) : 20_000;
+    if (age < every) return false;
+    this.waitCaptureInFlight.add(sessionId);
+    void this.capturePaneNoted(sessionId)
+      .catch((err) => console.error(`Escalation: re-check of "${sessionId}" failed:`, err))
+      .finally(() => this.waitCaptureInFlight.delete(sessionId));
+    return true;
   }
 
   /** Background work done and the main thread still idle: run the normal waiting / finished flow now. */
@@ -1842,8 +1981,14 @@ export class WebSocketHandler {
         this.deferredIdle.delete(sessionId);
         continue;
       }
+      if (this.recheckRunningTool(sessionId, d.since)) continue;
       const o = this.watcher.sessionOverlay(sessionId, true, status.currentActivity);
-      if (!o.waiting) continue; // still running
+      // Still running, unless another capture has seen a tool's approval box since.
+      const box =
+        !o.waiting &&
+        !!this.watcher.onScreenChoiceFor?.(sessionId) &&
+        this.watcher.attentionFor?.(sessionId)?.prompt?.kind === 'approval';
+      if (!o.waiting && !box) continue;
       this.deferredIdle.delete(sessionId);
       if (d.status) {
         this.handleStatusChange({

@@ -22,7 +22,7 @@ import { CodexAccumulator } from './agents/codex/parse';
 import { isCodexRollout } from './agents/codex/discovery';
 import { CompactionEvent, ConversationMessage, TaskItem } from './types';
 import { impact } from './impact/state';
-import type { TranscriptModelState } from './model/transcript-state';
+import type { TranscriptModelState, TranscriptPermissionMode } from './model/transcript-state';
 
 /** Bytes before the offset re-checked on every read (detects in-place rewrites). */
 const TAIL_CHECK = 64;
@@ -43,6 +43,7 @@ interface TranscriptAccumulator {
     projectPath: string
   ): { event: CompactionEvent | null; lastLine: number };
   modelState?(): TranscriptModelState | null;
+  permissionModeState?(): TranscriptPermissionMode | null;
 }
 
 /** The accumulator for a transcript file: Codex rollouts by name, Claude otherwise. */
@@ -75,6 +76,8 @@ export interface TranscriptSnapshot {
   ): { event: CompactionEvent | null; lastLine: number };
   /** Model + effort recorded in the transcript (model/transcript-state.ts). */
   modelState(): TranscriptModelState | null;
+  /** Last recorded permission mode (Claude only). */
+  permissionModeState(): TranscriptPermissionMode | null;
   readonly lineCount: number;
   /** Bytes consumed so far. */
   readonly size: number;
@@ -94,6 +97,7 @@ function snapshotOf(st: FileState): TranscriptSnapshot {
     tasks: () => st.acc.tasks(),
     compactionSince: (l, a, b, c) => st.acc.compactionSince(l, a, b, c),
     modelState: () => st.acc.modelState?.() ?? null,
+    permissionModeState: () => st.acc.permissionModeState?.() ?? null,
     get lineCount() {
       return st.acc.lineCount;
     },

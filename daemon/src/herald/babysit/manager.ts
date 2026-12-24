@@ -655,7 +655,7 @@ export class BabysitManager {
         sent = live.options[index].label;
         sendStarted = true;
         ok = await withTimeout(
-          src.sendChoice(b.sessionId, index, live.options.length, false),
+          src.sendChoice(b.sessionId, index, live.options.length, false, live.signature),
           SEND_TIMEOUT_MS,
           'send'
         );

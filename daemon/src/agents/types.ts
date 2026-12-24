@@ -16,6 +16,7 @@ import type {
   ConversationMessage,
   QuestionOption,
   SessionStatus,
+  RunAnywayNotice,
   TerminalChoicePrompt,
   TrustLayout,
 } from '../types';
@@ -180,6 +181,8 @@ export interface AgentTerminal<PermissionMode extends string = string> {
   parseTextChoicePrompt(content: string): TextChoicePrompt | null;
   /** The choice box live at the bottom of a pane capture. */
   detectActiveChoicePrompt(paneOutput: string): TerminalChoicePrompt | null;
+  /** A "Run anyway?" banner above the prompt box: shown to the user, never answered. */
+  parseRunAnyway?(paneOutput: string): RunAnywayNotice | null;
   /** Matches a pane that shows a tool-approval prompt. */
   approvalPromptRe: RegExp;
   /** Keys that answer a choice box. */

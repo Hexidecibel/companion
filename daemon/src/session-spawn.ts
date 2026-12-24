@@ -26,7 +26,7 @@ import type { AgentProfile, ProfileRegistry } from './profiles/registry';
 import type { LaunchModelOpts } from './agents/types';
 import { isValidEffort, isValidModelId } from './model/catalog';
 
-/** The permission mode app-spawned sessions run in. */
+/** The permission mode app-spawned sessions run in unless the request names one. */
 export const SPAWN_PERMISSION_MODE: ClaudePermissionMode = 'bypassPermissions';
 
 export interface SessionSpawnDeps {
@@ -215,7 +215,7 @@ export async function createAgentSession(
     agent?: AgentId;
     /** Account profile (its agent must equal `agent`; resolveSpawnProfile). */
     profile?: AgentProfile;
-    /** 'default' = the agent's own approval prompts (no bypass). */
+    /** 'default' = no launch flag (the agent's own setting); omitted = bypass. */
     permissionMode?: 'default' | ClaudePermissionMode;
     /** Launch-time model / effort (validated: model/catalog.ts). */
     model?: string;
@@ -237,7 +237,9 @@ export async function createAgentSession(
       (profile ? ` [profile ${profile.id}]` : '')
   );
   const permissionMode =
-    startCli && req.permissionMode !== 'default' ? SPAWN_PERMISSION_MODE : undefined;
+    startCli && req.permissionMode !== 'default'
+      ? (req.permissionMode ?? SPAWN_PERMISSION_MODE)
+      : undefined;
   const launch = await agentLaunchOpts(agent, req.profile, deps.watcher);
   const modelOpts: LaunchModelOpts = {
     ...(isValidModelId(req.model) ? { model: req.model } : {}),

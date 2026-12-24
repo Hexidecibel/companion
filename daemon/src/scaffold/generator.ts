@@ -20,6 +20,32 @@ function expandPath(p: string): string {
 // Install scripts and git hooks run here: never with the daemon's own secrets.
 const execAsync = trackedExecAsync('scaffold');
 
+const SETTINGS_PATH = '.claude/settings.json';
+
+/** Tools a project may use without asking when bypass was not chosen: they only read. */
+const READ_ONLY_TOOLS = ['Read', 'Glob', 'Grep'];
+
+/**
+ * Every template ships a settings file for bypass: `defaultMode:
+ * bypassPermissions` and an allow list of whole tools (Bash, Edit, ...). Unless
+ * the user chose bypass, drop the default and every whole tool that does more
+ * than read, or "Ask first" would hardly ask. Scoped rules (`Bash(npm test)`) stay.
+ */
+export function withoutBypass(settingsJson: string): string {
+  const settings = JSON.parse(settingsJson) as {
+    permissions?: { defaultMode?: string; allow?: string[] };
+  };
+  const p = settings.permissions;
+  if (!p) return settingsJson;
+  if (p.defaultMode === 'bypassPermissions') delete p.defaultMode;
+  if (Array.isArray(p.allow)) {
+    p.allow = p.allow.filter(
+      (rule) => /\((?!:?\*?\)$)/.test(rule) || READ_ONLY_TOOLS.includes(rule)
+    );
+  }
+  return JSON.stringify(settings, null, 2);
+}
+
 type ProgressCallback = (progress: ScaffoldProgress) => void;
 
 // Replace template variables with actual values
@@ -82,7 +108,11 @@ export async function scaffoldProject(
     for (let i = 0; i < template.files.length; i++) {
       const file = template.files[i];
       const filePath = path.join(projectPath, interpolate(file.path, variables));
-      const fileContent = interpolate(file.template, variables);
+      const rendered = interpolate(file.template, variables);
+      const fileContent =
+        file.path === SETTINGS_PATH && !config.options.bypassPermissions
+          ? withoutBypass(rendered)
+          : rendered;
 
       onProgress?.({
         step: 'Creating files',

@@ -72,7 +72,7 @@ function idle(pane: string): boolean {
 }
 
 /** Throwaway config dir: credentials + onboarding flags + a trusted work dir. Null = cannot run. */
-function makeConfig(work: string): { dir: string } | { skip: string } {
+export function makeConfig(work: string): { dir: string } | { skip: string } {
   const home = os.homedir();
   const credSrc = path.join(home, '.claude', '.credentials.json');
   let cred: string;

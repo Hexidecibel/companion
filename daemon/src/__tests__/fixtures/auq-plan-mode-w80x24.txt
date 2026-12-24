@@ -1,0 +1,15 @@
+[49m────────────────────────────────────────────────────────────────────────────────
+  [38;5;248mPlanning: ]8;id=1h4e2vo;file:///tmp/claude-1000/s/136951536597/scratchpad/rev3/sb-probe/home/.claude/plans/call-the-askuserquestion-tool-composed-cascade-of-91e05c8c-dbdc-4d93-b59f-f1acee274176.md\/tmp/claude-1000/s/136951536597/scratchpad/rev3/sb-probe/home/.cla[39m]8;;\
+  [38;5;248m]8;id=1h4e2vo;file:///tmp/claude-1000/s/136951536597/scratchpad/rev3/sb-probe/home/.claude/plans/call-the-askuserquestion-tool-composed-cascade-of-91e05c8c-dbdc-4d93-b59f-f1acee274176.md\ude/plans/call-the-askuserquestion-tool-composed-cascade-of-91e05c8c-dbdc-4d[39m]8;;\
+  [38;5;248m]8;id=1h4e2vo;file:///tmp/claude-1000/s/136951536597/scratchpad/rev3/sb-probe/home/.claude/plans/call-the-askuserquestion-tool-composed-cascade-of-91e05c8c-dbdc-4d93-b59f-f1acee274176.md\93-b59f-f1acee274176.md[39m]8;;\
+
+  [1mAsk [0m[38;5;248m· [39mColour0
+
+  Pick a colour
+  [38;5;153m❯ [38;5;248m1. [38;5;153mRed[39m
+[38;5;153m       [38;5;248mr[39m
+    [38;5;248m2. [39mBlue
+       [38;5;248mb[39m
+    [38;5;248m3. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to cancel[39m

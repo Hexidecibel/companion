@@ -149,6 +149,7 @@ describe('InputInjector guard', () => {
     paneText = EMPTY;
     clients = '';
     mockTmux.mockImplementation((args: string[]) => {
+      if (args[0] === 'send-keys' && /^\d$/.test(args[3])) paneText = EMPTY; // the box leaves
       if (args[0] === 'capture-pane') return { status: 0, stdout: paneText };
       if (args[0] === 'list-clients') return { status: 0, stdout: clients };
       return { status: 0, stdout: '' };
@@ -199,13 +200,12 @@ describe('InputInjector guard', () => {
     expect(collisions()).toBe(before + 1);
   });
 
-  it('choice answers ignore drafts and typing (choice box has no prompt box)', async () => {
+  it('choice answers ignore drafts, and typing only holds them for a moment', async () => {
     paneText = CHOICE_BOX;
     clients = `${Math.floor(clock / 1000)}`;
     expect(await make().sendChoice([1], 3, false, undefined, 's')).toBe(true);
     const keys = calls().filter((a) => a[0] === 'send-keys');
     expect(keys.map((k) => k[k.length - 1])).toEqual(['2']);
-    expect(calls().some((a) => a[0] === 'list-clients')).toBe(false);
   });
 
   it('does not send Escape for a quoted "Esc to close" above a visible prompt box', async () => {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { ConversationHighlight, SessionStatus, TurnStats } from '../types';
+import { ConversationHighlight, RunAnywayNotice, SessionStatus, TurnStats } from '../types';
 import { connectionManager } from '../services/ConnectionManager';
 import {
   getCachedHighlights,
@@ -38,6 +38,10 @@ interface UseConversationReturn {
   sendInputDetailed: (text: string, opts?: { skipOptimistic?: boolean }) => Promise<SendOutcome>;
   /** The server connection is live (false = showing cached data). */
   connected: boolean;
+  /** Fetch the newest messages, prompt and status now. */
+  refresh: () => void;
+  /** Auto mode blocked a command and offers to run it anyway, in the terminal only. */
+  runAnyway: RunAnywayNotice | null;
   /** Why the last send was refused by the daemon's input guard (unsent draft / typing). */
   sendError: string | null;
   clearSendError: () => void;
@@ -180,6 +184,8 @@ function mergeWithOptimistic(
  */
 export function describeSendError(error: string | undefined, payload?: unknown): string | null {
   const message = (payload as { message?: unknown } | undefined)?.message;
+  // Nothing was typed, and the daemon says why (the screen could not be read, ...).
+  if (typeof message === 'string' && /^Not (?:sent|stopped)\b/.test(message)) return message;
   if (error === 'prompt_has_draft' || error === 'user_typing' || error === 'prompt_waiting') {
     if (typeof message === 'string' && message) return message;
     if (error === 'prompt_waiting')
@@ -201,6 +207,9 @@ export function useConversation(
   const [sendError, setSendError] = useState<string | null>(null);
   const [status, setStatus] = useState<SessionStatus | null>(null);
   const [turn, setTurn] = useState<TurnStats | null>(null);
+  const [runAnyway, setRunAnyway] = useState<RunAnywayNotice | null>(null);
+  const refreshRef = useRef<() => void>(() => {});
+  const refresh = useCallback(() => refreshRef.current(), []);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -233,6 +242,7 @@ export function useConversation(
     // "Waiting for input" banner stayed up until this session's first answer).
     setStatus(null);
     setTurn(null);
+    setRunAnyway(null);
     statusRef.current = null;
 
     // Show cached data immediately: memory first, then the offline cache.
@@ -298,8 +308,10 @@ export function useConversation(
             total: number;
             hasMore: boolean;
             turn?: TurnStats;
+            runAnyway?: RunAnywayNotice;
           };
           setTurn(payload.turn ?? null);
+          noteRunAnyway(payload.runAnyway);
           const prev = highlightsRef.current;
           const prevReal = prev.filter((h) => !isOptimistic(h));
           // Merge by id instead of swapping in a whole new list (a reconnect
@@ -336,6 +348,9 @@ export function useConversation(
       }
     }
 
+    const noteRunAnyway = (n: RunAnywayNotice | undefined) =>
+      setRunAnyway((cur) => (cur?.command === n?.command ? cur : n ?? null));
+
     // Poll for updates
     async function pollUpdates() {
       if (!conn || cancelled || !isValid(serverId!, sessionId!, guardEpoch)) return;
@@ -356,6 +371,7 @@ export function useConversation(
             total: number;
             hasMore: boolean;
             turn?: TurnStats;
+            runAnyway?: RunAnywayNotice;
           };
           const prevReal0 = highlightsRef.current.filter((h) => !isOptimistic(h));
           if (mergeTail(prevReal0, payload.highlights) === null) {
@@ -365,6 +381,7 @@ export function useConversation(
             if (wide.success && wide.payload) payload = wide.payload as typeof payload;
           }
           setTurn(payload.turn ?? null);
+          noteRunAnyway(payload.runAnyway);
           const serverData = payload.highlights;
           const realLen = (mergeTail(highlightsRef.current.filter((h) => !isOptimistic(h)), serverData) ?? serverData).length;
 
@@ -398,6 +415,8 @@ export function useConversation(
       }
     }
 
+    refreshRef.current = () => void pollUpdates();
+
     // Register the broadcast listener BEFORE any async work so we don't miss
     // conversation_update messages that arrive during switchSession/fetchData.
     unsubMessage = conn.onMessage((msg) => {
@@ -414,6 +433,18 @@ export function useConversation(
           pollDebounceTimer = null;
           pollUpdates();
         }, 300);
+      }
+      // A message queued while offline was refused once it got there: it was shown as
+      // sent, so take it back and say so.
+      if (msg.type === 'input_sent' && msg.success === false) {
+        const p = msg.payload as { clientMessageId?: string } | undefined;
+        const lost = p?.clientMessageId
+          ? highlightsRef.current.find((h) => h.id === p.clientMessageId)
+          : undefined;
+        if (lost) {
+          setHighlights((prev) => prev.filter((h) => h.id !== lost.id));
+          setSendError(`${describeSendError(msg.error, p) ?? 'Not sent.'} Your message: ${lost.content}`);
+        }
       }
       if (msg.type === 'status_change' && msg.payload) {
         const ns = msg.payload as SessionStatus;
@@ -487,6 +518,7 @@ export function useConversation(
 
     return () => {
       cancelled = true;
+      refreshRef.current = () => {};
       if (pollTimer) clearInterval(pollTimer);
       if (pollDebounceTimer) clearTimeout(pollDebounceTimer);
       if (unsubMessage) unsubMessage();
@@ -626,11 +658,19 @@ export function useConversation(
       const originalText = msg?.content || null;
 
       try {
-        await conn.sendRequest('cancel_input', {
+        const response = await conn.sendRequest('cancel_input', {
           clientMessageId,
           sessionId,
           tmuxSessionName: tmuxSessionName || sessionId,
         });
+
+        if (!response.success) {
+          // Nothing was stopped: the message stays, and the banner says why.
+          setSendError(
+            describeSendError(response.error, response.payload) ?? 'Not stopped: the session did not take it.',
+          );
+          return null;
+        }
 
         // Remove the optimistic message from local state
         setHighlights((prev) => prev.filter(h => h.id !== clientMessageId));
@@ -658,5 +698,5 @@ export function useConversation(
     ]);
   }, []);
 
-  return { highlights, status, turn, loading, loadingMore, hasMore, error, firstItemIndex, sendInput, sendInputDetailed, connected, sendError, clearSendError, cancelMessage, addOptimisticMessage, loadMore };
+  return { highlights, status, turn, loading, loadingMore, hasMore, error, firstItemIndex, sendInput, sendInputDetailed, connected, refresh, runAnyway, sendError, clearSendError, cancelMessage, addOptimisticMessage, loadMore };
 }

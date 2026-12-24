@@ -1,0 +1,24 @@
+{
+  "screen": "question",
+  "header": "Database location",
+  "question": "Which one: 数据库的位置应该放在哪里才能让所有的服务都可以访问并且不会出现任何性能问题呢这是一个很长的问题没有空格?",
+  "multiSelect": false,
+  "options": [
+    {
+      "label": "/home/someone/projects/companion/daemon/src/agents/claude/very/long/path/without/spaces/auq-box.ts",
+      "description": "See https://example.com/a/very/long/url/that/does/not/fit/on/one/line/at/sixty/columns?query=1 for more."
+    },
+    {
+      "label": "使用本地数据库并且把所有的数据都保存在同一台机器上面这样就不需要网络连接了也更加快速",
+      "description": "Emoji 🚀 and 中文 mixed, a hyphen-ated and slash/ed word that lands somewhere near the wrap edge."
+    }
+  ],
+  "tabs": [
+    "Database location",
+    "Authentication",
+    "Deploy target",
+    "Notification"
+  ],
+  "activeTab": 0,
+  "hasOther": true
+}

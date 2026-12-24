@@ -826,6 +826,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
                   profileLabel={activeSessionSummary?.profileId ? activeSessionSummary.profileLabel || activeSessionSummary.profileId : undefined}
                   auth={activeSessionSummary?.auth}
                   model={activeSessionSummary?.model}
+                  permissionMode={activeSessionSummary?.permissionMode}
                   workGroup={isForemanView ? activeWorkGroup : undefined}
                   onViewWorker={handleViewWorker}
                   onSendWorkerInput={handleSendWorkerInput}
@@ -949,6 +950,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
             profileLabel={activeSessionSummary?.profileId ? activeSessionSummary.profileLabel || activeSessionSummary.profileId : undefined}
             auth={activeSessionSummary?.auth}
             model={activeSessionSummary?.model}
+            permissionMode={activeSessionSummary?.permissionMode}
             projectPath={activeSessionSummary?.projectPath}
             workGroup={isForemanView ? activeWorkGroup : undefined}
             onViewWorker={handleViewWorker}
@@ -1005,6 +1007,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
                 profileLabel={summaries.get(secondarySession.serverId)?.sessions.find(s => s.id === secondarySession.sessionId)?.profileLabel}
                 auth={summaries.get(secondarySession.serverId)?.sessions.find(s => s.id === secondarySession.sessionId)?.auth}
                 model={summaries.get(secondarySession.serverId)?.sessions.find(s => s.id === secondarySession.sessionId)?.model}
+                permissionMode={summaries.get(secondarySession.serverId)?.sessions.find(s => s.id === secondarySession.sessionId)?.permissionMode}
                 style={{ flex: `0 0 ${100 - (splitPreviewRatio ?? splitRatio)}%` }}
               />
             </ComponentErrorBoundary>
