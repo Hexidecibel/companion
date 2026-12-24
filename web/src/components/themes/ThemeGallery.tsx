@@ -25,6 +25,7 @@ interface ThemeGalleryProps {
   /** `index` counts through all sections, then the endless row. */
   onTry: (index: number) => void;
   onShuffle: () => void;
+  onMake: () => void;
   onClose: () => void;
   /** A theme is being tried: hidden, but it keeps its place. */
   away: boolean;
@@ -35,7 +36,7 @@ interface ThemeGalleryProps {
 
 const GAP = 12;
 const CARD = 206;
-const TOOLS = 36;
+const TOOLS = 74;
 const TITLE = 58;
 const MIN_WIDTH = 160;
 /** Endless grows by this many. */
@@ -67,7 +68,7 @@ export function layoutRows(counts: { cards: number; tools: boolean }[], endless:
  * All themes: the sections, then a row without an end. Only the rows near the
  * window exist in the page. One tab stop; arrow keys move between the cards.
  */
-export function ThemeGallery({ sections, feed, filters, offer, onFilters, current, onTry, onShuffle, onClose, away, focusIndex, children }: ThemeGalleryProps) {
+export function ThemeGallery({ sections, feed, filters, offer, onFilters, current, onTry, onShuffle, onMake, onClose, away, focusIndex, children }: ThemeGalleryProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 390, height: 800 });
@@ -197,6 +198,7 @@ export function ThemeGallery({ sections, feed, filters, offer, onFilters, curren
       <div className="tg-top">
         <button type="button" className="tg-close" onClick={onClose} aria-label="Close themes">&larr;</button>
         <h2>Themes</h2>
+        <button type="button" className="tg-action" onClick={onMake}>Make one</button>
         <button type="button" className="tg-action tg-action--main" onClick={onShuffle}>Surprise me</button>
       </div>
       <div className="tg-filters" role="group" aria-label="Show only">

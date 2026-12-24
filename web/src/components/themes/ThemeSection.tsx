@@ -21,6 +21,7 @@ export function ThemeSection() {
           <div><div className="ts-name">{look.name}</div><div className="ts-desc">{look.description}</div></div>
           <button type="button" className="tg-action tg-action--main" onClick={() => eventBus.emit('open-themes', {})}>All themes</button>
           <button type="button" className="tg-action" onClick={() => eventBus.emit('open-themes', { shuffle: true })}>Surprise me</button>
+          <button type="button" className="tg-action" onClick={() => eventBus.emit('open-themes', { make: true })}>Make a theme</button>
         </div>
       </div>
       <div className="settings-card settings-card-row ts-daily">

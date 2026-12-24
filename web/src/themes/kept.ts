@@ -73,6 +73,17 @@ export function restoreKept({ spec, at }: { spec: ThemeSpec; at: number }): bool
   return save(list);
 }
 
+/** An adjusted theme takes the place of the old one. Returns the new copy, or null when nothing could be saved. */
+export function replaceKept(id: string, input: ThemeSpec): ThemeSpec | null {
+  const spec = { ...input, id: keptId(input) };
+  const list = loadKept();
+  const at = list.findIndex((s) => s.id === id);
+  if (at < 0) return null;
+  list[at] = spec;
+  // The same look twice: the one just made stays.
+  return save(list.filter((s, i) => i === at || s.id !== spec.id)) ? spec : null;
+}
+
 /** False when the name is empty or the theme is gone. */
 export function renameKept(id: string, name: string): boolean {
   const list = loadKept();

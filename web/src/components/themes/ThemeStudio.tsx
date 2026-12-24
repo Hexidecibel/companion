@@ -5,14 +5,18 @@ import { useBackLayer } from '../../hooks/useBackLayer';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { BACK_LEVEL } from '../../services/backStack';
 import { EndlessFeed, FILTERS, themeLike, type Filter } from '../../themes/endless';
-import { keepTheme, loadKept, MAX_KEPT, removeKept, renameKept, restoreKept } from '../../themes/kept';
+import { themeCode } from '../../themes/code';
+import { keepTheme, loadKept, MAX_KEPT, removeKept, renameKept, replaceKept, restoreKept } from '../../themes/kept';
 import { LIGHT, PRESETS, SHOWPIECES, STYLED } from '../../themes/presets';
 import { MAX_NAME, type ThemeSpec } from '../../themes/spec';
 import { coverScene } from '../../themes/scene';
+import { copyToClipboard } from '../../utils/clipboard';
 import { eventBus } from '../../utils/eventBus';
 import { PromptDialog } from '../PromptDialog';
+import { ThemeAdjust } from './ThemeAdjust';
 import { ThemeBar } from './ThemeBar';
 import { ThemeGallery, type GallerySection } from './ThemeGallery';
+import { ThemeMaker } from './ThemeMaker';
 import { canMove, classicLook, specLook, tagsOfLook, type Look } from './look';
 
 /** What is on the whole app now, unsaved. */
@@ -22,6 +26,8 @@ interface Trying {
   index: number;
   /** "More like this": the theme the row of neighbours started from, and how many were shown. */
   like?: { base: ThemeSpec; n: number };
+  /** From "Make a theme": the few to flip through instead of the gallery. */
+  set?: { specs: ThemeSpec[]; at: number };
 }
 
 export interface KeptNote { name: string; text: string; undo: () => void }
@@ -29,6 +35,8 @@ export interface KeptNote { name: string; text: string; undo: () => void }
 interface ThemeStudioProps {
   /** Straight into flipping through themes instead of the gallery. */
   shuffle: boolean;
+  /** Straight into "Make a theme". */
+  make: boolean;
   onClose: () => void;
   /** Something was kept: say so and offer to undo it. */
   onKept: (note: KeptNote) => void;
@@ -40,7 +48,7 @@ const START = () => Math.floor(Math.random() * 0xffffffff);
  * Gallery and try-on. Trying only shows a theme (previewTheme): nothing is
  * saved before Keep, so closing, a reload or a crash brings the old one back.
  */
-export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
+export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps) {
   const { theme, custom, setTheme, setCustomTheme, previewTheme, flair } = useTheme();
   const reduced = useReducedMotion();
   const [start] = useState(START);
@@ -52,6 +60,9 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const [renaming, setRenaming] = useState<Look | null>(null);
+  const [making, setMaking] = useState(make);
+  const [adjusting, setAdjusting] = useState<{ spec: ThemeSpec; done: (spec: ThemeSpec) => void } | null>(null);
+  const [tried, setTried] = useState<number | null>(null);
 
   const sections = useMemo<GallerySection[]>(() => {
     const fits = (l: Look) => filters.every((f) => tagsOfLook(l).includes(f));
@@ -62,11 +73,32 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
         setToast({ text: `Removed ${look.name}`, undo: () => { restoreKept(gone); setKept(loadKept()); setToast(null); } });
       }
     };
+    const copy = async (spec: ThemeSpec) => {
+      await copyToClipboard(themeCode(spec));
+      setToast({ text: `Code for ${spec.name} copied. Paste it under Make one, on any device.` });
+    };
+    const adjust = (old: ThemeSpec) => { setFocusIndex(null); setAdjusting({ spec: old, done: (next) => {
+      const at = loadKept().findIndex((s) => s.id === old.id);
+      const spec = replaceKept(old.id, next);
+      if (!spec) { setToast({ text: 'The change could not be saved.' }); return; }
+      const inUse = old.id === theme;
+      if (inUse) void setCustomTheme(spec);
+      setKept(loadKept());
+      setToast({ text: `Changed ${spec.name}`, undo: () => {
+        removeKept(spec.id);
+        restoreKept({ spec: old, at });
+        if (inUse) void setCustomTheme(old);
+        setKept(loadKept());
+        setToast(null);
+      } });
+    } }); };
     const list: GallerySection[] = [
       {
         id: 'yours', title: 'Yours', text: `Kept on this device, ${kept.length} of ${MAX_KEPT}.`, looks: kept.map(specLook),
         tools: (look, tab) => (
           <>
+            <button type="button" tabIndex={tab} aria-label={`Adjust ${look.name}`} onClick={() => { if (look.kind === 'spec') adjust(look.spec); }}>Adjust</button>
+            <button type="button" tabIndex={tab} aria-label={`Copy the code of ${look.name}`} onClick={() => { if (look.kind === 'spec') void copy(look.spec); }}>Copy code</button>
             <button type="button" tabIndex={tab} aria-label={`Rename ${look.name}`} onClick={() => setRenaming(look)}>Rename</button>
             <button type="button" tabIndex={tab} aria-label={`Remove ${look.name}`} onClick={() => remove(look)}>Remove</button>
           </>
@@ -78,7 +110,7 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
       { id: 'classic', title: 'Classic', text: 'The six you know.', looks: THEME_PRESETS.map(classicLook) },
     ];
     return list.map((s) => ({ ...s, looks: s.looks.filter(fits) }));
-  }, [kept, filters]);
+  }, [kept, filters, theme, setCustomTheme]);
   const hand = useMemo(() => sections.flatMap((s) => s.looks), [sections]);
   const lookAt = useCallback((i: number): Look => (i < hand.length ? hand[i] : specLook(feed.get(i - hand.length).spec)), [hand, feed]);
 
@@ -103,13 +135,27 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
     void show({ look: lookAt(index), index });
   }, [trying, show, lookAt]);
 
+  const trySet = (specs: ThemeSpec[], at: number) => {
+    if (!trying) {
+      setPast([]);
+      eventBus.emit('go-dashboard');
+    }
+    void show({ look: specLook(specs[at]), index: -1, set: { specs, at } });
+  };
+  const next = () => {
+    if (!trying) return;
+    const { set } = trying;
+    if (set) trySet(set.specs, (set.at + 1) % set.specs.length);
+    else tryAt(trying.index + 1);
+  };
+
   const moreLikeThis = () => {
     if (!trying) return;
     const { look } = trying;
     // A classic theme is no spec: start from one with its colours.
     const base = trying.like?.base ?? (look.kind === 'spec' ? look.spec : classicSpec(look.id));
     const n = trying.like ? trying.like.n + 1 : 0;
-    void show({ look: specLook(themeLike(base, n)), index: trying.index, like: { base, n } });
+    void show({ look: specLook(themeLike(base, n)), index: trying.index, like: { base, n }, set: trying.set });
   };
 
   const previous = () => {
@@ -122,16 +168,15 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
   const backToMine = useCallback(() => {
     turn.current++;
     void previewTheme(null);
-    setFocusIndex(trying?.index ?? null);
+    if (trying?.set) setTried(trying.set.at);
+    else setFocusIndex(trying?.index ?? null);
     shown.current = null;
     setTrying(null);
     if (shuffle) onClose();
   }, [previewTheme, trying, shuffle, onClose]);
 
   const keptRef = useRef(false);
-  const keep = async () => {
-    if (!trying) return;
-    const { look } = trying;
+  const keep = async (look: Look) => {
     const before = custom ?? theme;
     const undoTheme = () => { void (typeof before === 'string' ? setTheme(before as ThemeId) : setCustomTheme(before)); };
     turn.current++;
@@ -174,7 +219,9 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
 
   // Android back. While a theme is tried the app itself comes first (close a chat, a menu), then the bar.
   const inGallery = !trying && !shuffle;
-  useBackLayer(inGallery, onClose);
+  const closeMaker = make ? onClose : () => setMaking(false);
+  const closeTop = adjusting ? () => setAdjusting(null) : making ? closeMaker : onClose;
+  useBackLayer(inGallery, closeTop);
   // The gallery covers the whole app: a living background rests meanwhile.
   useEffect(() => {
     if (!inGallery) return;
@@ -182,17 +229,19 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
     return () => coverScene(false);
   }, [inGallery]);
   useBackLayer(!!trying, backToMine, BACK_LEVEL.screen);
+  const closeTopRef = useRef(closeTop);
+  closeTopRef.current = closeTop;
   // Browser back closes the gallery through the same signal as the other full-screen panels.
   useEffect(() => {
     if (!inGallery) return;
     document.body.dataset.overlay = 'true';
-    const off = eventBus.on('close-overlay', onClose);
+    const off = eventBus.on('close-overlay', () => closeTopRef.current());
     return () => { off(); document.body.dataset.overlay = ''; };
-  }, [inGallery, onClose]);
+  }, [inGallery]);
 
   const barKeys = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !trying) return;
-    const go = { ArrowRight: () => tryAt(trying.index + 1), ArrowLeft: previous, Escape: backToMine }[e.key];
+    const go = { ArrowRight: next, ArrowLeft: previous, Escape: backToMine }[e.key];
     if (!go) return;
     e.preventDefault();
     e.stopPropagation();
@@ -202,9 +251,9 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
   const offer = canMove(flair, reduced) ? FILTERS : FILTERS.filter((f) => f !== 'moving');
   return (
     <>
-      {!shuffle && (
+      {!shuffle && !make && (
         <ThemeGallery sections={sections} feed={feed} filters={filters} offer={offer} onFilters={setFilters} current={theme} onTry={tryAt}
-          onShuffle={() => tryAt(hand.length + Math.floor(feed.length / 2))} onClose={onClose} away={!!trying} focusIndex={focusIndex}>
+          onShuffle={() => tryAt(hand.length + Math.floor(feed.length / 2))} onMake={() => { setFocusIndex(null); setMaking(true); }} onClose={onClose} away={!!trying || making || !!adjusting} focusIndex={focusIndex}>
           {toast && (
             <div className="tg-toast" role="status">
               <span>{toast.text}</span>
@@ -212,6 +261,13 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
             </div>
           )}
         </ThemeGallery>
+      )}
+      {making && (
+        <ThemeMaker away={!!trying || !!adjusting} onTry={trySet} tried={tried} onKeep={(spec) => { void keep(specLook(spec)); }}
+          onAdjust={(spec, done) => setAdjusting({ spec, done })} onClose={closeMaker} />
+      )}
+      {adjusting && !trying && (
+        <ThemeAdjust spec={adjusting.spec} onClose={() => setAdjusting(null)} onDone={(spec) => { setAdjusting(null); adjusting.done(spec); }} />
       )}
       {renaming && (
         <PromptDialog title="Rename theme" label={`Name (at most ${MAX_NAME} characters)`} initialValue={renaming.name} submitLabel="Rename"
@@ -221,10 +277,10 @@ export function ThemeStudio({ shuffle, onClose, onKept }: ThemeStudioProps) {
         <ThemeBar label="Trying a theme" name={trying.look.name} text={trying.look.description} focus onKeyDown={barKeys}
           say={`Trying ${trying.look.name}. ${trying.look.description}. Not saved yet.`}
           before={<button type="button" className="tb-prev" onClick={previous} disabled={!past.length} aria-label="Previous theme">&lsaquo;</button>}>
-          <button type="button" className="tg-action" onClick={backToMine}>Back to mine</button>
+          <button type="button" className="tg-action" onClick={backToMine}>{trying.set ? 'Back' : 'Back to mine'}</button>
           <button type="button" className="tg-action" onClick={moreLikeThis}>More like this</button>
-          <button type="button" className="tg-action" data-first onClick={() => tryAt(trying.index + 1)}>Next</button>
-          <button type="button" className="tg-action tg-action--main" onClick={() => { void keep(); }}>Keep</button>
+          {(!trying.set || trying.set.specs.length > 1) && <button type="button" className="tg-action" data-first onClick={next}>Next</button>}
+          <button type="button" className="tg-action tg-action--main" data-first={trying.set?.specs.length === 1 ? '' : undefined} onClick={() => { void keep(trying.look); }}>Keep</button>
         </ThemeBar>
       )}
     </>

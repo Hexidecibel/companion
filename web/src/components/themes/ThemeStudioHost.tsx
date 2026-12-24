@@ -26,12 +26,12 @@ function dailyOn(): boolean {
  */
 export function ThemeStudioHost() {
   const { theme, custom, setTheme, setCustomTheme } = useTheme();
-  const [open, setOpen] = useState<{ shuffle: boolean } | null>(null);
+  const [open, setOpen] = useState<{ shuffle: boolean; make: boolean } | null>(null);
   const [note, setNote] = useState<Note | null>(null);
 
-  useEffect(() => eventBus.on('open-themes', ({ shuffle }) => {
+  useEffect(() => eventBus.on('open-themes', ({ shuffle, make }) => {
     setNote(null);
-    setOpen({ shuffle: !!shuffle });
+    setOpen({ shuffle: !!shuffle, make: !!make });
   }), []);
 
   const latest = useRef({ theme, custom, setTheme, setCustomTheme, open });
@@ -87,7 +87,7 @@ export function ThemeStudioHost() {
   const onKept = useCallback((n: KeptNote) => setNote({ kind: 'kept', ...n }), []);
   return (
     <Suspense fallback={null}>
-      {open && <ThemeStudio shuffle={open.shuffle} onClose={close} onKept={onKept} />}
+      {open && <ThemeStudio shuffle={open.shuffle} make={open.make} onClose={close} onKept={onKept} />}
       {note && !open && <ThemeNote key={note.name} {...note} onDone={() => setNote(null)} />}
     </Suspense>
   );

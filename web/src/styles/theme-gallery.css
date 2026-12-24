@@ -147,9 +147,9 @@
 .tg-name, .tg-desc { display: block; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tg-name { margin-top: 3px; font-size: 13px; font-weight: 600; line-height: 18px; }
 .tg-desc { font-size: 11px; line-height: 16px; color: var(--text-secondary); }
-.tg-tools { display: flex; gap: 6px; padding: 4px 5px 0; }
+.tg-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 5px 0; }
 .tg-tools button {
-  flex: 1;
+  min-width: 0;
   min-height: 32px;
   border: 1px solid var(--line-control);
   border-radius: var(--radius-sm);
@@ -174,6 +174,53 @@
   color: var(--text-primary);
   font-size: 14px;
   box-shadow: var(--shadow-lg);
+}
+
+/* --- Make a theme, adjust one --- */
+.tg-page { max-width: 640px; margin: 0 auto; padding: 14px 16px calc(28px + var(--safe-bottom, 0px)); display: flex; flex-direction: column; gap: 16px; }
+.tg-page form, .tg-results, .tg-code { display: flex; flex-direction: column; gap: 10px; }
+.tg-code { padding-top: 16px; border-top: 1px solid var(--border-color); }
+.tg-field { display: block; }
+.tg-field > span, .tg-choice h3 { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.tg-field--row { display: flex; align-items: center; gap: 10px; }
+.tg-field--row > span { margin: 0; }
+.tg-field input, .tg-field textarea, .tg-field select {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  /* Below 16 px an iPhone zooms in on the field. */
+  font: 400 16px/1.4 var(--font-ui);
+  resize: none;
+}
+.tg-field textarea::placeholder { color: var(--text-secondary); opacity: 1; }
+.tg-field input:focus-visible, .tg-field textarea:focus-visible, .tg-field select:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 1px; }
+.tg-code textarea { font-family: var(--font-mono); font-size: 16px; }
+.tg-check { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; cursor: pointer; }
+.tg-check input { width: 20px; height: 20px; flex: none; accent-color: var(--accent-fill); }
+.tg-note { font-size: 12px; line-height: 17px; color: var(--text-secondary); }
+.tg-error { padding: 10px 12px; border: 1px solid var(--status-error); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-primary); font-size: 14px; line-height: 20px; }
+.tg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tg-acts .tg-action { min-height: 44px; }
+.tg-busy { font-size: 13px; color: var(--text-secondary); }
+.tg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tg-chip:disabled { opacity: 0.5; cursor: default; }
+.tg-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tg-three .tg-card[aria-pressed='true'] .tg-frame { border-color: var(--accent-blue); }
+.tg-three .tg-name { white-space: normal; overflow-wrap: anywhere; padding: 0 3px; }
+.tg-live { max-width: 340px; }
+.tg-choice { min-width: 0; }
+.tg-choice .tg-note { margin-top: 8px; }
+.tg-swatch { width: 40px; height: 40px; border: 2px solid var(--line-control); border-radius: 50%; cursor: pointer; }
+.tg-swatch[aria-pressed='true'] { outline: 3px solid var(--accent-blue); outline-offset: 2px; }
+.tg-own { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; cursor: pointer; }
+.tg-own input { width: 44px; height: 40px; padding: 2px; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--bg-secondary); cursor: pointer; }
+@media (max-width: 560px) {
+  .tg-three .tc { zoom: 0.68; }
 }
 
 /* --- The bar while a theme is tried: a row of its own under the app, never on top of it. --- */

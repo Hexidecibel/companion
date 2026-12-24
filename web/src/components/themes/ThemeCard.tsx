@@ -8,8 +8,7 @@ import type { Look } from './look';
 function useStill(spec: ThemeSpec | null): string | null {
   const [still, setStill] = useState<string | null>(null);
   useEffect(() => {
-    setStill(null);
-    if (!spec?.scene) return;
+    if (!spec?.scene) { setStill(null); return; }
     let cancel: (() => void) | null = null;
     let gone = false;
     import('../../themes/scenes/still').then((m) => {
@@ -34,7 +33,8 @@ export const ThemePicture = memo(function ThemePicture({ look }: { look: Look })
   const at = useMemo<CardStyle | null>(() => (spec ? readyCard(spec, flair) : classicCardStyle(look.id, flair)), [spec, look.id, flair]);
   const [late, setLate] = useState<CardStyle | null>(null);
   useEffect(() => {
-    setLate(null);
+    // Until the new one is ready the last one stays: no blinking while a theme is adjusted.
+    if (at) setLate(at);
     if (at || !spec) return;
     return requestCard(spec, flair, setLate);
   }, [at, spec, flair]);
