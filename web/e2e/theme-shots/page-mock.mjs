@@ -44,6 +44,8 @@ export function installMock({ storage, replies, host, keep }) {
       if (m.type === 'authenticate') return reply('authenticated', { isLocal: false, gitEnabled: true, authKind: 'legacy', daemonId: 'demo' });
       if (m.type === 'subscribe') return reply('subscribed', { sessionId: m.payload?.sessionId });
       let payload = replies[m.type];
+      // A daemon from before themes could be described.
+      if (m.type.startsWith('theme_') && this.url.includes('//old.')) payload = undefined;
       if (m.type === 'review_get') payload = payload?.[m.payload?.view];
       if (m.type === 'check_files_exist') payload = { results: Object.fromEntries((m.payload?.paths ?? []).map((p) => [p, true])) };
       if (payload === undefined) {
