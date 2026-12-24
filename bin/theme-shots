@@ -15,6 +15,8 @@ if [ -z "${PLAYWRIGHT_CORE:-}" ]; then
 fi
 [ -n "${PLAYWRIGHT_CORE:-}" ] || { echo "playwright-core not found (set PLAYWRIGHT_CORE)" >&2; exit 2; }
 export PLAYWRIGHT_CORE NODE_ENV=development
+# "--textures [dir]": paint every texture and compare it with what the contrast tests assume; try the theme lab.
+if [ "${1:-}" = --textures ]; then shift; exec node "$ROOT/web/e2e/theme-shots/texture-check.mjs" "$@"; fi
 # "--ref" alone means the default folder.
 args=()
 while [ $# -gt 0 ]; do

@@ -13,6 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { fixtures, NOW } from './fixtures.mjs';
+import { auditContrast } from './audit.mjs';
 import { freeze, installMock } from './page-mock.mjs';
 import { SCREENS, SIZES } from './screens.mjs';
 import { comparePngs } from './png.mjs';
@@ -24,6 +25,12 @@ const HELP = `bin/theme-shots [options]
   --compare-only    only compare --out with --ref, take no pictures
   --screen a,b      ${Object.keys(SCREENS).join(', ')}
   --theme a,b       theme ids (default: the six classic ones)
+  --spec a.json,b   compiled themes instead: files with one ThemeSpec or a list (src/themes/spec.ts).
+                    e2e/theme-shots/samples.json has six; --theme then picks from them by id
+  --audit           also measure the contrast of all visible text as painted; lists everything below
+                    4.5:1 (muted text may go down to 3:1) in <out>/audit.txt
+  --textures [dir]  (alone) paint every texture, compare it with what the contrast tests assume, and try
+                    the theme lab (web/dev/theme-lab.html; picture in dir)
   --flair a,b       off, subtle, full (default: off,full)
   --size a,b        ${Object.keys(SIZES).join(', ')} (px wide)
   --font a,b        font scale, e.g. 0.85,1.3 (default 1; S 0.85, M 1, L 1.15, XL 1.3)
@@ -39,7 +46,7 @@ const { values: opt } = parseArgs({
   allowNegative: true,
   options: {
     out: { type: 'string' }, ref: { type: 'string' }, 'compare-only': { type: 'boolean' },
-    screen: { type: 'string' }, theme: { type: 'string' }, flair: { type: 'string' }, size: { type: 'string' },
+    screen: { type: 'string' }, theme: { type: 'string' }, spec: { type: 'string' }, audit: { type: 'boolean' }, flair: { type: 'string' }, size: { type: 'string' },
     font: { type: 'string' }, storage: { type: 'string', multiple: true }, root: { type: 'string' },
     workers: { type: 'string' }, 'full-height': { type: 'boolean', default: true }, help: { type: 'boolean' },
   },
@@ -53,13 +60,15 @@ const list = (v, all) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) 
 const HOST = 'demo.invalid';
 const SESSION = 'orchard';
 
+const SPECS = new Map(list(opt.spec, []).flatMap((f) => JSON.parse(readFileSync(resolve(f), 'utf8'))).map((s) => [s.id, s]));
+
 const jobs = [];
 for (const screen of list(opt.screen, Object.keys(SCREENS))) {
   if (!SCREENS[screen]) throw new Error(`unknown screen: ${screen}`);
   for (const size of list(opt.size, Object.keys(SIZES))) {
     if (!SIZES[size]) throw new Error(`unknown size: ${size}`);
     if (SCREENS[screen].sizes && !SCREENS[screen].sizes.includes(size)) continue;
-    for (const theme of list(opt.theme, ['midnight', 'ocean', 'forest', 'warm', 'rose', 'graphite'])) {
+    for (const theme of list(opt.theme, SPECS.size ? [...SPECS.keys()] : ['midnight', 'ocean', 'forest', 'warm', 'rose', 'graphite'])) {
       for (const flair of list(opt.flair, ['off', 'full'])) {
         for (const font of list(opt.font, ['1'])) {
           jobs.push({ screen, size, theme, flair, font, name: `${screen}-${size}-${theme}-${flair}${font === '1' ? '' : `-font${font}`}.png` });
@@ -81,6 +90,8 @@ function findChromium() {
   return undefined; // playwright's own default
 }
 
+const audits = [];
+
 async function shoot(browser, base, review, job) {
   const spec = SCREENS[job.screen];
   const size = SIZES[job.size];
@@ -99,6 +110,7 @@ async function shoot(browser, base, review, job) {
     const storage = {
       companion_servers: JSON.stringify([{ id: 'studio', name: 'Studio', host: HOST, port: 1, token: 'demo', useTls: false, enabled: true, sshUser: 'demo' }]),
       companion_theme: job.theme,
+      ...(SPECS.has(job.theme) ? { companion_theme_spec: JSON.stringify(SPECS.get(job.theme)) } : {}),
       companion_flair: job.flair,
       companion_font_scale: job.font,
       ...spec.storage,
@@ -108,6 +120,7 @@ async function shoot(browser, base, review, job) {
     await page.addInitScript(installMock, { storage, replies: fixtures(job.screen, review).replies, host: HOST });
     await page.goto(`${base}${spec.query ?? ''}`, { waitUntil: 'load' });
     if (!spec.query) await page.getByText('lighthouse').first().waitFor({ timeout: 30000 });
+    if (SPECS.has(job.theme)) await page.locator('html.theme-custom').waitFor({ state: 'attached', timeout: 15000 });
     await spec.open?.(page, size);
     for (const sel of [...spec.ready, ...(spec[`ready${job.size}`] ?? [])]) await page.locator(sel).first().waitFor({ state: 'visible', timeout: 15000 });
     await page.mouse.move(0, 0);
@@ -128,6 +141,7 @@ async function shoot(browser, base, review, job) {
     if (same < 3) throw new Error('the page never came to rest');
     if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`);
     writeFileSync(join(OUT, job.name), last);
+    if (opt.audit) audits.push(...(await page.evaluate(auditContrast)).map((x) => ({ job: job.name.replace('.png', ''), ...x })));
     return await page.evaluate(() => [...window.__unhandled]);
   } catch (e) {
     await page.screenshot({ path: join(OUT, `FAILED-${job.name}`) }).catch(() => {});
@@ -223,6 +237,17 @@ let failed = [];
 if (!opt['compare-only']) {
   failed = await takeAll();
   console.log(`${jobs.length - failed.length}/${jobs.length} pictures in ${((Date.now() - t0) / 1000).toFixed(0)} s -> ${OUT}`);
+}
+if (opt.audit) {
+  const seen = new Map();
+  for (const a of audits) {
+    const k = `${a.job.replace(/^.*?-\d+-/, '')} ${a.where}`;
+    if (!seen.has(k) || a.ratio < seen.get(k).ratio) seen.set(k, a);
+  }
+  const lines = [...seen.values()].sort((a, b) => a.ratio - b.ratio)
+    .map((a) => `${a.ratio.toFixed(2)}  ${a.job}  ${a.where}  "${a.text}"  ${a.color}${a.opacity < 1 ? ` at ${a.opacity}` : ''} on ${a.backs.join(' / ')}`);
+  writeFileSync(join(OUT, 'audit.txt'), `${lines.join('\n')}\n`);
+  console.log(`contrast: ${lines.length} kinds of text below 4.5:1, ${lines.filter((l) => parseFloat(l) < 3).length} below 3:1 -> ${join(OUT, 'audit.txt')}`);
 }
 const bad = REF ? compareAll() : 0;
 process.exit(failed.length || bad ? 1 : 0);

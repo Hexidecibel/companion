@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" data-flair="full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Theme lab</title>
+  <style>
+    html, body { height: auto !important; min-height: 100%; overflow: visible !important; position: static !important; }
+    .lab { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 20px; padding: 20px; align-items: start; }
+    .lab textarea { width: 100%; height: 420px; font: 12px/1.5 var(--font-mono); background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--line-control); padding: 8px; }
+    .lab-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; align-items: center; }
+    .lab-row select, .lab-row input { background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--line-control); padding: 4px; }
+    .lab-row input[type=color] { width: 40px; height: 28px; padding: 1px; }
+    .lab-status { min-height: 1.4em; color: var(--text-secondary); font-size: 13px; white-space: pre-wrap; }
+    .lab-view { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+    .lab-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 0 20px 30px; }
+    .lab-card { padding: 12px; border-radius: 12px; border: 1px solid var(--border-color); text-align: left; cursor: pointer; }
+    @media (max-width: 800px) { .lab { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <!-- Only served by "npm run dev" (/web/dev/theme-lab.html): not an input of the build. -->
+  <div class="lab">
+    <form class="lab-form" onsubmit="return false">
+      <div class="lab-row" id="pick"></div>
+      <div class="lab-row" id="colors"></div>
+      <div class="lab-row" id="lists"></div>
+      <textarea id="json" spellcheck="false" aria-label="Theme as JSON"></textarea>
+      <div class="lab-status" id="status" role="status"></div>
+    </form>
+    <div class="lab-view" id="view"></div>
+  </div>
+  <div class="lab-cards" id="cards"></div>
+  <script type="module" src="./theme-lab.ts"></script>
+</body>
+</html>
