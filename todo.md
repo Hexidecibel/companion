@@ -47,3 +47,6 @@ Quick capture for ideas and tasks. Run `/plan` to process into detailed plans.
 - Add the approval boxes to the live contract (`bin/test-cc-contract`): the fixtures in `fixtures/approval/` were captured by hand from 2.1.358
 - Idea: a larger tmux window for sessions the app creates (now 80x24), so that fewer approval boxes have their top cut off
 - Plan feedback ("Tell Claude what to change") from the chat card; now only in the terminal view
+- Clean the 165 `/home/test/my-project` + `pm`/`au` test entries from `~/.companion/tmux-sessions.json` and the one in `recent-dirs.json` while the daemon is STOPPED (a running daemon writes them back when it exits); do it with the next approved restart
+- Same Back bug in phone browsers / PWA (history entries re-pushed in `popstate`); only the Android app is fixed
+- A tall question review with its top cut off reads as an ordinary numbered menu
