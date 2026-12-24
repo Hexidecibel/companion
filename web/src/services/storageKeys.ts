@@ -7,6 +7,10 @@ export const SERVERS_KEY = 'companion_servers';
 export const SETUP_DISMISSED_KEY = 'companion_setup_dismissed';
 export const FONT_SCALE_KEY = 'companion_font_scale';
 export const THEME_KEY = 'companion_theme';
+/** The chosen compiled theme as JSON (themes/spec.ts); companion_theme holds its id. */
+export const THEME_SPEC_KEY = 'companion_theme_spec';
+/** Its compiled variables, for the first-paint script in index.html. Made again when missing. */
+export const THEME_CACHE_KEY = 'companion_theme_cache';
 /** Aurora flair level: 'off' | 'subtle' | 'full' (default full). */
 export const FLAIR_KEY = 'companion_flair';
 export const OPEN_FILES_KEY = 'companion_open_files';

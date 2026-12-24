@@ -5,12 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1, user-scalable=no">
   <title>Companion</title>
   <script>
-    (function() {
-      var t = localStorage.getItem('companion_theme');
-      if (t && t !== 'midnight') document.documentElement.classList.add('theme-' + t);
+    // First paint in the chosen theme. The cache (themes/apply.ts) is only data: every name and
+    // value is checked first, then all are set as style properties, or none (Midnight).
+    (function () {
+      try {
+        var root = document.documentElement;
+        var id = localStorage.getItem('companion_theme');
+        if (/^(ocean|forest|warm|rose|graphite)$/.test(id)) root.classList.add('theme-' + id);
+        var text = localStorage.getItem('companion_theme_cache');
+        if (!id || id === 'midnight' || root.className || !text || text.length > 200000) return;
+        var c = JSON.parse(text);
+        if (c.v !== '%THEME_CACHE_VERSION%' || c.id !== id || c.spec !== localStorage.getItem('companion_theme_spec')) return;
+        var level = localStorage.getItem('companion_flair');
+        if (level !== 'off' && level !== 'subtle') level = 'full';
+        var todo = [];
+        var ok = [c.vars, level === 'off' ? {} : c.flair[level]].every(function (vars) {
+          return Object.keys(vars).every(function (name) {
+            var value = vars[name];
+            // Known functions out; then no bracket, quote trick, url, comment or semicolon may be left.
+            if (!/^--[a-z][a-z0-9-]{1,40}$/.test(name) || /^--(app|safe|fs|font-scale)/.test(name) || typeof value !== 'string' || !value) return false;
+            var rest = value
+              .replace(/^url\("data:image\/svg\+xml,[\w%.,=:\/' -]*"\)$/, '')
+              .replace(/\b(rgba|(repeating-)?(linear|radial|conic)-gradient|drop-shadow)\(/g, '');
+            todo.push([name, value]);
+            return /^[\w#%.,' )-]*$/.test(rest);
+          });
+        });
+        if (!ok || todo.length !== c.count[level] || !/^(still|drift|pulse)$/.test(c.motion)) return;
+        todo.forEach(function (p) { root.style.setProperty(p[0], p[1]); });
+        root.dataset.themeMotion = c.motion;
+        root.classList.add('theme-custom');
+      } catch (e) { /* Midnight; the app makes the cache again */ }
     })();
-  </script>
-</head>
+  </script></head>
 <body>
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>

@@ -1,6 +1,9 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { THEME_KEY, FLAIR_KEY } from '../services/storageKeys';
-import { syncToStore } from '../services/persistentStorage';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { THEME_KEY, THEME_SPEC_KEY, THEME_CACHE_KEY, FLAIR_KEY } from '../services/storageKeys';
+import { removeFromStore, syncToStore } from '../services/persistentStorage';
+import { applyTheme as applyCompiled, clearTheme, loadCompiler, writeCache } from '../themes/apply';
+import type { CompiledTheme } from '../themes/compile';
+import { validateSpec, type ThemeSpec } from '../themes/spec';
 
 export type ThemeId = 'midnight' | 'ocean' | 'forest' | 'warm' | 'rose' | 'graphite';
 
@@ -33,8 +36,15 @@ export const FLAIR_LEVELS: { id: FlairLevel; label: string }[] = [
 export const DEFAULT_FLAIR: FlairLevel = 'full';
 
 interface ThemeContextValue {
-  theme: ThemeId;
+  /** The saved theme: one of the classic six, or the id of `custom`. */
+  theme: string;
   setTheme: (id: ThemeId) => void;
+  /** The saved compiled theme, if that is what is chosen. */
+  custom: ThemeSpec | null;
+  /** Choose and save a compiled theme. Input is validated; false = not valid or it could not be loaded, nothing changed. */
+  setCustomTheme: (spec: unknown) => Promise<boolean>;
+  /** Show a theme without saving it; null goes back to the saved one. */
+  previewTheme: (spec: unknown) => Promise<boolean>;
   presets: ThemePreset[];
   flair: FlairLevel;
   setFlair: (level: FlairLevel) => void;
@@ -43,6 +53,9 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue>({
   theme: 'midnight',
   setTheme: () => {},
+  custom: null,
+  setCustomTheme: async () => false,
+  previewTheme: async () => false,
   presets: THEME_PRESETS,
   flair: DEFAULT_FLAIR,
   setFlair: () => {},
@@ -52,12 +65,13 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
-function applyTheme(id: ThemeId) {
+function applyClassic(id: string) {
   const root = document.documentElement;
+  clearTheme(root);
   // Remove all theme classes
   THEME_PRESETS.forEach(p => root.classList.remove(`theme-${p.id}`));
   // Add the selected one (midnight = no class, uses :root defaults)
-  if (id !== 'midnight') {
+  if (id !== 'midnight' && THEME_PRESETS.some(p => p.id === id)) {
     root.classList.add(`theme-${id}`);
   }
 }
@@ -84,37 +98,115 @@ function persist(key: string, value: string) {
   syncToStore(key, value);
 }
 
+function forget(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+  removeFromStore(key);
+}
+
+interface Saved { theme: string; custom: ThemeSpec | null }
+
+/** What was chosen before; anything unknown, damaged or half written is Midnight. */
+export function loadTheme(): Saved {
+  const id = readStored(THEME_KEY);
+  if (id && THEME_PRESETS.some(p => p.id === id)) return { theme: id, custom: null };
+  try {
+    const custom = validateSpec(JSON.parse(readStored(THEME_SPEC_KEY) ?? 'null'));
+    if (custom && custom.id === id) return { theme: custom.id, custom };
+  } catch {
+    // not JSON
+  }
+  return { theme: 'midnight', custom: null };
+}
+
 export function loadFlair(): FlairLevel {
   const saved = readStored(FLAIR_KEY);
   return FLAIR_LEVELS.some(l => l.id === saved) ? (saved as FlairLevel) : DEFAULT_FLAIR;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeId>(() => {
-    const saved = readStored(THEME_KEY) as ThemeId | null;
-    return saved && THEME_PRESETS.some(p => p.id === saved) ? saved : 'midnight';
-  });
+  const [{ theme, custom }, setSaved] = useState<Saved>(loadTheme);
   const [flair, setFlairState] = useState<FlairLevel>(loadFlair);
+  // What is on screen, for work that finishes later than the click that asked for it.
+  const now = useRef({ saved: { theme, custom } as Saved, shown: custom, flair, turn: 0 });
+
+  /** Compiles and shows a theme, unless another one was asked for in the meantime. */
+  const show = useCallback(async (spec: ThemeSpec): Promise<CompiledTheme | null> => {
+    const turn = ++now.current.turn;
+    try {
+      const { compileTheme } = await loadCompiler();
+      if (turn !== now.current.turn) return null;
+      const compiled = compileTheme(spec);
+      applyClassic('midnight');
+      applyCompiled(compiled, now.current.flair);
+      now.current.shown = spec;
+      writeCache(compiled, spec);
+      return compiled;
+    } catch (err) {
+      console.log('Theme could not be loaded:', err);
+      return null;
+    }
+  }, []);
+
+  const showClassic = useCallback((id: string) => {
+    now.current.turn++;
+    now.current.shown = null;
+    applyClassic(id);
+  }, []);
 
   const setTheme = useCallback((id: ThemeId) => {
-    setThemeState(id);
+    now.current.saved = { theme: id, custom: null };
+    setSaved(now.current.saved);
     persist(THEME_KEY, id);
-    applyTheme(id);
-  }, []);
+    forget(THEME_SPEC_KEY);
+    forget(THEME_CACHE_KEY);
+    showClassic(id);
+  }, [showClassic]);
+
+  const setCustomTheme = useCallback(async (input: unknown) => {
+    const spec = validateSpec(input);
+    const compiled = spec && (await show(spec));
+    if (!spec || !compiled) return false;
+    now.current.saved = { theme: spec.id, custom: spec };
+    setSaved(now.current.saved);
+    // The spec first: an id without its spec would be Midnight at the next start.
+    persist(THEME_SPEC_KEY, JSON.stringify(spec));
+    persist(THEME_KEY, spec.id);
+    writeCache(compiled, spec);
+    return true;
+  }, [show]);
+
+  const previewTheme = useCallback(async (input: unknown) => {
+    if (input === null) {
+      const { theme: id, custom: mine } = now.current.saved;
+      if (mine) return !!(await show(mine));
+      showClassic(id);
+      return true;
+    }
+    const spec = validateSpec(input);
+    return !!spec && !!(await show(spec));
+  }, [show, showClassic]);
 
   const setFlair = useCallback((level: FlairLevel) => {
     setFlairState(level);
+    now.current.flair = level;
     persist(FLAIR_KEY, level);
     applyFlair(level);
-  }, []);
+    if (now.current.shown) void show(now.current.shown);
+  }, [show]);
 
   useEffect(() => {
-    applyTheme(theme);
+    // A compiled theme from the first-paint cache is on screen already: keep it until the fresh one is ready.
+    if (custom) void show(custom);
+    else applyClassic(theme);
     applyFlair(flair);
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, presets: THEME_PRESETS, flair, setFlair }}>
+    <ThemeContext.Provider value={{ theme, setTheme, custom, setCustomTheme, previewTheme, presets: THEME_PRESETS, flair, setFlair }}>
       {children}
     </ThemeContext.Provider>
   );

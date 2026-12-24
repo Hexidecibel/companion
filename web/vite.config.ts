@@ -1,7 +1,8 @@
 /// <reference types="vitest" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import pkg from './package.json';
@@ -66,8 +67,31 @@ function heraldAecStrip(): Plugin {
   };
 }
 
+/**
+ * The compiled theme is cached for the first paint. The cache carries this
+ * number, made from everything that decides what is in it, so an app update
+ * never paints a mix of old and new variables. Used by themes/apply.ts and, put
+ * in here, by the script in index.html.
+ */
+function themeCacheVersion(): string {
+  const dir = resolve(__dirname, 'src/themes');
+  const files = readdirSync(dir).filter((f) => f.endsWith('.ts')).sort().map((f) => resolve(dir, f));
+  files.push(resolve(__dirname, 'src/styles/variables.css'), resolve(__dirname, 'src/styles/theme-tokens.css'));
+  const hash = createHash('sha256');
+  for (const f of files) hash.update(readFileSync(f));
+  return hash.digest('hex').slice(0, 12);
+}
+const THEME_CACHE_VERSION = themeCacheVersion();
+
+function themeFirstPaint(): Plugin {
+  return {
+    name: 'theme-first-paint',
+    transformIndexHtml: (html) => html.replaceAll('%THEME_CACHE_VERSION%', THEME_CACHE_VERSION),
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), heraldVadAssets()],
+  plugins: [react(), heraldVadAssets(), themeFirstPaint()],
   // Worker / worklet bundles get their own plugin list.
   worker: { plugins: () => [heraldAecStrip()] },
   resolve: {
@@ -81,6 +105,7 @@ export default defineConfig({
   base: '/web/',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __THEME_CACHE_VERSION__: JSON.stringify(THEME_CACHE_VERSION),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   server: {
