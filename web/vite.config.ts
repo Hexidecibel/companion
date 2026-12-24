@@ -28,6 +28,19 @@ const VAD_TYPES: Record<string, string> = {
   '.onnx': 'application/octet-stream',
 };
 
+/** The licence of every bundled theme font travels with it, as the OFL asks. */
+function fontLicences(): Plugin {
+  return {
+    name: 'font-licences',
+    generateBundle() {
+      const css = readFileSync(resolve(__dirname, 'src/styles/theme-fonts.css'), 'utf8');
+      for (const name of new Set([...css.matchAll(/@fontsource\/([\w-]+)\//g)].map((m) => m[1]))) {
+        this.emitFile({ type: 'asset', fileName: `licences/${name}.txt`, source: readFileSync(resolve(__dirname, 'node_modules/@fontsource', name, 'LICENSE')) });
+      }
+    },
+  };
+}
+
 /** In development as well, so that what is looked at is what is shipped. */
 function smallShaders(): Plugin {
   return {
@@ -101,7 +114,7 @@ function themeFirstPaint(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), heraldVadAssets(), themeFirstPaint(), smallShaders()],
+  plugins: [react(), heraldVadAssets(), themeFirstPaint(), smallShaders(), fontLicences()],
   // Worker / worklet bundles get their own plugin list.
   worker: { plugins: () => [heraldAecStrip()] },
   resolve: {

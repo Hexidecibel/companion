@@ -20,6 +20,8 @@ import { readThemes, themeMessage, THEME_MAX_TOKENS, THEME_SYSTEM } from './prom
 import { validateSpec, type ThemeSpec } from './spec';
 
 export const THEME_TIMEOUT_MS = 30_000;
+/** How long a call that was broken off but did not end keeps the next one out. */
+const THEME_HOLD_MS = 120_000;
 export const THEME_CALLS_PER_HOUR = 20;
 const HOUR = 3_600_000;
 
@@ -56,10 +58,13 @@ export interface ThemeServiceDeps {
   now?: () => number;
   random?: () => number;
   timeoutMs?: number;
+  holdMs?: number;
 }
 
 export class ThemeService {
   private calls: number[] = [];
+  /** A paid call whose provider has not let go of it yet, and until when that keeps others out. */
+  private open: { done: Promise<void>; until: number } | null = null;
   private running: { owner: string; ctrl: AbortController } | null = null;
   private readonly now: () => number;
 
@@ -86,7 +91,7 @@ export class ThemeService {
     // Checked before any other work on it.
     if (given.length > MAX_THEME_PROMPT * 2) throw new ThemeError('too_long');
     const prompt = given
-      .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu, ' ')
+      .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\u2800\u3164\u115F\u1160\uFFA0]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     if (!prompt) throw new ThemeError('empty');
@@ -97,7 +102,7 @@ export class ThemeService {
       .filter((s): s is ThemeSpec => s !== null);
     const status = this.status();
     if (!status.available) throw new ThemeError(status.code ?? 'failed');
-    if (this.running) throw new ThemeError('busy');
+    if (this.running || (this.open && this.now() < this.open.until)) throw new ThemeError('busy');
 
     const ctrl = new AbortController();
     const run = { owner, ctrl };
@@ -130,6 +135,8 @@ export class ThemeService {
       throw e;
     } finally {
       clearTimeout(timer);
+      // A provider that listens ends within this moment; one that does not keeps the place (see call).
+      if (this.open) await Promise.race([this.open.done, new Promise((r) => setTimeout(r, 50))]);
       if (this.running === run) this.running = null;
     }
   }
@@ -154,13 +161,29 @@ export class ThemeService {
       if (signal.aborted) stop();
       else signal.addEventListener('abort', stop, { once: true });
     });
+    const asked = this.deps.brain!.ask({
+      system: THEME_SYSTEM,
+      text,
+      maxTokens: THEME_MAX_TOKENS,
+      signal,
+    });
+    // Broken off is not ended: a provider that ignores the abort may still be working, and charging.
+    const open = {
+      done: asked.then(
+        () => {},
+        () => {}
+      ),
+      until: Infinity,
+    };
+    this.open = open;
+    void open.done.then(() => {
+      if (this.open === open) this.open = null;
+    });
     try {
-      return await Promise.race([
-        this.deps.brain!.ask({ system: THEME_SYSTEM, text, maxTokens: THEME_MAX_TOKENS, signal }),
-        aborted,
-      ]);
+      return await Promise.race([asked, aborted]);
     } finally {
       signal.removeEventListener('abort', stop!);
+      open.until = this.now() + (this.deps.holdMs ?? THEME_HOLD_MS);
     }
   }
 

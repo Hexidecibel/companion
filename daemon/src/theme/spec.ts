@@ -90,10 +90,10 @@ function hex(value: unknown): string | null {
 
 function text(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
-  // Control and invisible direction characters out. The slice keeps huge input cheap; Array.from keeps an emoji whole.
+  // Control and invisible characters out, also the letters that are drawn as nothing. The slice keeps huge input cheap; Array.from keeps an emoji whole.
   const clean = value
     .slice(0, max * 8)
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu, ' ')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\u2800\u3164\u115F\u1160\uFFA0]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return Array.from(clean).slice(0, max).join('').trim();

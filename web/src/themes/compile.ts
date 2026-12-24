@@ -9,7 +9,7 @@
  * under it (docs/themes.md lists them). The rules win over the wish.
  */
 import { SCENE_CAP } from './scenes/look';
-import { fromLch, hueDistance, luminance, over, parseHex, ratio, toHex, toLch, type Lch, type Rgb } from './color';
+import { looksApart, fromLch, hueDistance, luminance, over, parseHex, ratio, toHex, toLch, type Lch, type Rgb } from './color';
 import { Backdrop, MIN, readable } from './contrast';
 import { flairTokens, type FlairOptions, type FlairPalette } from './flairTokens';
 import { FONT_SETS } from './fonts';
@@ -44,6 +44,8 @@ const WHITE: Rgb = [255, 255, 255];
 export const STATUS_HUES: Record<StatusId, number> = { waiting: 74, error: 25, running: 151 };
 /** An accent this close to a status hue is not told apart by colour alone. */
 export const NEAR_DEGREES = 25;
+/** Colours of two buttons or states next to each other are at least this far apart (`looksApart`). */
+const APART = 0.09;
 /** Below this chroma a colour is a grey: its hue says nothing. */
 const GREY = 0.035;
 
@@ -583,12 +585,22 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   vars['--edge-error'] = near.includes('error') ? `6px solid ${vars['--accent-red']}` : `1px solid rgba(${vars['--status-error-rgb']}, 0.3)`;
   vars['--edge-running'] = near.includes('running') ? `6px solid ${vars['--accent-green']}` : `1px solid ${vars['--accent-green']}`;
 
-  // "Yes, and always" may not look like the red No or the green Yes when the accent does.
-  const clash = (c: Lch) => c.c >= GREY && (hueDistance(c.h, STATUS_HUES.error) <= NEAR_DEGREES || hueDistance(c.h, STATUS_HUES.running) <= NEAR_DEGREES);
-  const [alwaysText, alwaysWash] = !clash(A) ? [inkA, washA] : !clash(B) ? [inkB, washB] : [text2, middle];
+  // "Yes, and always" may look neither like the red No nor like the green Yes, and "working" neither
+  // like "waiting" nor like an error: the first colour that is far enough from them, at last a grey.
+  const [amber, red, green] = [vars['--dot-waiting'], vars['--dot-error'], vars['--dot-done']].map(parseHex);
+  const grey = (l: number) => fromLch({ l, c: 0, h: 0 });
+  const quiet = grey(toLch(middle).l);
+  const choices: [Rgb, Rgb][] = [[inkA, washA], [inkB, washB], [grey(toLch(text2).l), quiet], [grey(textL), quiet]];
+  const unlike = (others: Rgb[]) => choices.find(([ink]) => others.every((o) => looksApart(ink, o) >= APART)) ?? choices[3];
+  const [alwaysText, alwaysWash] = unlike([R[0], E[0], E[2], green, red]);
   set('always-text', alwaysText);
   vars['--always-bg'] = rgba(alwaysWash, 0.1);
   vars['--always-line'] = rgba(alwaysWash, 0.45);
+  const [working, workingWash] = unlike([W[0], W[2], E[0], E[2], amber, red]);
+  // The narrow "1" of Space Grotesk stands on a wide foot in equal-width digits and looks underlined.
+  vars['--figures'] = spec.font === 'grotesk' ? 'normal' : 'tabular-nums';
+  set('working', working);
+  setRgb('working', workingWash);
 
   // ---- Flair --------------------------------------------------------------------------------------
   const palette: FlairPalette = {
@@ -598,7 +610,7 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   const options: FlairOptions = {
     wordmark: [toHex(inkA), toHex(inkC), toHex(inkB)], fill: [toHex(fillA), toHex(fillB), toHex(fillC)],
     waiting: { main: toHex(washW), second: toHex(fromLch({ l: dark ? 0.76 : 0.8, c: 0.14, h: 62 })), pale: toHex(fromLch({ l: 0.9, c: 0.1, h: 88 })), ring: vars['--dot-waiting'] },
-    running: toHex(washR), error: toHex(washE), gleam: channels(WHITE), shade: channels(shade),
+    running: toHex(washR), working: toHex(workingWash), error: toHex(washE), gleam: channels(WHITE), shade: channels(shade),
     glow, tint, shine: dark ? 1 : 0.6, shadow: heavy, sheen: lightText ? 0.3 : 0.7,
     headerBase: headBase, card: cardShadow ? `${cardShadow}, ` : '',
     drift: spec.motion === 'still' ? 0 : spec.motion === 'pulse' ? 7 : 38, spin: spec.motion === 'still' ? 0 : 6,

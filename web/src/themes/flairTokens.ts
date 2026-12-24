@@ -16,6 +16,8 @@ export interface FlairOptions {
   fill: [string, string, string];
   waiting: { main: string; second: string; pale: string; ring: string };
   running: string;
+  /** The "working" dot's glow; the accent when left out. */
+  working?: string;
   error: string;
   /** Highlights and shadows as "r, g, b". */
   gleam: string;
@@ -89,7 +91,7 @@ export function flairTokens(T: FlairPalette, level: 'subtle' | 'full', o: FlairO
   put('ring-waiting', o.waiting.ring);
   put('glow-running', `0 0 10px 1px ${A(o.running, 0.7 * k)}`);
   // The app's "working" dot is the theme accent, not green.
-  put('glow-working', `0 0 10px 1px ${A(a, 0.7 * k)}`);
+  put('glow-working', `0 0 10px 1px ${A(o.working ?? a, 0.7 * k)}`);
   put('glow-error', `0 0 10px 1px ${A(o.error, 0.65 * k)}`);
   put('chip-glow', `0 0 14px -2px ${A(b, 0.7 * k)}`);
   put('focus-ring', `0 0 0 3px ${A(b, 0.2 * k + 0.08)}, 0 0 26px -2px ${A(a, 0.6 * k)}, 0 0 34px -6px ${A(c, 0.5 * k)}`);

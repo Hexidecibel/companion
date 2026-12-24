@@ -92,7 +92,7 @@ describe('theme maker service', () => {
     const p = fake();
     const { svc } = make(p);
     expect(await code(svc.generate(undefined, 'a'))).toBe('empty');
-    expect(await code(svc.generate({ prompt: ' \n\u200b ' }, 'a'))).toBe('empty');
+    expect(await code(svc.generate({ prompt: ' \n\u200b\u3164 ' }, 'a'))).toBe('empty');
     expect(await code(svc.generate({ prompt: 7 as unknown as string }, 'a'))).toBe('empty');
     expect(await code(svc.generate({ prompt: 'x'.repeat(MAX_THEME_PROMPT + 1) }, 'a'))).toBe('too_long');
     expect(await code(svc.generate({ prompt: 'x'.repeat(5_000_000) }, 'a'))).toBe('too_long');
@@ -141,6 +141,23 @@ describe('theme maker service', () => {
     expect(await code(svc.generate({ prompt: 'x' }, 'a'))).toBe('timeout');
     expect(p.calls[0].signal.aborted).toBe(true);
     expect(await code(svc.generate({ prompt: 'x' }, 'a'))).toBe('timeout');
+  });
+
+  it('a provider that ignores the abort keeps the place: no second paid call next to it, but not for ever', async () => {
+    let now = 1_000_000;
+    let end!: () => void;
+    const deaf = () => new Promise<LlmChatResult>((_, reject) => { end = () => reject(new LlmError('aborted', 'aborted')); });
+    const p = fake(deaf, deaf);
+    const { svc } = make(p, {}, { timeoutMs: 40, holdMs: 60_000, now: () => now });
+    expect(await code(svc.generate({ prompt: 'x' }, 'a'))).toBe('timeout');
+    for (let i = 0; i < 5; i++) expect(await code(svc.generate({ prompt: 'x' }, 'a'))).toBe('busy');
+    expect(p.calls).toHaveLength(1);
+    // It ends after all: free at once.
+    end();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(await code(svc.generate({ prompt: 'x' }, 'a'))).toBe('timeout');
+    expect(await code(svc.generate({ prompt: 'x' }, 'a'))).toBe('busy');
+    now += 60_001;
     expect(await code(svc.generate({ prompt: 'x' }, 'a'))).toBe('ok');
   });
 

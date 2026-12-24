@@ -122,7 +122,7 @@ No Content-Security-Policy applies: `csp` is `null` in `desktop/src-tauri/tauri.
 
 ## Fonts
 
-Bundled from `@fontsource` (exact versions), Latin, weights 400 and 600, `font-display: swap`, all under the **SIL Open Font License 1.1** (the `LICENSE` file is in each package). The browser fetches a file only when a theme uses it; nothing comes from a font server. Limits: 80 KB per theme, 400 KB in total (now at most 43 KB and 175 KB).
+Bundled from `@fontsource` (exact versions), Latin, weights 400 and 600, `font-display: swap`, all under the **SIL Open Font License 1.1** (the build ships each licence as `licences/<font>.txt`). The browser fetches a file only when a theme uses it; nothing comes from a font server. Limits: 80 KB per theme, 400 KB in total (now at most 43 KB and 175 KB).
 
 | `font` | Family | Package |
 |---|---|---|

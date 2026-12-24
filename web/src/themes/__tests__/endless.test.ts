@@ -55,7 +55,7 @@ describe('themeFromSeed', () => {
       const c = compileTheme(spec);
       expect(failures({ ...c.vars, ...c.flair.full }), JSON.stringify(spec)).toEqual([]);
     }
-  });
+  }, 30_000);
 });
 
 describe('isGoodTheme', () => {

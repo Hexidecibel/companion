@@ -8,7 +8,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
-import { mix, parseColor, wcag, type Px } from './wcag';
+import { mix, okHue, parseColor, wcag, type Px } from './wcag';
 
 const STYLES = join(process.cwd(), 'src/styles');
 const TOKENS = ['variables.css', 'theme-tokens.css', 'flair-tokens.css'];
@@ -177,6 +177,11 @@ export function cssPairs(): Pair[] {
 const on = (where: string, text: string, layers: string[][], ground: Ground, min: number): Pair => ({ where, text: `var(${text})`, layers, ground, min });
 const WASH = (name: string, a: number) => [`rgba(var(${name}), ${a})`];
 export const EXTRA: Pair[] = [
+  on('working: banner, chip', '--working', [WASH('--working-rgb', 0.2)], 'page', 4.5),
+  on('working: a row in the list', '--working', [], 'page', 4.5),
+  on('waiting on you: status line', '--status-waiting-text', [WASH('--status-waiting-rgb', 0.15)], 'page', 4.5),
+  on('yes, and always', '--always-text', [['var(--always-bg)']], 'page', 4.5),
+  on('yes, and always, pressed', '--always-text', [['var(--bg-hover)']], 'page', 4.5),
   on('search hit in a message', '--text-primary', [WASH('--search-hit-rgb', 0.3)], 'page', 7),
   on('dialog: primary button', '--panel-on-accent', [['var(--panel-accent)']], 'panel', 4.5),
   on('hold to confirm, before the fill', '--herald-hold-text', [WASH('--status-error-rgb', 0.12)], 'panel', 4.5),
@@ -204,6 +209,33 @@ export const EXTRA: Pair[] = [
   ...['--line-control', '--panel-line-control'].map((n) => ({ where: `edge ${n}`, text: `var(${n})`, layers: [['var(--bg-primary)', 'var(--bg-secondary)', 'var(--bg-tertiary)', 'var(--panel-card)']], ground: 'page' as const, min: 3 })),
   ...['--dot-waiting', '--dot-error', '--dot-done'].map((n) => ({ where: `dot ${n}`, text: `var(${n})`, layers: [['var(--bg-primary)', 'var(--bg-secondary)']], ground: 'page' as const, min: 3 })),
 ];
+
+/** Things next to each other that mean something different. */
+const UNLIKE: [string, string[], number?][] = [
+  ['--always-text', ['--accent-green', '--accent-red', '--status-error-text']],
+  ['--accent-green', ['--accent-red', '--status-error-text']],
+  ['--working', ['--accent-amber', '--status-waiting-text', '--dot-waiting', '--accent-red', '--dot-error']],
+  ['--dot-waiting', ['--dot-error', '--dot-done']],
+  // Both keep their hue in every theme; on a mid-grey page both become pale. An error is a square besides.
+  ['--accent-amber', ['--accent-red'], 0.065],
+  ['--dot-error', ['--dot-done']],
+];
+/** OKLab distance with lightness at half weight. For scale: amber and red text are about 0.1 apart, red and pink 0.07. */
+export function distance(a: Px, b: Px): number {
+  const [x, y] = [okHue(a), okHue(b)];
+  const flat = Math.sqrt(Math.max(0, x.c ** 2 + y.c ** 2 - 2 * x.c * y.c * Math.cos(((x.h - y.h) * Math.PI) / 180)));
+  return Math.sqrt(flat ** 2 + ((x.l - y.l) / 2) ** 2);
+}
+export function lookalikes(vars: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const [a, others, min = 0.08] of UNLIKE) {
+    for (const b of others) {
+      const d = distance(parseColor(vars[a])!, parseColor(vars[b])!);
+      if (d < min) out.push(`${a} ${vars[a]} looks like ${b} ${vars[b]} (${d.toFixed(3)})`);
+    }
+  }
+  return out;
+}
 
 /** All colours in a CSS gradient or list. */
 const colorsOf = (css: string): Px[] => (css.match(/rgba?\([\d., ]+\)|#[0-9a-f]{6}\b/gi) ?? []).map((c) => parseColor(c)!);
@@ -327,5 +359,5 @@ export function failures(vars: Record<string, string>, pairs = cssPairs(), slack
     }
     if (worst < p.min - slack) out.push(`${worst.toFixed(2)} < ${p.min}  ${p.text} on ${JSON.stringify(p.layers)} (${p.ground} ${at})  ${p.where}`);
   }
-  return out;
+  return [...out, ...lookalikes(vars)];
 }

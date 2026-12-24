@@ -94,7 +94,7 @@ describe('theme tokens', () => {
 
   it('every variable used has a definition or a fallback', () => {
     // Only compiled themes have these; compile.test.ts checks that the compiler sets them.
-    const compiled = ['--scheme', '--bubble-user-bar', '--bubble-agent-bar', '--mark-waiting', '--mark-error', '--mark-running',
+    const compiled = ['--scheme', '--bubble-user-bar', '--bubble-agent-bar', '--figures', '--working', '--working-rgb', '--mark-waiting', '--mark-error', '--mark-running',
       '--edge-error', '--edge-running', '--fill-waiting', '--on-fill-waiting',
       '--status-strip', '--row-fill', '--row-fill-waiting', '--always-text', '--always-bg', '--always-line',
       '--scene-panel', '--scene-row', '--scene-head'];

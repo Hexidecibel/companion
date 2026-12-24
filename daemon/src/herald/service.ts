@@ -154,7 +154,6 @@ export class HeraldRequestError extends Error {
   }
 }
 
-/** Code Review relay failure; `code` is a ReviewErrorCode. */
 /** `ask` was not allowed to call the brain. */
 export class HeraldAskError extends Error {
   constructor(readonly reason: 'off' | 'no_provider' | 'budget' | 'offline') {
@@ -175,6 +174,7 @@ const FREE_FAILURES: ReadonlySet<LlmErrorCode> = new Set([
 /** Rough on purpose, and rather too many than too few: about 3 characters each. */
 const roughTokens = (chars: number) => Math.ceil(chars / 3);
 
+/** Code Review relay failure; `code` is a ReviewErrorCode. */
 export class HeraldRelayError extends Error {
   constructor(
     readonly code:

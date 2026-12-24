@@ -86,6 +86,17 @@ export function fromLch({ l, c, h }: Lch): Rgb {
   return [channel(rgb[0]), channel(rgb[1]), channel(rgb[2])];
 }
 
+/**
+ * How far apart two colours look (OKLab), lightness counted half: small text
+ * and dots are told apart by their colour, not by being a little paler.
+ */
+export function looksApart(a: Rgb, b: Rgb): number {
+  const x = toLch(a);
+  const y = toLch(b);
+  const [ax, bx] = [x.h * RAD, y.h * RAD];
+  return Math.hypot((x.l - y.l) / 2, x.c * Math.cos(ax) - y.c * Math.cos(bx), x.c * Math.sin(ax) - y.c * Math.sin(bx));
+}
+
 /** Shortest distance between two hues, 0 to 180. */
 export function hueDistance(a: number, b: number): number {
   const d = Math.abs(a - b) % 360;

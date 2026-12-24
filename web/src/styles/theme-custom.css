@@ -40,7 +40,7 @@
 
 /* "Yes, and always" next to a red No and a green Yes */
 .theme-custom .msg-option-btn.always { background: var(--always-bg); border-color: var(--always-line); color: var(--always-text); }
-.theme-custom .msg-option-btn.always:hover { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+.theme-custom .msg-option-btn.always:hover { background: var(--bg-hover); border-color: var(--always-text); color: var(--always-text); }
 
 /* The copy button is always visible here: keep the text clear of it. */
 .theme-custom .msg-bubble-user { padding-right: 40px; }
@@ -90,6 +90,34 @@
 .theme-custom .herald--attention .herald-brief__badge,
 .theme-custom .herald-launcher--attention .herald-launcher__badge { background: var(--fill-waiting); color: var(--on-fill-waiting); }
 
+/* Working, waiting and error next to each other: "working" is the accent only where that is neither amber nor red ... */
+.theme-custom .status-dot-working,
+.theme-custom .status-line-working,
+.theme-custom .status-line-background,
+.theme-custom .waiting-banner-blue,
+.theme-custom .mobile-session-spinner,
+.theme-custom .mobile-session-activity,
+.theme-custom .mobile-subagent-dot.running,
+.theme-custom .subagent-chip-running,
+.theme-custom .subagent-chip-waiting,
+.theme-custom .mission-tile--working,
+.theme-custom .mission-tile__dot--working,
+.theme-custom .task-pill-dot-running,
+.theme-custom .tool-status-running,
+.theme-custom .dispatch-status-running,
+.theme-custom .worker-card-badge.worker-status-working { --accent-blue: var(--working); --panel-accent-rgb: var(--working-rgb); }
+/* ... waiting is always amber ... */
+.theme-custom .status-dot-waiting { background-color: var(--dot-waiting); }
+.theme-custom .status-line-waiting .waiting-banner-blue { --accent-blue: var(--status-waiting-text); --panel-accent-rgb: var(--status-waiting-rgb); }
+.theme-custom .status-line-waiting .waiting-dot.blue { background-color: var(--dot-waiting); }
+/* ... and an error is always a square, for whoever does not see the difference between the colours. */
+.theme-custom .status-dot-red,
+.theme-custom .mission-tile__dot--error,
+.theme-custom .mission-tile__dot--stuck,
+.theme-custom .task-pill-dot-error,
+.theme-custom .system-dot-error,
+.theme-custom .dispatch-tile-status-dot.error { border-radius: 0; }
+
 /* A status the accent looks like also gets a shape: a ring around its dot, a thick edge on its button. */
 .theme-custom .status-dot-waiting,
 .theme-custom .mission-tile__dot--waiting { outline: var(--mark-waiting); outline-offset: 2px; }
@@ -100,6 +128,13 @@
 .theme-custom .mission-tile__dot--done { outline: var(--mark-running); outline-offset: 2px; }
 .theme-custom .msg-option-btn.reject { border-left: var(--edge-error); }
 .theme-custom .msg-option-btn.approve { border-left: var(--edge-running); }
+
+/* Times in the theme's own font */
+.theme-custom .status-line-meta,
+.theme-custom .status-line-step-time,
+.theme-custom .mission-tile__time,
+.theme-custom .agents-row__elapsed,
+.theme-custom .msg-time { font-variant-numeric: var(--figures); }
 
 /* Dimmed text that would fall below the minimum */
 .theme-custom .msg-copy-btn,

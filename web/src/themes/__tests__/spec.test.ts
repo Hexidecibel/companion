@@ -77,6 +77,7 @@ describe('validateSpec', () => {
     expect(name('Ночь 夜')).toBe('Ночь 夜');
     expect(name('\u{1F600}'.repeat(100))).toBe('\u{1F600}'.repeat(MAX_NAME));
     expect(name(' \u200b ')).toBeUndefined();
+    for (const nothing of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0']) expect(name(nothing.repeat(3))).toBeUndefined();
     const t = performance.now();
     name('x'.repeat(50_000_000));
     expect(performance.now() - t).toBeLessThan(200);
