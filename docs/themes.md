@@ -22,7 +22,7 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 | `src/themes/families.ts`, `endless.ts` | Endless: families with hand-tuned ranges; `themeFromSeed`, `EndlessFeed`, `themeLike`, filters |
 | `src/themes/kept.ts`, `daily.ts`, `cards.ts` | "Yours"; "New look every day"; the variables of a preview card |
 | `src/components/themes/` | gallery, the bar while trying, the Settings section; styles in `src/styles/theme-gallery.css` |
-| `src/themes/scenes/` | the living backgrounds: `layer.ts` (the one canvas and its limits), `gl.ts`, `common.ts` (shared shader parts), a file per scene, `still.ts` (pictures for the cards) |
+| `src/themes/scenes/` | the living backgrounds: `layer.ts` (the one canvas and its limits), `gl.ts`, `common.ts` (shared shader parts), a file per scene, `still.ts` (pictures for the cards, one shared context off the page, drawn only while nothing scrolls) |
 | `src/themes/scene.ts` | the small door to them in the main bundle; `src/hooks/useSceneMood.ts` tells it "working" and "turn ended" |
 | `src/styles/theme-custom.css` | the few rules a variable cannot express; every selector has `.theme-custom` |
 

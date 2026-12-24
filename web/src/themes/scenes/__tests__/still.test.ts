@@ -12,7 +12,9 @@ const ask = (m: Awaited<ReturnType<typeof make>>, s: ThemeSpec) => new Promise<s
 describe('still pictures of scenes', () => {
   beforeEach(() => {
     let n = 0;
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => `data:${n++}`);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((go) => { setTimeout(() => go(new Blob(['x']))); });
+    URL.createObjectURL = () => `blob:${n++}`;
+    URL.revokeObjectURL = () => undefined;
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -36,6 +38,19 @@ describe('still pictures of scenes', () => {
     await ask(m, SHOWPIECES[0]);
     expect(told).not.toHaveBeenCalled();
     expect(made[0].draws).toBe(1);
+  });
+
+  it('nothing is drawn while the cards scroll', async () => {
+    const { made } = installGl();
+    const m = await make();
+    const told = vi.fn();
+    m.requestStill(SHOWPIECES[0], told);
+    for (let i = 0; i < 12; i++) {
+      document.dispatchEvent(new Event('scroll'));
+      await new Promise((go) => setTimeout(go, 40));
+    }
+    expect(made).toHaveLength(0);
+    await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1), { timeout: 2000 });
   });
 
   it('without WebGL nothing is told and it is tried only once', async () => {
