@@ -3,6 +3,7 @@ import type { SceneId } from '../spec';
 import type { SceneShader } from './look';
 
 const LOAD: Partial<Record<SceneId, () => Promise<{ default: SceneShader }>>> = {
+  blackhole: () => import('./blackhole'),
   borealis: () => import('./borealis'),
 };
 

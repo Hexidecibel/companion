@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fixtures } from './fixtures.mjs';
+import { fixtures, NOW } from './fixtures.mjs';
 import { installMock } from './page-mock.mjs';
 import { SCREENS, SIZES } from './screens.mjs';
 
@@ -39,6 +39,7 @@ export async function start({ args = [] } = {}) {
     const page = await context.newPage();
     page.errors = [];
     page.on('pageerror', (e) => page.errors.push(String(e)));
+    await page.clock.setFixedTime(NOW);
     if (init) await page.addInitScript(init);
     await page.addInitScript(installMock, { keep: true, host: 'demo.invalid', replies: fixtures(screen, null).replies, storage: {
       companion_servers: JSON.stringify([{ id: 'studio', name: 'Studio', host: 'demo.invalid', port: 1, token: 'demo', useTls: false, enabled: true, sshUser: 'demo' }]),
