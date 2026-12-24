@@ -47,7 +47,8 @@ describe('compileTheme', () => {
     const vars = all(samples[0]);
     expect(Object.keys(vars).filter((n) => !known.has(n))).toEqual([]);
     const used = [...readStyle('theme-custom.css').matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]);
-    expect(used.filter((n) => !(n in vars))).toEqual([]);
+    // --safe-top is the device's, not the theme's.
+    expect(used.filter((n) => !(n in vars) && n !== '--safe-top')).toEqual([]);
   });
 
   it('values stand on their own: no reference, no address, nothing undefined', () => {

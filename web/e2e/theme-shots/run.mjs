@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { fixtures, NOW } from './fixtures.mjs';
-import { auditContrast } from './audit.mjs';
+import { auditClipped, auditContrast } from './audit.mjs';
 import { freeze, installMock } from './page-mock.mjs';
 import { SCREENS, SIZES } from './screens.mjs';
 import { comparePngs } from './png.mjs';
@@ -27,8 +27,8 @@ const HELP = `bin/theme-shots [options]
   --theme a,b       theme ids (default: the six classic ones)
   --spec a.json,b   compiled themes instead: files with one ThemeSpec or a list (src/themes/spec.ts).
                     e2e/theme-shots/samples.json has six; --theme then picks from them by id
-  --audit           also measure the contrast of all visible text as painted; lists everything below
-                    4.5:1 (muted text may go down to 3:1) in <out>/audit.txt
+  --audit           also measure the contrast of all visible text as painted, and look for text that is
+                    cut off; failures in <out>/audit.txt and exit 1
   --textures [dir]  (alone) paint every texture, compare it with what the contrast tests assume, and try
                     the theme lab (web/dev/theme-lab.html; picture in dir)
   --flair a,b       off, subtle, full (default: off,full)
@@ -68,7 +68,7 @@ for (const screen of list(opt.screen, Object.keys(SCREENS))) {
   for (const size of list(opt.size, Object.keys(SIZES))) {
     if (!SIZES[size]) throw new Error(`unknown size: ${size}`);
     if (SCREENS[screen].sizes && !SCREENS[screen].sizes.includes(size)) continue;
-    for (const theme of list(opt.theme, SPECS.size ? [...SPECS.keys()] : ['midnight', 'ocean', 'forest', 'warm', 'rose', 'graphite'])) {
+    for (const theme of list(opt.theme, SPECS.size ? [...SPECS.keys(), ...(opt.audit ? ['midnight'] : [])] : ['midnight', 'ocean', 'forest', 'warm', 'rose', 'graphite'])) {
       for (const flair of list(opt.flair, ['off', 'full'])) {
         for (const font of list(opt.font, ['1'])) {
           jobs.push({ screen, size, theme, flair, font, name: `${screen}-${size}-${theme}-${flair}${font === '1' ? '' : `-font${font}`}.png` });
@@ -91,6 +91,8 @@ function findChromium() {
 }
 
 const audits = [];
+/** Cut-off text per picture. */
+const clipped = new Map();
 
 async function shoot(browser, base, review, job) {
   const spec = SCREENS[job.screen];
@@ -141,7 +143,8 @@ async function shoot(browser, base, review, job) {
     if (same < 3) throw new Error('the page never came to rest');
     if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`);
     writeFileSync(join(OUT, job.name), last);
-    if (opt.audit) audits.push(...(await page.evaluate(auditContrast)).map((x) => ({ job: job.name.replace('.png', ''), ...x })));
+    if (opt.audit) clipped.set(job.name.replace('.png', ''), { ...job, list: await page.evaluate(auditClipped) });
+    if (opt.audit && SPECS.has(job.theme)) audits.push(...(await page.evaluate(auditContrast)).map((x) => ({ job: job.name.replace('.png', ''), ...x })));
     return await page.evaluate(() => [...window.__unhandled]);
   } catch (e) {
     await page.screenshot({ path: join(OUT, `FAILED-${job.name}`) }).catch(() => {});
@@ -247,7 +250,14 @@ if (opt.audit) {
   const lines = [...seen.values()].sort((a, b) => a.ratio - b.ratio)
     .map((a) => `${a.ratio.toFixed(2)}  ${a.job}  ${a.where}  "${a.text}"  ${a.color}${a.opacity < 1 ? ` at ${a.opacity}` : ''} on ${a.backs.join(' / ')}`);
   writeFileSync(join(OUT, 'audit.txt'), `${lines.join('\n')}\n`);
-  console.log(`contrast: ${lines.length} kinds of text below 4.5:1, ${lines.filter((l) => parseFloat(l) < 3).length} below 3:1 -> ${join(OUT, 'audit.txt')}`);
+  console.log(`contrast: ${lines.length} kinds of text below their minimum${lines.length ? ` -> ${join(OUT, 'audit.txt')}` : ''}`);
+  if (lines.length) failed.push('audit');
+  // Text that is cut off in this theme but not in Midnight (add midnight to --theme) at the same size.
+  const base = new Map([...clipped.values()].filter((c) => c.theme === 'midnight').map((c) => [[c.screen, c.size, c.font, c.flair].join(), c.list]));
+  const cut = [...clipped].flatMap(([name, c]) => c.list.filter((x) => c.theme !== 'midnight' && !base.get([c.screen, c.size, c.font, c.flair].join())?.includes(x)).map((x) => `${name}  ${x}`));
+  writeFileSync(join(OUT, 'clipped.txt'), `${cut.join('\n')}\n`);
+  console.log(`cut-off text: ${cut.length}${base.size ? ' more than in Midnight' : ' (no Midnight to compare with)'}${cut.length ? ` -> ${join(OUT, 'clipped.txt')}` : ''}`);
+  if (cut.length && base.size) failed.push('clipped');
 }
 const bad = REF ? compareAll() : 0;
 process.exit(failed.length || bad ? 1 : 0);

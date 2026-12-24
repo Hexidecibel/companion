@@ -66,9 +66,9 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   vars['--scheme'] = spec.mode;
 
   // ---- Surfaces -----------------------------------------------------------
-  const calm = (c: Lch, l: number): Rgb => fromLch({ l, c: Math.min(c.c, dark ? 0.075 : 0.04), h: c.h });
-  const bgL = dark ? clamp(given.bg.l, 0, 0.21) : clamp(given.bg.l, 0.935, 0.995);
-  let cardL = dark ? clamp(given.surface.l, 0.1, 0.25) : clamp(given.surface.l, 0.935, 1);
+  const calm = (c: Lch, l: number): Rgb => fromLch({ l, c: Math.min(c.c, dark ? 0.1 : 0.045), h: c.h });
+  const bgL = dark ? clamp(given.bg.l, 0, 0.262) : clamp(given.bg.l, 0.935, 0.995);
+  let cardL = dark ? clamp(given.surface.l, 0.1, 0.297) : clamp(given.surface.l, 0.935, 1);
   // A bubble or a card has to be seen on the page.
   if (dark) cardL = Math.max(cardL, bgL + 0.035);
   else if (Math.abs(cardL - bgL) < 0.018) cardL = bgL > 0.97 ? bgL - 0.022 : Math.min(1, bgL + 0.03);
@@ -100,13 +100,26 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   const limit = luminance(hover);
   const inkL = dark ? 0.78 : 0.5;
   const ink = (c: Lch): Rgb => fromLch({ ...c, l: inkL });
-  const texture = makeTexture(spec.texture, { bg, inks: [ink(A), ink(B), ink(C)], limit, strength: spec.textureStrength, seed: spec.seed ?? 1 });
-  // The flair glow lies over the texture: it gets what the texture left.
-  const far = texture.worst.reduce((x, c) => ((luminance(c) - luminance(x)) * up > 0 ? c : x), bg);
-  // Bottom first: the first gradient in the CSS lies on top.
   const glowInks: [Rgb, number][] = [[washC, 0.24], [washB, 0.34], [washA, 0.42]];
-  const glow = strongest(far, glowInks, limit, 1);
-  const page: Rgb[] = [bg, far, glowInks.reduce<Rgb>((u, [c, a]) => over(u, c, Math.round(a * glow * 1000) / 1000), far)];
+  const glowOn = (under: Rgb, k: number) => glowInks.reduce<Rgb>((u, [c, a]) => over(u, c, Math.round(a * k * 1000) / 1000), under);
+  const paint = (max: number) => makeTexture(spec.texture, { bg, inks: [ink(A), ink(B), ink(C)], limit: max, strength: spec.textureStrength, seed: spec.seed ?? 1 });
+  let texture = paint(limit);
+  const farOf = (t: typeof texture) => t.worst.reduce((x, c) => ((luminance(c) - luminance(x)) * up > 0 ? c : x), bg);
+  // The flair glow lies over the texture: it gets what the texture left. Bottom first: the first gradient in the CSS lies on top.
+  let glow = strongest(farOf(texture), glowInks, limit, 1);
+  if (dark && spec.texture === 'stars' && spec.textureStrength > 0) {
+    // Stars are dots, not a layer: they may be brighter than any surface, and the glow keeps its full share.
+    const full = strongest(bg, glowInks, limit, 1);
+    const top = luminance(fromLch({ l: Math.min(0.365, cardL + 0.17), c: 0, h: 0 }));
+    for (let l = 0.5; l > bgL + 0.05; l -= 0.01) {
+      const bright = paint(luminance(fromLch({ l, c: 0, h: 0 })));
+      if (luminance(glowOn(farOf(bright), full)) > top) continue;
+      if (luminance(farOf(bright)) > luminance(farOf(texture))) [texture, glow] = [bright, full];
+      break;
+    }
+  }
+  // Every ink of the texture, not only the brightest: a wash over another hue ends up a little different.
+  const page: Rgb[] = texture.worst.flatMap((c) => [c, glowOn(c, glow)]);
   vars['--texture-image'] = texture.image;
   vars['--texture-size'] = texture.size;
 
@@ -291,6 +304,9 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   vars['--shadow'] = `${drop(4, 6, -1, 0.4)}, ${drop(2, 4, -2, 0.3)}`;
   vars['--shadow-lg'] = `${drop(14, 28, -6, 0.55)}, ${drop(4, 8, -4, 0.35)}`;
 
+  // The icons in a phone's status bar follow the phone, not the app: on a light page they get a dark strip.
+  vars['--status-strip'] = dark ? 'transparent' : toHex(fromLch({ l: 0.24, c: Math.min(given.text.c, 0.04), h: given.text.h }));
+
   // ---- Surface style -------------------------------------------------------------
   const style = spec.surfaceStyle;
   const strongLine = over(line, washA, 0.6);
@@ -300,6 +316,9 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   set('card-fill', cardFill);
   set('card-line', cardLine);
   vars['--card-shadow'] = cardShadow || 'none';
+  // Rows in a server card. On a light page an amber wash over a tinted row turns grey: waiting rows stand on the plain surface.
+  set('row-fill', dark ? raised : over(card, raised, 0.55));
+  set('row-fill-waiting', dark ? raised : card);
   if (style === 'outlined') set('border-color', over(line, washA, 0.28));
 
   // ---- Chat bubbles ----------------------------------------------------------------
@@ -484,6 +503,13 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   vars['--edge-error'] = near.includes('error') ? `6px solid ${vars['--accent-red']}` : `1px solid rgba(${vars['--status-error-rgb']}, 0.3)`;
   vars['--edge-running'] = near.includes('running') ? `6px solid ${vars['--accent-green']}` : `1px solid ${vars['--accent-green']}`;
 
+  // "Yes, and always" may not look like the red No or the green Yes when the accent does.
+  const clash = (c: Lch) => c.c >= GREY && (hueDistance(c.h, STATUS_HUES.error) <= NEAR_DEGREES || hueDistance(c.h, STATUS_HUES.running) <= NEAR_DEGREES);
+  const [alwaysText, alwaysWash] = !clash(A) ? [inkA, washA] : !clash(B) ? [inkB, washB] : [text2, middle];
+  set('always-text', alwaysText);
+  vars['--always-bg'] = rgba(alwaysWash, 0.1);
+  vars['--always-line'] = rgba(alwaysWash, 0.45);
+
   // ---- Flair --------------------------------------------------------------------------------------
   const palette: FlairPalette = {
     a: toHex(washA), aL: toHex(inkA), b: toHex(washB), bH: toHex(fillB), bL: toHex(inkB), c: toHex(washC),
@@ -508,8 +534,13 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   return { id: spec.id, mode: spec.mode, motion: spec.motion, vars, flair, near };
 }
 
-/** `to`, with its hue no further than 35 degrees from `from` when the two are more than `max` apart. */
+/**
+ * A partner for `from` in a gradient. Far-apart hues meet in mud, so `to` comes
+ * within 35 degrees when the two are more than `max` apart; a colour running
+ * into a grey looks washed out, so there it is a shade of the same colour.
+ */
 function kin(from: Lch, to: Lch, max: number): Lch {
+  if ((from.c < GREY) !== (to.c < GREY)) return { ...from, l: from.l - 0.09 };
   if (from.c < GREY || to.c < GREY || hueDistance(from.h, to.h) <= max) return to;
   const way = (to.h - from.h + 360) % 360 > 180 ? -1 : 1;
   return { ...to, h: (from.h + way * 35 + 360) % 360 };
@@ -543,7 +574,7 @@ function apart(c: Lch, others: Lch[]): Lch {
   return { l: c.l, c: Math.max(c.c, 0.07), h };
 }
 
-/** The user's bubble: 7:1 text, and its time stamp (the text at 65%) still 4.5:1. */
+/** The user's bubble: 7:1 text; its time stamp (85%), copy button and link chips (theme-custom.css) 4.5:1. */
 function userBubble(spec: ThemeSpec, t: { dark: boolean; A: Lch; B: Lch; bg: Rgb; card: Rgb; washA: Rgb }): { from: Rgb; to: Rgb; text: Rgb } {
   const deepFill = t.dark || t.A.l < 0.62;
   const filled = spec.bubbles === 'filled';
@@ -552,8 +583,8 @@ function userBubble(spec: ThemeSpec, t: { dark: boolean; A: Lch; B: Lch; bg: Rgb
   const y = luminance(text);
   const good = (c: Rgb) => {
     const chip = over(c, text, 0.15);
-    return ratio(y, luminance(c)) >= 7.1 && ratio(luminance(over(c, text, 0.65)), luminance(c)) >= 4.6
-      && ratio(luminance(over(chip, text, 0.7)), luminance(chip)) >= 4.55 && ratio(y, luminance(over(c, text, 0.3))) >= 4.55;
+    return ratio(y, luminance(c)) >= 7.1 && ratio(luminance(over(c, text, 0.85)), luminance(c)) >= 4.6
+      && ratio(luminance(over(chip, text, 0.9)), luminance(chip)) >= 4.55 && ratio(y, luminance(over(c, text, 0.2))) >= 4.55;
   };
   const move = (c: Lch): Rgb => {
     let x = c;

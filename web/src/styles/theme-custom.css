@@ -6,6 +6,19 @@
  */
 .theme-custom { color-scheme: var(--scheme); }
 
+/* Android and iOS: --safe-top is the height of the status bar, 0 elsewhere. Transparent in dark themes. */
+.theme-custom body::after {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--safe-top, 0px);
+  background: var(--status-strip);
+  z-index: 2147483000;
+  pointer-events: none;
+}
+.theme-custom ::-webkit-scrollbar-track { background: transparent; }
+.theme-custom ::-webkit-scrollbar-thumb { background: var(--line-control); }
+
 /* Controls do not inherit fonts by themselves. No weight, so any rule that names a font wins. */
 :where(.theme-custom) button,
 :where(.theme-custom) input,
@@ -17,6 +30,24 @@
 .theme-custom .confirm-dialog-btn-primary { color: var(--on-accent); }
 .theme-custom .rv-header-badge--high { color: var(--on-status); }
 .theme-custom .count-number { background-image: var(--gradient-text); }
+
+/* Rows in a server card (flair.css colours them with four selectors' weight) */
+.theme-custom .mobile-session-item { background-color: var(--row-fill); }
+.theme-custom .mobile-session-waiting { background-color: var(--row-fill-waiting); }
+.theme-custom[data-flair][data-flair]:not([data-flair='off']) .mobile-session-item { --card-bg: var(--row-fill); }
+.theme-custom[data-flair][data-flair]:not([data-flair='off']) .mobile-session-waiting { --card-bg: var(--row-fill-waiting); }
+.theme-custom[data-flair][data-flair]:not([data-flair='off']) .mobile-session-item:active { --card-bg: var(--bg-hover); }
+
+/* "Yes, and always" next to a red No and a green Yes */
+.theme-custom .msg-option-btn.always { background: var(--always-bg); border-color: var(--always-line); color: var(--always-text); }
+.theme-custom .msg-option-btn.always:hover { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+
+/* The copy button is always visible here: keep the text clear of it. */
+.theme-custom .msg-bubble-user { padding-right: 40px; }
+/* Less faded than in the classic themes, so the bubble itself may be brighter. */
+.theme-custom .msg-bubble-user .msg-time { color: rgba(var(--bubble-user-rgb), 0.85); }
+.theme-custom .msg-bubble-user .msg-copy-btn { color: rgba(var(--bubble-user-rgb), 0.9); }
+.theme-custom .msg-bubble-user .link-pill:active { background: rgba(var(--bubble-user-rgb), 0.2); }
 
 /* Bubbles with a bar */
 .theme-custom .msg-bubble-user { box-shadow: var(--bubble-user-bar); }
@@ -71,7 +102,8 @@
 .theme-custom .msg-option-btn.approve { border-left: var(--edge-running); }
 
 /* Dimmed text that would fall below the minimum */
-.theme-custom .msg-copy-btn { opacity: 1; }
+.theme-custom .msg-copy-btn,
+.theme-custom .session-header-tools-chevron { opacity: 1; }
 .theme-custom .recap-card-time,
 .theme-custom .hs-eyebrow,
 .theme-custom .hs-wake__phrase,
@@ -102,3 +134,6 @@
   .theme-custom body { background-image: none; }
   .theme-custom[data-flair] body::before { content: none; }
 }
+
+/* Wider fonts: the status line ends in an ellipsis instead of running under its button. */
+.theme-custom .status-line-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

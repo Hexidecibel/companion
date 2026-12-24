@@ -2,7 +2,8 @@
  * Runs inside the page: the contrast of every visible piece of text as painted
  * (computed colours, opacity, all backgrounds behind it), without knowing
  * anything about the themes. Gradients count with their worst stop, the page
- * texture and glow with every colour in them. Returns what is below its minimum.
+ * texture and glow with every colour in them. Returns what is below its minimum
+ * (4.5:1; 3:1 for muted text, line numbers and the two terminal blacks; no rule for backgrounds a terminal program chose).
  */
 export function auditContrast() {
   const parse = (s) => {
@@ -47,6 +48,12 @@ export function auditContrast() {
     return under;
   };
 
+  const probe = document.body.appendChild(document.createElement('i'));
+  const faint = ['--text-muted', '--ansi-0', '--ansi-8'].map((n) => {
+    probe.style.color = `var(${n})`;
+    return getComputedStyle(probe).color;
+  });
+  probe.remove();
   const out = new Map();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
@@ -76,8 +83,46 @@ export function auditContrast() {
     for (const t of texts) for (const b of backs) worst = Math.min(worst, ratio(mix(t, b, opacity), b));
     const where = [el, el.parentElement].map((e) => `${e.tagName.toLowerCase()}.${String(e.getAttribute('class') ?? '').split(' ').slice(0, 2).join('.')}`).join(' < ');
     const key = where;
+    // Line numbers and muted text may go down to 3:1. A program in the terminal picks its own background colours: not ours.
+    const min = el.closest('.rv-gutter, .file-viewer-line-num') || faint.includes(css.color) ? 3 : 4.5;
+    const own = el.closest('.terminal-line') && css.backgroundColor !== 'rgba(0, 0, 0, 0)';
+    if (own || worst >= min) continue;
     const old = out.get(key);
     if (!old || worst < old.ratio) out.set(key, { ratio: Math.round(worst * 100) / 100, opacity: Math.round(opacity * 100) / 100, where, text: node.nodeValue.trim().slice(0, 30), color: css.color, backs: backs.map((b) => b.slice(0, 3).map(Math.round).join(',')) });
   }
-  return [...out.values()].filter((x) => x.ratio < 4.5).sort((a, b) => a.ratio - b.ratio);
+  return [...out.values()].sort((a, b) => a.ratio - b.ratio);
+}
+
+/**
+ * Runs inside the page: text that is cut off, i.e. sticks out of an ancestor that hides its overflow
+ * and shows no ellipsis, or out of the window. Compare with a classic theme: some of it is meant to be.
+ */
+export function auditClipped() {
+  const out = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const el = node.parentElement;
+    if (!node.nodeValue.trim() || !el || /^(SCRIPT|STYLE|OPTION)$/.test(el.tagName) || el.closest('.sr-only')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2 || getComputedStyle(el).visibility !== 'visible') continue;
+    const name = () => `${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(' ')[0]} < .${String(el.parentElement?.getAttribute('class') ?? '').split(' ')[0]}`;
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      const css = getComputedStyle(e);
+      if (/auto|scroll/.test(css.overflowX + css.overflowY)) break;
+      if (css.overflowX !== 'hidden' && css.overflowX !== 'clip') continue;
+      if (css.textOverflow === 'ellipsis' || css.webkitLineClamp !== 'none') break;
+      const b = e.getBoundingClientRect();
+      if (box.right > b.right + 1.5 || box.left < b.left - 1.5 || box.bottom > b.bottom + 3 || box.top < b.top - 3) { out.add(name()); break; }
+    }
+    // Text over text of a neighbour: a button or label that no longer fits its row.
+    const next = el.nextElementSibling;
+    if (next && getComputedStyle(el.parentElement).display.includes('flex') && getComputedStyle(next).position === 'static') {
+      const n = next.getBoundingClientRect();
+      if (n.width && Math.min(box.bottom, n.bottom) - Math.max(box.top, n.top) > 4 && box.right > n.left + 2 && box.left < n.left) out.add(`${name()} over its neighbour`);
+    }
+  }
+  return [...out];
 }

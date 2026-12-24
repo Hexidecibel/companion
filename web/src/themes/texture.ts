@@ -97,12 +97,12 @@ export function makeTexture(id: TextureId, input: TextureInput): Texture {
       };
     }
     case 'grid': {
-      // Two line widths, each in two directions; all four meet at the main crossings.
-      const { alpha, worst } = fit([[a, 0.35], [a, 0.35], [a, 1], [a, 1]]);
-      const line = (deg: string, al: number) => `linear-gradient(${deg}, ${rgba(a, al)} 1px, transparent 1px)`;
+      // Fine lines start beside the main ones and one path never doubles itself: no pixel gets two inks, so the lines may be strong.
+      const { alpha, worst } = fit([[a, 1]], 0.8);
+      const fine = [24.5, 48.5, 72.5, 96.5].map((x) => `M${x} 1v119M1 ${x}h119`).join('');
       return {
-        image: [line('0deg', alpha[2]), line('90deg', alpha[2]), line('0deg', alpha[0]), line('90deg', alpha[0])].join(', '),
-        size: '120px 120px, 120px 120px, 24px 24px, 24px 24px', worst,
+        image: tile(120, 120, `<path d='${fine}' fill='none' stroke='${toHex(a)}' opacity='${r3(alpha[0] * 0.42)}'/><path d='M0 .5h120M.5 1v119' fill='none' stroke='${toHex(a)}' opacity='${alpha[0]}'/>`),
+        size: '120px 120px', worst,
       };
     }
     case 'scanlines': {
@@ -129,15 +129,19 @@ export function makeTexture(id: TextureId, input: TextureInput): Texture {
       const two = fit([[c, 1]], 1);
       const by = [[a, alpha[0]], [b, one.alpha[0]], [c, two.alpha[0]]] as const;
       const paths = ['', '', '', '', '', ''];
+      const sparkles = ['', '', ''];
       for (let y = 0; y < 9; y++) {
         for (let x = 0; x < 9; x++) {
           if (rnd() < 0.18) continue;
           const px = Math.round(x * 40 + 5 + rnd() * 30);
           const py = Math.round(y * 40 + 5 + rnd() * 30);
-          paths[Math.floor(rnd() * 3) + (rnd() < 0.22 ? 3 : 0)] += `M${px} ${py}h0`;
+          const ink = Math.floor(rnd() * 3);
+          if (rnd() < 0.09) sparkles[ink] += `M${px - 5} ${py}h10M${px} ${py - 5}v10`;
+          else paths[ink + (rnd() < 0.3 ? 3 : 0)] += `M${px} ${py}h0`;
         }
       }
-      const body = paths.map((d, i) => d && `<path d='${d}' stroke='${toHex(by[i % 3][0])}' stroke-width='${i > 2 ? 3.2 : 1.7}' opacity='${by[i % 3][1]}'/>`).join('');
+      const body = paths.map((d, i) => d && `<path d='${d}' stroke='${toHex(by[i % 3][0])}' stroke-width='${i > 2 ? 3.8 : 2}' opacity='${by[i % 3][1]}'/>`)
+        .concat(sparkles.map((d, i) => d && `<path d='${d}' stroke='${toHex(by[i][0])}' stroke-width='1.5' opacity='${by[i][1]}'/>`)).join('');
       return { image: tile(360, 360, `<g fill='none' stroke-linecap='round'>${body}</g>`), size: '360px 360px', worst: [...worst, ...one.worst, ...two.worst] };
     }
     case 'contours': {
@@ -160,7 +164,8 @@ export function makeTexture(id: TextureId, input: TextureInput): Texture {
       };
     }
     case 'halftone': {
-      const { alpha, worst } = fit([[a, 1]], 0.8);
+      // The second accent: a theme with one loud colour keeps quiet dots.
+      const { alpha, worst } = fit([[b, 1]], 0.8);
       const widths = ['', '', '', '', ''];
       const phase = rnd() * Math.PI * 2;
       for (let y = 0; y < 24; y++) {
@@ -171,7 +176,7 @@ export function makeTexture(id: TextureId, input: TextureInput): Texture {
         }
       }
       const body = widths.map((d, i) => d && `<path d='${d}' stroke-width='${r1(1.2 + i * 1.35)}'/>`).join('');
-      return { image: tile(240, 240, `<g fill='none' stroke='${toHex(a)}' stroke-linecap='round' opacity='${alpha[0]}'>${body}</g>`), size: '240px 240px', worst };
+      return { image: tile(240, 240, `<g fill='none' stroke='${toHex(b)}' stroke-linecap='round' opacity='${alpha[0]}'>${body}</g>`), size: '240px 240px', worst };
     }
   }
 }
