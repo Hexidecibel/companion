@@ -228,7 +228,7 @@ for (const env of envs) {
 
 // Components: the changed lines must be equal once the variables are filled in.
 const env = envs[0];
-const code = (s, e) => normal(resolve(s, e)).replace(/(border(?:top|bottom)?radius: ?)'(\d+)px'/g, '$1$2');
+const code = (s, e) => normal(resolve(s, e)).replaceAll(UNSET, 'inherit').replace(/(borderradius ?[:=] ?)'(\d+)px'/g, '$1$2');
 const changed = git('diff', '--name-only', '--relative', BASE, '--', 'src/').split('\n').filter((f) => f.endsWith('.tsx') && !f.includes('__tests__'));
 let inline = 0;
 for (const f of changed) {
@@ -237,7 +237,7 @@ for (const f of changed) {
   const cur = readFileSync(join(WEB, f), 'utf8').split('\n');
   if (old.length !== cur.length) { if (VERBOSE) console.log(`${f}: lines added or removed, not compared`); continue; }
   old.forEach((line, i) => {
-    if (line === cur[i] || !/var\(--/.test(cur[i])) return;
+    if (line === cur[i] || !/var\(--/.test(cur[i] + line)) return;
     inline++;
     if (code(line, env.base) !== code(cur[i], env.now)) problems.add(`${f}:${i + 1}\n    was ${line.trim()}\n    is  ${cur[i].trim()}`);
   });
