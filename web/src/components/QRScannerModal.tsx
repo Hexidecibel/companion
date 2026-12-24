@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import jsQR from 'jsqr';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 export interface QRConfig {
   host: string;
@@ -18,6 +19,7 @@ interface QRScannerModalProps {
 }
 
 export function QRScannerModal({ onScan, onText, onClose, hint }: QRScannerModalProps) {
+  useBackLayer(true, onClose);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);

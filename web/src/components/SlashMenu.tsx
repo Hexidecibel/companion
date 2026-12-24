@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Skill } from '../types';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 export interface SlashMenuItem {
   id: string;
@@ -115,6 +116,8 @@ export function SlashMenu({ query, skills, onSelect, onClose }: SlashMenuProps) 
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
   }, [handleKeyDown]);
+
+  useBackLayer(flatItems.length > 0, onClose);
 
   if (flatItems.length === 0) return null;
 

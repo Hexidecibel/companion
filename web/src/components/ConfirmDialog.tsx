@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from '../hooks/useBackLayer';
+import { BACK_LEVEL } from '../services/backStack';
 
 interface ConfirmDialogProps {
   title: string;
@@ -28,6 +30,7 @@ export function ConfirmDialog({ title, message, confirmLabel, busyLabel, danger,
   const mounted = useRef(true);
   const latest = useRef({ busy, onClose });
   latest.current = { busy, onClose };
+  useBackLayer(true, () => { if (!busy) onClose(); }, BACK_LEVEL.top);
 
   useEffect(() => {
     mounted.current = true;

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { SessionBellMode } from '../hooks/useSessionBell';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface SettingsModalProps {
   open: boolean;
@@ -45,6 +46,7 @@ export function SettingsModal({
   hideTools,
   onToggleHideTools,
 }: SettingsModalProps) {
+  useBackLayer(open, onClose);
   const cardRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
 

@@ -7,6 +7,7 @@ import { AgentTile } from './AgentTile';
 import { SubagentStatusChip, SubagentStateBody } from './SubagentState';
 import { indentOf, orderTree } from '../services/subagents';
 import { isMobileViewport } from '../utils/platform';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface DispatchPanelProps {
   serverId: string;
@@ -111,6 +112,8 @@ export function DispatchPanel({
   const [dismissedAgents, setDismissedAgents] = useState<Set<string>>(new Set());
   const prevAgentStates = useRef<Map<string, { messageCount: number; status: string }>>(new Map());
   const mobile = isMobileViewport();
+
+  useBackLayer(mobile && !collapsed && totalAgents > 0, focusedAgentId ? () => setFocusedAgentId(null) : onCollapse);
 
   // Reset focused agent when agents list changes significantly
   useEffect(() => {

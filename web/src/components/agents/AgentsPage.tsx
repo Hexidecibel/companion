@@ -14,6 +14,7 @@ import type { ServerSummary } from '../../types';
 import { useAgentsOverview } from '../../hooks/useAgentsOverview';
 import type { AgentRow, AgentsOverview, AttentionItem, SessionCard } from '../../services/agentsOverview';
 import { AgentDetail } from './AgentDetail';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 export interface AgentsPageProps {
   summaries?: Map<string, ServerSummary>;
@@ -170,6 +171,7 @@ export function AgentsPage({ summaries, onOpenSession, onClose, overviewOverride
   const overview = overviewOverride ?? live.overview;
   const [detail, setDetail] = useState<{ serverId: string; agentId: string } | null>(null);
   const [finishedOpen, setFinishedOpen] = useState(false);
+  useBackLayer(!!detail, () => setDetail(null));
 
   if (detail) {
     const row = overview.groups

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 export interface CommandAction {
   id: string;
@@ -14,6 +15,7 @@ interface CommandPaletteProps {
 }
 
 export function CommandPalette({ actions, onClose }: CommandPaletteProps) {
+  useBackLayer(true, onClose);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);

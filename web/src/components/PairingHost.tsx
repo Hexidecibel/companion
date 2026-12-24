@@ -5,6 +5,7 @@ import { listenDeepLinks } from '../services/nativeBridge';
 import { PAIR_APPROVAL_EVENT, PairLink, parsePairLink, PendingPairing } from '../services/pairing';
 import { AddServerFlow } from './AddServerFlow';
 import '../styles/pairing.css';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 /**
  * App-wide pairing glue: `companion://pair` deep links open the add-server
@@ -141,6 +142,9 @@ export function PairApprovalPrompt() {
     return () => clearInterval(t);
   }, [current]);
 
+  const notNow = () => { if (current) setDismissed((d) => new Set(d).add(current.p.pairingId)); };
+  useBackLayer(!!current, notNow);
+
   if (!current) return null;
   const { serverId, serverName, p } = current;
   const secondsLeft = Math.max(0, Math.round((p.expiresAt - now) / 1000));
@@ -180,7 +184,7 @@ export function PairApprovalPrompt() {
           <button className="pair-approve-approve" disabled={busy} onClick={() => void decide(true)}>Approve</button>
         </div>
         <div className="pair-approve-actions">
-          <button className="pair-approve-later" onClick={() => setDismissed((d) => new Set(d).add(p.pairingId))}>
+          <button className="pair-approve-later" onClick={notNow}>
             Not now
           </button>
         </div>

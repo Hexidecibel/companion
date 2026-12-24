@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 export interface OverflowMenuItem {
   /** Stable key + visible label */
@@ -83,6 +84,7 @@ export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
   const [pos, setPos] = useState<MenuPlacement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  useBackLayer(open, () => setOpen(false));
 
   // Anchor the menu to the trigger, kept fully inside the visible viewport.
   // The menu first renders hidden so its real size can be measured.

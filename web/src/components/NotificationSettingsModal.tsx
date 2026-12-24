@@ -6,6 +6,7 @@ import { useNotifications } from '../hooks/useNotifications';
 import { useServers } from '../hooks/useServers';
 import { useConnections } from '../hooks/useConnections';
 import { StuckSettingsCard } from './stuck/StuckSettingsCard';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 type Tab = 'escalation' | 'devices' | 'history';
 
@@ -79,6 +80,7 @@ interface NotificationSettingsModalProps {
 }
 
 export function NotificationSettingsModal({ serverId, onClose }: NotificationSettingsModalProps) {
+  useBackLayer(true, onClose);
   const [tab, setTab] = useState<Tab>('escalation');
   const escalation = useEscalationConfig(serverId);
   const devices = useDeviceManagement(serverId);

@@ -1,5 +1,6 @@
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { copyToClipboard } from '../utils/clipboard';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface ArtifactViewerModalProps {
   content: string;
@@ -9,6 +10,7 @@ interface ArtifactViewerModalProps {
 }
 
 export function ArtifactViewerModal({ content, title, onClose, onFileClick }: ArtifactViewerModalProps) {
+  useBackLayer(true, onClose);
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content file-viewer" onClick={(e) => e.stopPropagation()}>

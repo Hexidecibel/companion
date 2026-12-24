@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { subscribeKeyCheck, describeKeyCheck, type KeyCheckEntry } from '../utils/keyCheck';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface ShortcutHelpOverlayProps {
   onClose: () => void;
@@ -67,6 +68,7 @@ function KeyCheck() {
 }
 
 export function ShortcutHelpOverlay({ onClose }: ShortcutHelpOverlayProps) {
+  useBackLayer(true, onClose);
   return (
     <div className="shortcut-overlay-backdrop" onClick={onClose}>
       <div className="shortcut-overlay" onClick={(e) => e.stopPropagation()}>

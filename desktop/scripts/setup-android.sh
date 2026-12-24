@@ -93,13 +93,20 @@ else
   echo "POST_NOTIFICATIONS permission already in manifest"
 fi
 
-# 7. Enable back gesture handling in MainActivity
+# 7. Back button: leave it to Tauri's AppPlugin, which sends it to the page
+#    (web/src/services/backStack.ts) once the page listens, and until then does
+#    WebView goBack / exit. wry's own handler is added after AppPlugin's, so with
+#    `true` it would win and the page would never see a press. Also flips the
+#    `true` that older versions of this script wrote into an existing gen/.
 MAIN_ACTIVITY=$(find "$GEN_ANDROID/app/src/main/java" -name 'MainActivity.kt' | head -1)
-if [ -f "$MAIN_ACTIVITY" ] && ! grep -q "handleBackNavigation" "$MAIN_ACTIVITY"; then
-  echo "Enabling back navigation in MainActivity..."
-  sed -i 's/class MainActivity : TauriActivity() {/class MainActivity : TauriActivity() {\n  override val handleBackNavigation: Boolean = true\n/' "$MAIN_ACTIVITY"
+if [ ! -f "$MAIN_ACTIVITY" ]; then
+  echo "WARNING: MainActivity.kt not found; back button handling not configured"
+elif grep -q "handleBackNavigation" "$MAIN_ACTIVITY"; then
+  sed -i 's/\(override val handleBackNavigation: Boolean = \)true/\1false/' "$MAIN_ACTIVITY"
+  echo "Back button in MainActivity: handled by Tauri"
 else
-  echo "Back navigation already configured in MainActivity"
+  sed -i 's/class MainActivity : TauriActivity() {/class MainActivity : TauriActivity() {\n  override val handleBackNavigation: Boolean = false\n/' "$MAIN_ACTIVITY"
+  echo "Back button in MainActivity: handled by Tauri"
 fi
 
 # 8. Set windowSoftInputMode=adjustResize so keyboard shrinks WebView

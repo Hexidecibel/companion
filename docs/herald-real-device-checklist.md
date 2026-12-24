@@ -464,3 +464,21 @@ diagnostics" gives a JSON snapshot to paste back if something fails.
       the tray. Diagnostics > Microphone > Input level moves when you talk.
 - [ ] The floating orb still appears (the overlay window shares the webview
       arguments; it failing to appear would mean they differ).
+
+## Android back button (not Herald; 2026-12-24)
+
+Needs an APK built after re-running `desktop/scripts/setup-android.sh`. Try with
+gesture navigation and, if possible, with the 3-button bar.
+
+- [ ] Session > Terminal, then back, back without touching the screen: conversation,
+      then the server list. The app stays open. Same with two fast backs.
+- [ ] Mash back from the terminal: ends on the list, no exit, no hint while mashing.
+- [ ] On the list: back shows "Press back again to exit"; wait 2 s: it disappears and
+      nothing happens. Twice within 2 s: the app goes to the background; reopening
+      shows it at once, still connected.
+- [ ] Tools menu, Files, a file, session settings, model sheet, recent sessions, Agents >
+      an agent, Herald and its menu, New session, Edit server, Settings: back closes one at a time.
+- [ ] Keyboard open: the first back only closes the keyboard; the draft is still there.
+- [ ] Herald "show me <session>": back goes to the list.
+- [ ] On-screen Back / X buttons, then back: no press is lost and no second screen closes.
+- [ ] Force-stop and start the app, press back at once: at worst it exits (old behaviour).

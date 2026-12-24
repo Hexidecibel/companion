@@ -3,6 +3,14 @@
 Detailed plans for upcoming work items. Shipped plans are archived in `plans-archive/YYYY-MM.md`; shipped features are in FEATURES.md.
 
 ---
+## Item: Android back button exits the app
+**Status:** implemented on branch `fix/back-navigation` (2026-12-24), uncommitted; needs an APK and the device check (docs/herald-real-device-checklist.md, "Android back button").
+
+- Cause: history entries re-pushed in `popstate` without a touch are skipped by Chromium's Back, so terminal > back > back left the app. Reproduced with the old build in Chromium 159; not on a phone.
+- Fix, Android app only: layer stack `web/src/services/backStack.ts` + `useBackLayer`, driven by Tauri's back-button event; "Press back again to exit", then `move_to_background`. Browser, PWA, iOS and desktop unchanged (user decision), so the same history bug remains in mobile browsers.
+- Before the APK: re-run `desktop/scripts/setup-android.sh` (flips `handleBackNavigation` to false in the existing `gen/`); `bin/build-apk` and `bin/release` do it themselves.
+
+---
 ## Item: iOS push (APNs direct)
 **Status:** merged (818cc4c) and released in 1.0.647 (TestFlight build 647, 2026-12-17); daemon restarted with `APNs: configured (team 8NXF7SYHC3, topic com.hexidecibel.companion)`. Awaiting the device test (step 5 below). Plan: `~/.claude/plans/ios-apns-push.md`.
 

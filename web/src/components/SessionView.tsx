@@ -17,6 +17,7 @@ import { focusTrapActive } from '../utils/focusTrap';
 import { horizontalSwipe, type SwipePoint } from '../utils/headerSwipe';
 import { useSessionBell, isBellArmed } from '../hooks/useSessionBell';
 import { useSkills } from '../hooks/useSkills';
+import { useBackLayer } from '../hooks/useBackLayer';
 import { WaitingIndicator } from './WaitingIndicator';
 import { TaskList } from './TaskList';
 import { MessageList } from './MessageList';
@@ -285,6 +286,7 @@ export function SessionView({
 
   // Track whether dispatch overlay is open on mobile (for back gesture)
   const dispatchOverlayOpen = isMobileViewport() && !dispatchCollapsed && totalAgents > 0;
+  useBackLayer(showTerminal && !!tmuxSessionName && !!serverId, () => setShowTerminal(false));
 
   // Signal to Dashboard that an overlay is open (for back gesture coordination)
   useEffect(() => {

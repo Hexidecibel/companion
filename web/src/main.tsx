@@ -18,6 +18,7 @@ import './styles/babysit.css';
 import './styles/mission.css';
 import './styles/flair-tokens.css';
 import './styles/flair.css';
+import { startNativeBack } from './services/backStack';
 import { isOverlayWindow } from './services/overlayBridge';
 import { HeraldOverlayApp } from './components/herald/HeraldOverlayApp';
 import { heraldSetupStore } from './services/heraldSetup/setupStore';
@@ -35,6 +36,7 @@ function startApp(): void {
   applySafeAreaInsets();
   initKeyboardHeightListener();
   installExternalLinkHandler();
+  void startNativeBack();
 
   // Initialize persistent storage (restores Tauri store to localStorage),
   // then apply settings and render.

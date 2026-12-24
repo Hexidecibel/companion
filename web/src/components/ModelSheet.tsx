@@ -7,6 +7,7 @@ import type {
 } from '../types/model';
 import type { SessionAuth } from '../types/profiles';
 import { API_KEY_OVERRIDE_TEXT } from './ProfilePicker';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface ModelSheetProps {
   state: SessionModelState | null;
@@ -53,6 +54,7 @@ export function ModelSheet({ state, auth, options, onApply, onCancelPending, onC
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(false);
+  useBackLayer(true, onClose);
 
   // Options arrive after the sheet opens: start from the current state.
   useEffect(() => {

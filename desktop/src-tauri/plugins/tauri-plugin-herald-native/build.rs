@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "secure_get",
     "secure_set",
     "secure_delete",
+    "move_to_background",
 ];
 
 fn main() {

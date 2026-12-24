@@ -35,6 +35,8 @@ import { primaryModifier } from '../utils/shortcutMatch';
 import { useSessionMru } from '../hooks/useSessionMru';
 import { previousSession, switcherOrder } from '../utils/sessionMru';
 import { sessionTitle } from '../utils/threadTree';
+import { BackLevelContext, useBackLayer } from '../hooks/useBackLayer';
+import { BACK_LEVEL, isNativeBackActive } from '../services/backStack';
 import { SessionSwitcher, RecentSessionsSheet, type SwitcherItem } from './SessionSwitcher';
 
 interface DashboardProps {
@@ -387,6 +389,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
         suppressPopstate.current = false;
         return;
       }
+      if (isNativeBackActive()) return; // Android app: the layers below handle back
 
       if (heraldScreenOpen) {
         // Back from the full-screen Herald view: its history entry was just popped.
@@ -427,6 +430,11 @@ export function Dashboard({ onSettings }: DashboardProps) {
     window.addEventListener('popstate', handler);
     return () => window.removeEventListener('popstate', handler);
   }, [isMobile, activeSession, agentsOpen, showNotifSettings, recentSheetOpen, heraldScreenOpen, herald.close]);
+
+  // Android app back button (backStack.ts), bottom to top.
+  useBackLayer(agentsOpen, () => setAgentsOpen(false), BACK_LEVEL.agents);
+  useBackLayer(isMobile && !!activeSession, () => setActiveSession(null), BACK_LEVEL.session);
+  useBackLayer(heraldScreenOpen, herald.close, BACK_LEVEL.herald);
 
   // Mobile Herald is a full screen: give it a history entry so the back
   // gesture closes it like any other screen.
@@ -501,14 +509,18 @@ export function Dashboard({ onSettings }: DashboardProps) {
 
   const agentsPage = (onClose?: () => void) => (
     <ComponentErrorBoundary name="AgentsPage">
-      <AgentsPage summaries={summaries} onOpenSession={handleSelectSession} onClose={onClose} />
+      <BackLevelContext.Provider value={BACK_LEVEL.inAgents}>
+        <AgentsPage summaries={summaries} onOpenSession={handleSelectSession} onClose={onClose} />
+      </BackLevelContext.Provider>
     </ComponentErrorBoundary>
   );
 
   const heraldScreen = heraldScreenOpen ? (
     <ComponentErrorBoundary name="Herald">
       <div className="herald-screen">
-        <HeraldPanel variant="screen" onOpenSession={handleHeraldOpenSession} onClose={closeHeraldScreen} />
+        <BackLevelContext.Provider value={BACK_LEVEL.inHerald}>
+          <HeraldPanel variant="screen" onOpenSession={handleHeraldOpenSession} onClose={closeHeraldScreen} />
+        </BackLevelContext.Provider>
       </div>
     </ComponentErrorBoundary>
   ) : null;
@@ -784,6 +796,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
     const covered = !!activeSession || agentsOpen;
     return (
       <>
+        <BackLevelContext.Provider value={BACK_LEVEL.rootDialogs}>
         <MobileDashboard
           hidden={covered}
           onOpenAgents={openAgents}
@@ -799,7 +812,9 @@ export function Dashboard({ onSettings }: DashboardProps) {
           onCloseSplit={handleCloseSplit}
           secondarySession={secondarySession}
         />
+        </BackLevelContext.Provider>
         {activeSession ? (
+          <BackLevelContext.Provider value={BACK_LEVEL.inSession}>
           <div className="dashboard">
             <main className="dashboard-main" style={{ width: '100%' }}>
               <ComponentErrorBoundary name="SessionView">
@@ -854,6 +869,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
               />
             )}
           </div>
+          </BackLevelContext.Provider>
         ) : agentsOpen ? (
           <div className="dashboard">
             <main className="dashboard-main" style={{ width: '100%' }}>
@@ -867,6 +883,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
             </main>
           </div>
         ) : null}
+        <BackLevelContext.Provider value={BACK_LEVEL.rootDialogs}>
         {!covered && capabilitiesServerId && (
           <Suspense fallback={null}>
             <RemoteCapabilitiesPanel
@@ -876,6 +893,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
             />
           </Suspense>
         )}
+        </BackLevelContext.Provider>
         {heraldScreen}
         {/* iPad / phone with a hardware keyboard. */}
         <SessionSwitcher items={switcherItems} onSwitch={onSwitcherPick} />

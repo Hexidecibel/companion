@@ -10848,3 +10848,20 @@ button.status-line-main {
 .session-recent-btn:active {
   background: rgba(255, 255, 255, 0.06);
 }
+
+/* Android app: back pressed at the root list (BackExitHint) */
+.back-exit-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(32px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 10000;
+  padding: 8px 16px;
+  border-radius: 18px;
+  background: #374151;
+  color: #f3f4f6;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}

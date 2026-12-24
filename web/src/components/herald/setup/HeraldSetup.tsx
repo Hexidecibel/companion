@@ -22,6 +22,7 @@ import { isMacDesktop, nativeHeraldStore, useNativeHeraldState } from '../../../
 import { displayChordText } from '../../../services/voice/hotkeys';
 import { TriggersGuide } from './TriggersGuide';
 import type { NativePlatform } from '../../../utils/platform';
+import { useBackLayer } from '../../../hooks/useBackLayer';
 
 const STEP_NAME: Record<SetupStep, string> = {
   profile: 'Profile',
@@ -599,6 +600,8 @@ function SetupDialog() {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [closeCheck]);
+
+  useBackLayer(true, flow.index > 0 && step !== 'done' ? () => dispatch({ type: 'back' }) : closeCheck);
 
   const next = () => {
     if (step === 'profile' && flow.profile) applyProfile(flow.profile);

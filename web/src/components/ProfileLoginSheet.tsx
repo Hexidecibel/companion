@@ -3,6 +3,7 @@ import { copyToClipboard } from '../utils/clipboard';
 import { openExternal } from '../utils/externalLinks';
 import type { ProfileLoginFlow, ProfileLoginFlowState } from '../types/profiles';
 import { TerminalPanel } from './TerminalPanel';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 const ACTIVE: ReadonlySet<ProfileLoginFlowState> = new Set([
   'starting',
@@ -44,6 +45,7 @@ export function ProfileLoginSheet({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [showTerminal, setShowTerminal] = useState(false);
+  useBackLayer(true, showTerminal ? () => setShowTerminal(false) : onClose);
 
   const active = isLoginFlowActive(flow);
   const agent = AGENT_NAME[flow.agent];

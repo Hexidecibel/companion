@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { connectionManager } from '../services/ConnectionManager';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface FileFinderProps {
   serverId: string;
@@ -14,6 +15,7 @@ interface FileResult {
 }
 
 export function FileFinder({ serverId, sessionId, onSelectFile, onClose }: FileFinderProps) {
+  useBackLayer(true, onClose);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<FileResult[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);

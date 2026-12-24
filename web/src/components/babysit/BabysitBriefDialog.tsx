@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useBabysit } from '../../hooks/useBabysit';
 import { babysitStore, draftFor, draftToRequest, validateDraft, type BabysitDraft } from '../../services/babysit';
 import { HERALD_BABYSIT_LIMITS as L } from '../../types/herald';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 interface Props {
   serverId: string;
@@ -16,6 +17,7 @@ interface Props {
  * active one in place (its time limit restarts).
  */
 export function BabysitBriefDialog({ serverId, sessionId, sessionName, onClose }: Props) {
+  useBackLayer(true, onClose);
   const { available, babysit, active, connected } = useBabysit(serverId, sessionId);
   // Seeded once per open: a brief that changes underneath must not wipe typing.
   const [draft, setDraft] = useState<BabysitDraft>(() => draftFor(babysit));

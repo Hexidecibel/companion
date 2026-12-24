@@ -14,6 +14,7 @@ import { reviewErrorMessage, type ReviewRequestFn } from '../../services/reviewA
 import { lineKind } from '../../utils/diff/patchText';
 import { IconAlert, IconClose, IconRevert } from './reviewIcons';
 import { baseName } from '../../utils/diff/patchText';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 export interface RevertDialogProps {
   sessionId: string;
@@ -32,6 +33,7 @@ export function RevertDialog({ sessionId, target, path, request, device, onClose
   const [preview, setPreview] = useState<ReviewRevertPreviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useBackLayer(true, () => { if (!busy) onClose(); });
   const [tell, setTell] = useState(true);
   const [expired, setExpired] = useState(false);
   const alive = useRef(true);

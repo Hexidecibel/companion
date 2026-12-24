@@ -3,6 +3,7 @@ import type { ServerSummary } from '../../types';
 import { waitingSessions, type SessionRef } from '../../services/nextWaiting';
 import { getMarkedDoneVersion, markDone, onMarkedDoneChange } from '../../services/markedDone';
 import { formatAgo } from './SessionTile';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 interface NeedsYouChipProps {
   summaries: Map<string, ServerSummary>;
@@ -25,6 +26,7 @@ export function NeedsYouChip({ summaries, current, onJump, now = Date.now() }: N
   // markedVersion: recount when a session is marked done (the store is read inside).
   const waiting = useMemo(() => waitingSessions(summaries, current), [summaries, current, markedVersion]);
   const [listOpen, setListOpen] = useState(false);
+  useBackLayer(listOpen, () => setListOpen(false));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didLongPress = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);

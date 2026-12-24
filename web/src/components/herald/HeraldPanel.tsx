@@ -28,6 +28,7 @@ import { HeraldBabysitMenu } from '../babysit/HeraldBabysitMenu';
 import { answersText, endReasonText } from '../../services/babysit';
 import { HeraldComposer } from './HeraldComposer';
 import { IconBack, IconBell, IconBellOff, IconBrief, IconClose, IconDown, IconMore, IconPlay, IconRefresh, IconSpeaker, IconSpeakerOff, IconStop, IconTrash, IconX } from './heraldIcons';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 type OpenSession = (serverId: string, sessionId: string) => void;
 
@@ -471,6 +472,7 @@ function OverflowMenu({ model, onReset, onRefresh, disabled, voice, input, verbo
   const [advanced, setAdvanced] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => { setOpen(false); setConfirming(false); setAdvanced(false); }, []);
+  useBackLayer(open, advanced && !confirming ? () => setAdvanced(false) : close);
 
   useEffect(() => {
     if (!open) return;

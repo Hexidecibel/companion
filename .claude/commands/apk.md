@@ -4,9 +4,10 @@ Build the Companion Android APK using Tauri and install it to the connected devi
 
 ## Steps
 
-1. Build the web frontend and Tauri Android APK:
+1. Build the web frontend and Tauri Android APK. Run `setup-android.sh` first every time:
+it is idempotent, and an existing `gen/android` needs newer patches (back button) too.
 ```bash
-cd desktop && npm run android:build
+cd desktop && bash scripts/setup-android.sh && npm run android:build
 ```
 
 This runs `scripts/android-version.cjs` to generate an auto-incrementing

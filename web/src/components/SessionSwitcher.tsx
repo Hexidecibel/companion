@@ -10,6 +10,7 @@ import {
   type SwitcherEvent,
   type SwitcherState,
 } from '../utils/switcherKeys';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 /** One row of the MRU switcher (current session first). */
 export interface SwitcherItem {
@@ -119,6 +120,8 @@ export function SessionSwitcher({ items, onSwitch }: SessionSwitcherProps) {
     };
   }, [dispatch]);
 
+  useBackLayer(state.phase === 'open', () => dispatch({ type: 'blur' }));
+
   if (state.phase !== 'open') return null;
   return (
     <div className="session-switcher-backdrop" onClick={() => dispatch({ type: 'blur' })}>
@@ -139,6 +142,7 @@ interface RecentSessionsSheetProps {
 
 /** Mobile: the same MRU list as a bottom sheet. */
 export function RecentSessionsSheet({ items, onPick, onClose }: RecentSessionsSheetProps) {
+  useBackLayer(true, onClose);
   return (
     <div className="session-switcher-sheet-backdrop" onClick={onClose}>
       <div className="session-switcher-sheet" onClick={(e) => e.stopPropagation()}>

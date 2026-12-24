@@ -6,6 +6,7 @@ import { SlashMenu, SlashMenuItem } from './SlashMenu';
 import { isMobileViewport, isTauriMobile } from '../utils/platform';
 import { compressImage } from '../utils/imageCompression';
 import { focusTrapActive } from '../utils/focusTrap';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 /** true = sent, false = not sent, 'uncertain' = it left but no answer came back. */
 export type InputSendResult = boolean | 'uncertain';
@@ -75,6 +76,7 @@ export const InputBar = forwardRef<InputBarHandle, InputBarProps>(function Input
   const [dragging, setDragging] = useState(false);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  useBackLayer(showAttachMenu, () => setShowAttachMenu(false));
   const [attachMenuPos, setAttachMenuPos] = useState<{ left: number; bottom: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);

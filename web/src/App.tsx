@@ -11,6 +11,9 @@ import { IosTestflightBanner } from './components/IosTestflightBanner';
 import { CommandPalette, CommandAction } from './components/CommandPalette';
 import { PairingHost } from './components/PairingHost';
 import { SetupHost } from './components/setup/SetupHost';
+import { BackExitHint } from './components/BackExitHint';
+import { useBackLayer } from './hooks/useBackLayer';
+import { BACK_LEVEL, isNativeBackActive } from './services/backStack';
 import { eventBus } from './utils/eventBus';
 import { primaryModifier } from './utils/shortcutMatch';
 
@@ -28,6 +31,8 @@ export function App() {
   const [showCommandPalette, setShowCommandPalette] = useState(false);
 
   const isDashboard = screen.name === 'dashboard';
+  // Android app back button (backStack.ts); everywhere else the popstate handler below.
+  useBackLayer(!isDashboard, () => setScreen({ name: 'dashboard' }), BACK_LEVEL.screen);
 
   // Prevent browser default file-drop behavior (navigating to the file)
   // so that only the InputBar drop zone handles file drops
@@ -74,6 +79,7 @@ export function App() {
   // Handle browser back (Android back gesture triggers popstate via WebView goBack)
   useEffect(() => {
     const handler = (_e: PopStateEvent) => {
+      if (isNativeBackActive()) return;
       // Dashboard has its own popstate handler — don't double-handle
       if (screen.name === 'dashboard') return;
 
@@ -199,6 +205,7 @@ export function App() {
             <IosTestflightBanner />
             <PairingHost />
             <SetupHost />
+            <BackExitHint />
 
             {showCommandPalette && (
               <CommandPalette

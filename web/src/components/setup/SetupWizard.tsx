@@ -30,6 +30,7 @@ import {
   type StepCtx,
 } from './SetupSteps';
 import '../../styles/setup-wizard.css';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 const SUBTITLES: Record<SetupStepId, string> = {
   welcome: 'Your Claude Code sessions, in your pocket.',
@@ -114,6 +115,11 @@ export function SetupWizard({ serverId: initialServerId, onClose }: SetupWizardP
     },
     [serverId, setupError, state.mode],
   );
+
+  // Back = the wizard's own Back; on the first step it closes a wizard opened from
+  // Settings. The first-run one is the bottom screen there: back must not skip setup.
+  const atFirstStep = state.flow.indexOf(state.current) <= 0;
+  useBackLayer(!atFirstStep || !!initialServerId, atFirstStep ? onClose : () => dispatch({ type: 'back' }));
 
   const scrollTop = () => contentRef.current?.scrollTo({ top: 0 });
 

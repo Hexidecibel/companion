@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from '../hooks/useBackLayer';
+import { BACK_LEVEL } from '../services/backStack';
 
 export interface ContextMenuItem {
   label: string;
@@ -17,6 +19,7 @@ interface ContextMenuProps {
 }
 
 export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
+  useBackLayer(true, onClose, BACK_LEVEL.top);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

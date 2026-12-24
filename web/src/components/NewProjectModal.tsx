@@ -7,6 +7,7 @@ import { AgentPicker, readStoredAgent, writeStoredAgent } from './AgentPicker';
 import { ProfilePicker, pickProfile, readStoredProfile, writeStoredProfile } from './ProfilePicker';
 import { useProfiles } from '../hooks/useProfiles';
 import type { AccountProfileInfo } from '../types/profiles';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 type WizardStep = 'details' | 'template' | 'options' | 'preview' | 'creating' | 'done';
 
@@ -169,6 +170,8 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
     setDirection(targetIdx > currentIdx ? 'forward' : 'back');
     setStep(target);
   }, [step]);
+  // The wizard's own Back while it shows one, else close like the X.
+  useBackLayer(true, stepIndex > 0 && step !== 'creating' && step !== 'done' ? () => goTo(STEP_ORDER[stepIndex - 1]) : onClose);
 
   // Load templates (with optional description for scoring)
   const loadTemplates = useCallback(async (description?: string) => {

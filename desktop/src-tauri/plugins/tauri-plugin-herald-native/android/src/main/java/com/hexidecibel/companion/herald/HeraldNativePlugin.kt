@@ -203,6 +203,17 @@ class HeraldNativePlugin(private val activity: Activity) : Plugin(activity) {
         }.start()
     }
 
+    // ---- back button (web/src/services/backStack.ts) ----
+
+    /** Leave the app like Home does: the activity, page and connections stay as they are. */
+    @Command
+    fun moveToBackground(invoke: Invoke) {
+        activity.runOnUiThread {
+            if (activity.moveTaskToBack(true)) invoke.resolve(JSObject())
+            else invoke.reject("the app could not be moved to the background")
+        }
+    }
+
     // ---- sideload updater (ApkUpdater) ----
 
     /** Installed versionCode / versionName / signing certs + "Install unknown apps" state. */

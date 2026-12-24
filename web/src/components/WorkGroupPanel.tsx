@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { WorkGroup } from '../types';
 import { WorkerCard } from './WorkerCard';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface WorkGroupPanelProps {
   group: WorkGroup;
@@ -45,6 +46,7 @@ export function WorkGroupPanel({
   merging,
 }: WorkGroupPanelProps) {
   const [confirmCancel, setConfirmCancel] = useState(false);
+  useBackLayer(true, onBack);
 
   const completed = group.workers.filter(w => w.status === 'completed').length;
   const total = group.workers.length;

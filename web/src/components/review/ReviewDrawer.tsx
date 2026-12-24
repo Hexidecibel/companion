@@ -15,6 +15,7 @@ import { TurnGroup } from './TurnGroup';
 import { IconCheck, IconClose, IconKeyboard, IconRevert } from './reviewIcons';
 import { formatAgo, formatStat, plural, TRIVIAL_LABEL } from './format';
 import { FOCUS_TRAP_ATTR, focusables } from '../../utils/focusTrap';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 const WIDTH_KEY = 'companion_review_drawer_width';
 const MIN_W = 420;
@@ -67,6 +68,7 @@ export function ReviewDrawer(props: ReviewDrawerProps) {
 function DrawerInner({ onAsk, onRevertHunk, renderFileExtra, onRevertFile, liveSlot, onToggleLive, liveOn, refreshKey }: ReviewDrawerProps) {
   const ctx = useReviewContext()!;
   const { drawer, summary, sessionId, serverId } = ctx;
+  useBackLayer(true, ctx.closeDrawer);
   const mobile = isMobileViewport();
   const { data, loading, error, refresh } = useReview({
     serverId, sessionId, scope: drawer.scope, view: drawer.view, open: true, version: summary?.version ?? null,

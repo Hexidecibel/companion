@@ -9,6 +9,7 @@ import { REVIEW_LIMITS, type ReviewAskRequest, type ReviewAskResponse, type Revi
 import { reviewErrorMessage, type ReviewRequestFn } from '../../services/reviewApi';
 import { hunkLocation, hunkStats } from '../../utils/diff/patchText';
 import { IconAsk, IconClose } from './reviewIcons';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 export interface AskWhyProps {
   sessionId: string;
@@ -25,6 +26,7 @@ export interface AskWhyProps {
 export function AskWhyPopover({ sessionId, hunk, absPath, path, editId, turn, request, onClose, onSent }: AskWhyProps) {
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
+  useBackLayer(true, () => { if (!busy) onClose(); });
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);

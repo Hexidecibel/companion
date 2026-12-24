@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { ConversationHighlight } from '../types';
 import { connectionManager } from '../services/ConnectionManager';
 import { MessageBubble } from './MessageBubble';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface ConversationSearchProps {
   serverId: string;
@@ -109,6 +110,8 @@ export function ConversationSearch({ serverId, onClose }: ConversationSearchProp
     // Re-focus input after returning
     requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
+
+  useBackLayer(true, viewingFile ? handleBack : onClose);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {

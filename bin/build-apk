@@ -24,8 +24,9 @@ if [ ! -d "$DESKTOP/src-tauri/gen/android" ]; then
   echo "Android project not initialized. Running init + setup..."
   cd "$DESKTOP"
   npx tauri android init
-  bash scripts/setup-android.sh
 fi
+# Every time: it is idempotent, and an existing gen/ needs newer patches too.
+(cd "$DESKTOP" && bash scripts/setup-android.sh)
 
 echo "=== Building Android APK ==="
 # Same path as CI: android:build writes the versionCode/versionName overlay

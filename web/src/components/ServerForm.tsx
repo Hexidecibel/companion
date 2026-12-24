@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Server } from '../types';
 import { useServers } from '../hooks/useServers';
 import { AddServerFlow } from './AddServerFlow';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface ServerFormProps {
   serverId?: string;
@@ -27,6 +28,7 @@ interface ManualServerFormProps {
 }
 
 export function ManualServerForm({ serverId, onClose, prefill, onBack }: ManualServerFormProps) {
+  useBackLayer(true, onBack ?? onClose);
   const { getServer, addServer, updateServer } = useServers();
   const existing = serverId ? getServer(serverId) : undefined;
 

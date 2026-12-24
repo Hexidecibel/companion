@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface SearchBarProps {
   onSearch: (term: string) => void;
@@ -10,6 +11,7 @@ interface SearchBarProps {
 }
 
 export function SearchBar({ onSearch, matchCount, currentMatch, onNext, onPrev, onClose }: SearchBarProps) {
+  useBackLayer(true, onClose);
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);

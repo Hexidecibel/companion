@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useCapabilities } from '../hooks/useCapabilities';
 import { useAuditLog } from '../hooks/useAuditLog';
 import { AuditEntry } from '../types';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface RemoteCapabilitiesPanelProps {
   serverId: string;
@@ -12,6 +13,7 @@ interface RemoteCapabilitiesPanelProps {
 const AUTO_REFRESH_MS = 5000;
 
 export function RemoteCapabilitiesPanel({ serverId, serverName, onClose }: RemoteCapabilitiesPanelProps) {
+  useBackLayer(true, onClose);
   const { caps, loading: capsLoading, error: capsError, refresh: refreshCaps } = useCapabilities(serverId);
   const {
     entries,

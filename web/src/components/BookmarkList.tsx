@@ -1,4 +1,5 @@
 import { Bookmark } from '../hooks/useBookmarks';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface BookmarkListProps {
   bookmarks: Bookmark[];
@@ -16,6 +17,7 @@ function timeAgo(ts: number): string {
 }
 
 export function BookmarkList({ bookmarks, onNavigate, onRemove, onClose }: BookmarkListProps) {
+  useBackLayer(true, onClose);
   if (bookmarks.length === 0) {
     return (
       <div className="bookmark-list-dropdown">

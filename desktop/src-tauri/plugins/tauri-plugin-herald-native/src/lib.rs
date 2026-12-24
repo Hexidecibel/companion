@@ -48,6 +48,10 @@
 //!   Android: AES-256-GCM under an Android Keystore key, ciphertext in private
 //!   SharedPreferences (SecureStore.kt). iOS: Keychain generic passwords,
 //!   kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly (SecureStore.swift).
+//!
+//! Back button (web/src/services/backStack.ts):
+//! * `move_to_background` - Android: leave the app like Home does (the task goes
+//!   to the back, nothing is closed). Elsewhere it rejects.
 use std::sync::Mutex;
 
 use tauri::{
@@ -101,6 +105,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::secure_get,
             commands::secure_set,
             commands::secure_delete,
+            commands::move_to_background,
         ])
         .on_event(|_app, _event| {
             // iOS / macOS: companion:// links (Android: HeraldNativePlugin.kt).
@@ -213,6 +218,20 @@ mod commands {
         {
             let _ = (app, key);
             Err(MOBILE_ONLY.into())
+        }
+    }
+
+    /// Android: send the app to the background, like the Home button.
+    #[command]
+    pub async fn move_to_background<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        {
+            android(&app, "moveToBackground", serde_json::json!({})).map(|_| ())
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = app;
+            Err("only Android has a back button to leave the app with".into())
         }
     }
 

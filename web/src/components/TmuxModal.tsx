@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { TmuxSessionInfo } from '../types';
 import { useTmuxSessions } from '../hooks/useTmuxSessions';
 import { connectionManager } from '../services/ConnectionManager';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface TmuxModalProps {
   serverId: string;
@@ -10,6 +11,7 @@ interface TmuxModalProps {
 }
 
 export function TmuxModal({ serverId, serverName, onClose }: TmuxModalProps) {
+  useBackLayer(true, onClose);
   const { sessions, loading, error, refresh, killSession, killAllManaged, createSession } = useTmuxSessions(serverId);
   const [createDir, setCreateDir] = useState('');
   const [startCli, setStartCli] = useState(true);

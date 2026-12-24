@@ -14,6 +14,7 @@ import { nativePlatform } from '../utils/platform';
 import { ManualServerForm } from './ServerForm';
 import { QRScannerModal } from './QRScannerModal';
 import '../styles/pairing.css';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface AddServerFlowProps {
   onClose: () => void;
@@ -45,6 +46,7 @@ export function AddServerFlow({ onClose, initialLink }: AddServerFlowProps) {
   const [view, setView] = useState<View>(initialLink ? { kind: 'link', link: initialLink } : { kind: 'home' });
   const [deviceName, setDeviceName] = useState(() => guessDeviceName());
   const native = nativePlatform() !== 'browser';
+  useBackLayer(true, view.kind === 'home' || view.kind === 'done' ? onClose : () => setView({ kind: 'home' }));
 
   const save = useCallback(
     (target: PairTarget, state: PairState) => {

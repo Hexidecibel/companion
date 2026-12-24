@@ -1,5 +1,5 @@
 [default]
-description = "Herald native voice glue (earbud media button, audio focus, audio route, native capture), the Android sideload updater, pairing (mDNS discovery, companion:// links) and secure token storage (Keystore / Keychain)"
+description = "Herald native voice glue (earbud media button, audio focus, audio route, native capture), the Android sideload updater, pairing (mDNS discovery, companion:// links) secure token storage (Keystore / Keychain) and leaving the app from the Android back button"
 permissions = [
   "allow-set-media-session",
   "allow-set-audio-focus",
@@ -16,4 +16,5 @@ permissions = [
   "allow-secure-get",
   "allow-secure-set",
   "allow-secure-delete",
+  "allow-move-to-background",
 ]

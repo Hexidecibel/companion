@@ -7,6 +7,7 @@ import { ProfilePicker, pickProfile, readStoredProfile, writeStoredProfile } fro
 import { LaunchModelPicker, readStoredLaunchModel, writeStoredLaunchModel, type LaunchModelChoice } from './LaunchModelPicker';
 import { useProfiles } from '../hooks/useProfiles';
 import type { AccountProfileInfo } from '../types/profiles';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface NewSessionPanelProps {
   serverId: string;
@@ -110,6 +111,7 @@ export function NewSessionPanel({
   } = useNewSession(serverId, effectiveAgent, launchProfileId, launchModel);
 
   const mobile = isMobileViewport();
+  useBackLayer(true, onClose);
 
   // Tab state — load from storage, fall back to mobile-default 'browse',
   // desktop-default 'recent'.

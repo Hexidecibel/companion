@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from '../hooks/useBackLayer';
+import { BACK_LEVEL } from '../services/backStack';
 
 interface PromptDialogProps {
   title: string;
@@ -29,6 +31,7 @@ export function PromptDialog({ title, label, initialValue = '', submitLabel, bus
   const mounted = useRef(true);
   const latest = useRef({ busy, onClose });
   latest.current = { busy, onClose };
+  useBackLayer(true, () => { if (!busy) onClose(); }, BACK_LEVEL.top);
 
   useEffect(() => {
     mounted.current = true;

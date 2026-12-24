@@ -29,6 +29,7 @@ import lua from 'highlight.js/lib/languages/lua';
 import ini from 'highlight.js/lib/languages/ini';
 import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import graphql from 'highlight.js/lib/languages/graphql';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 hljs.registerLanguage('typescript', typescript);
 hljs.registerLanguage('javascript', javascript);
@@ -249,6 +250,7 @@ interface FileData {
 }
 
 export function FileViewerModal({ serverId, filePath, onClose }: FileViewerModalProps) {
+  useBackLayer(true, onClose);
   const [currentPath, setCurrentPath] = useState(filePath);
   const [pathHistory, setPathHistory] = useState<string[]>([]);
   const [fileData, setFileData] = useState<FileData | null>(null);

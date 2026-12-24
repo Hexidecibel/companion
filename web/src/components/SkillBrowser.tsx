@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Skill } from '../types';
 import { useSkills } from '../hooks/useSkills';
+import { useBackLayer } from '../hooks/useBackLayer';
 
 interface SkillBrowserProps {
   serverId: string;
@@ -23,6 +24,7 @@ const CATEGORY_LABELS: Record<Category, string> = {
 };
 
 export function SkillBrowser({ serverId, sessionId, projectPath, onClose }: SkillBrowserProps) {
+  useBackLayer(true, onClose);
   const { skills, loading, error, installSkill, uninstallSkill, refresh } = useSkills(serverId, sessionId);
   const [category, setCategory] = useState<Category>('all');
   const [search, setSearch] = useState('');
