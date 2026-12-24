@@ -29,6 +29,7 @@ docs/           # detail docs (see Docs index below)
 | `docs/code-review-2.md` | Code Review 2.0 operational rules (GitRunner, ledger, events, reverts); design plan is `docs/code-review-2-plan.md` |
 | `docs/desktop-mobile.md` | Tauri desktop/Android/iOS: key files, build commands, native Herald shortcuts/passthrough, signing, auto-update, Android sideload updates, iOS TestFlight banner, APK signing |
 | `docs/implementation-patterns.md` | adding a daemon endpoint, adding shared types, web hooks pattern |
+| `docs/themes.md` | colours, themes, Flair, the theme gallery, Endless, moving backgrounds, themes from a description, contrast rules, `bin/theme-shots` |
 | `docs/docker.md` | user-facing Docker guide (compose, pairing, volumes) |
 | `docs/herald-real-device-checklist.md` | real-device voice testing |
 | `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT.md`, `docs/NOTIFICATIONS.md`, `docs/SESSION-CONTROLS.md`, `docs/orchestrator-design.md` | older architecture / dev / notification / session-control background |

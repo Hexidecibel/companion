@@ -26,6 +26,9 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 | `src/components/themes/` | gallery, the bar while trying, the Settings section; styles in `src/styles/theme-gallery.css` |
 | `src/themes/scenes/` | the living backgrounds: `layer.ts` (the one canvas and its limits), `gl.ts`, `common.ts` (shared shader parts), a file per scene, `still.ts` (pictures for the cards, one shared context off the page, drawn only while nothing scrolls) |
 | `src/themes/scene.ts` | the small door to them in the main bundle; `src/hooks/useSceneMood.ts` tells it "working" and "turn ended" |
+| `src/utils/loadPart.ts`, `src/components/themes/ThemeBoundary.tsx` | a theme file that fails to load: one retry, a short message, never the whole app |
+| `src/utils/moment.ts` | is this a bad moment to change the look? (an open approval, question, plan or trust card; the screen was touched) |
+| `src/themes/sceneGuard.ts` | after a crash with a scene running, scenes stand still until turned on again |
 | `src/styles/theme-custom.css` | the few rules a variable cannot express; every selector has `.theme-custom` |
 
 ## Looking at a theme
@@ -35,6 +38,8 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 - `bin/theme-shots --textures`: paints every texture and compares its extreme pixels with what the contrast tests assume.
 - `bin/theme-shots --ref` and `node web/scripts/check-classic-css.mjs`: the classic six are unchanged.
 
+- `--state hover,active,focus` with `--audit`: buttons and links while hovered, pressed and focused.
+- `bin/theme-shots --broken [dir]`: every theme file missing in turn, fonts missing, a morning with an open approval, a crashed scene, an old daemon, two servers.
 - `bin/theme-shots --sheet out.png --seed 7` (or `--presets`, `--like nebula`, `--filter neon,dark`): contact sheets for judging taste.
 - `bin/theme-shots --gallery [dir]`: uses the gallery and try-on on the real app, then measures speed and memory.
 
@@ -46,6 +51,9 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 - The bar is a row of its own under the app (`data-theme-bar` on `<html>`), never on top of it: the message field and approvals stay free.
 - Android back: what is open in the app closes first, then the trial, then the gallery.
 - Only the rows near the window exist (about 20 cards). Cards are compiled in pieces of 4 ms in idle time, the last 90 are remembered.
+- Full storage: Keep says there is no room, and the old theme stays, also after a reload.
+- Undo after Adjust gives back the entry it changed and touches no other.
+- The gallery covers the app and does not say when a session starts to need the user (Settings is the same; in `todo.md`).
 - A group without themes is not shown. A new hand-made theme: add it to `styled.json`; `presets.test.ts` checks it.
 
 ## Scenes
@@ -59,7 +67,8 @@ A scene is a WebGL1 fragment shader behind the app, for dark themes only (light 
 | No frames | page hidden, gallery open |
 | Held | while typing or scrolling on a slow device |
 | One still frame | Flair off, reduced motion, WebGL drawn by the processor |
-| Frames late for 3 s | resolution x0.7, then x0.5, then it stands still |
+| Frames late for 3 s | resolution x0.7, then x0.5, then it stands still; remembered for that scene only |
+| Page died while a scene ran | still picture, said once, can be turned on again (`companion_scene_start`, `companion_scenes_paused`) |
 | No scene, the still gradient stays | no WebGL, no 32-bit precision, context lost (until it is back), forced colours |
 
 Subtle is half as fast and dimmer. The mood is only "any session works" (a little brighter) and "a turn ended" (one pulse over 4 s, at most every 10 s). Never content, and nothing for "needs you".
@@ -76,9 +85,11 @@ Subtle is half as fast and dimmer. The mood is only "any session works" (a littl
 
 A seed gives a theme: family (weighted), one of its colour plans, then values within the family's ranges. `isGoodTheme` refuses mud, clashes and dullness, then the next draw is taken. The feed refuses a theme too close to the last 12. About one theme in eight has a scene; the Moving filter shows only those.
 
-**A change to `families.ts`, `endless.ts` or `random()` changes what existing seeds look like.** That is allowed, because nothing saves a seed alone: kept themes are full specs. After such a change make sheets with new seeds, open them, and count what you would really keep (at least 9 in 10).
+Dark families spread their page colours over all hues, each scene has its own list of hues that suit it (`SCENE_HUES`), and the feed also refuses a neighbour with the same idea (`sameIdea`) or a name used lately.
 
-"New look every day" changes the theme at the first opening of a later local day, only after the app was away for 30 minutes, and offers Undo once. Off by default.
+**A change to `families.ts`, `endless.ts` or `random()` changes what existing seeds look like.** The change of 2026-12-24 was the last free one: after the first release a seed somebody mentions, or a feed somebody is scrolling, would change under them. Nothing breaks (kept themes are full specs), but do it on purpose. After such a change make sheets with new seeds, open them, and count what you would really keep (at least 9 in 10).
+
+"New look every day" decides once, at the first opening of a later local day after 30 minutes away, and offers Undo once. It does nothing that day while a card waits for an answer or once the screen was touched. Off by default.
 
 ## A new variable
 
@@ -107,6 +118,8 @@ These hold over the texture's strongest pixel with the Flair glow on top. Outsid
 The tests do their own colour maths (`wcag.ts`), so a mistake in `contrast.ts` cannot hide. 250 random specs run in the fast tests, 5,000 in `contrast.slow.test.ts`.
 
 **Status colours** keep their hue in every theme (OKLCH): waiting 60-95, error 10-35, running 135-165. If an accent is within 25 degrees of one, that status gets a shape as well: a ring around its dot, a thick edge on the Yes or No button.
+
+**Told apart in every theme** (`APART` in `compile.ts`, `lookalikes()` in the tests): Yes, Yes always and No, and working, waiting and error, differ in OKLab by at least 0.08 (amber and red text 0.065). "Always" and "working" leave the accent when it is too close and take a second ink or a grey. Waiting is always amber, and error dots are square.
 
 **Cards that ask for something** (approval, question, plan, trust, auto mode) are a solid colour, without texture or motion. Commands are in the mono font.
 

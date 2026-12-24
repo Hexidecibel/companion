@@ -5,6 +5,11 @@ Quick capture for ideas and tasks. Run `/plan` to process into detailed plans.
 ---
 
 ## Upcoming
+- Themes 2, after the merge:
+  - Try on real devices: Android phone, iPhone, iPad, Mac, Windows. Scenes on a real graphics chip (smooth, warm, battery), try-on bar with the keyboard open, Android Back out of the gallery, first paint without a flash, fonts, "New look every day" next morning
+  - Gallery and Settings: a sign when a session starts to need you
+  - Other screens that load late (not themes) can still take down the app when their file is missing after an update
+  - An accent per server; day and night themes that switch; kept themes on all devices (codes work until then)
 - BUG: opening a new project on desktop can jump to another chat (likely `web/src/components/Dashboard.tsx` ~578: the new session is not in the list yet)
 - Claude Code changes up to 2.1.357 that could break Companion (from the permission-modes plan, Part B):
   - Prompts stay hidden while the input box has unsent text (2.1.339): a leftover draft could hide an approval from the app
