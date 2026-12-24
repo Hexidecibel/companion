@@ -5,6 +5,7 @@ import type { SceneShader } from './look';
 const LOAD: Partial<Record<SceneId, () => Promise<{ default: SceneShader }>>> = {
   blackhole: () => import('./blackhole'),
   borealis: () => import('./borealis'),
+  chrome: () => import('./chrome'),
 };
 
 export const loadScene = async (id: SceneId): Promise<SceneShader | null> => (await LOAD[id]?.())?.default ?? null;

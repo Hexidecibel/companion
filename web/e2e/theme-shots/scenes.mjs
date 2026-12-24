@@ -45,8 +45,9 @@ const jobs = {
         raw(at('wide.png'), 'size=1280x800&scale=.5&zoom=.3&times=0,5,20'),
         ...shots.map(async ([size, screen, t], i) => {
           const page = await app.open({ size, screen, spec });
+          if (screen === 'chat') await page.getByText('picker and nothing is marked stale').first().waitFor();
           await pin(page, t);
-          await page.waitForTimeout(300);
+          await page.waitForTimeout(500);
           await page.screenshot({ path: at(`app${i}.png`) });
           await page.context().close();
         }),

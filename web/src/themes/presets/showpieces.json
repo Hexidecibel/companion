@@ -2,6 +2,9 @@
   { "v": 1, "id": "event-horizon", "name": "Event Horizon", "description": "A black hole bends the light around it", "mode": "dark",
     "colors": { "bg": "#050409", "surface": "#15121d", "text": "#f5efe8", "accent": "#a9b8ff", "accent2": "#ff9440", "spark": "#ffe2b8" },
     "corners": "soft", "font": "grotesk", "texture": "stars", "textureStrength": 2, "scene": "blackhole", "seed": 4, "surfaceStyle": "outlined", "bubbles": "outlined", "motion": "still" },
+  { "v": 1, "id": "liquid-chrome", "name": "Liquid Chrome", "description": "Molten metal, slowly turning", "mode": "dark",
+    "colors": { "bg": "#08090c", "surface": "#16181e", "text": "#f2f4f8", "accent": "#8fbcff", "accent2": "#8d6bff", "spark": "#8fe9ff" },
+    "corners": "round", "font": "grotesk", "texture": "waves", "textureStrength": 1, "scene": "chrome", "seed": 8, "surfaceStyle": "raised", "bubbles": "filled", "motion": "still" },
   { "v": 1, "id": "borealis", "name": "Borealis", "description": "Tall curtains of northern light", "mode": "dark",
     "colors": { "bg": "#040a14", "surface": "#0d1626", "text": "#eaf6f4", "accent": "#4fe3b0", "accent2": "#8f7bff", "spark": "#c8ffe9" },
     "corners": "round", "font": "humanist", "texture": "aurora", "textureStrength": 2, "scene": "borealis", "seed": 7, "surfaceStyle": "flat", "bubbles": "filled", "motion": "drift" }
