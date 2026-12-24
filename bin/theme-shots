@@ -21,6 +21,8 @@ if [ "${1:-}" = --textures ]; then shift; exec node "$ROOT/web/e2e/theme-shots/t
 if [ "${1:-}" = --sheet ]; then shift; exec node "$ROOT/web/e2e/theme-shots/sheet.mjs" "$@"; fi
 # "--gallery [dir]": use the gallery and try-on like a person, measure speed and memory.
 if [ "${1:-}" = --gallery ]; then shift; exec node "$ROOT/web/e2e/theme-shots/gallery-check.mjs" "$@"; fi
+# "--maker [dir]": make a theme from words and from a code like a person, also with the soft keyboard open.
+if [ "${1:-}" = --maker ]; then shift; exec node "$ROOT/web/e2e/theme-shots/maker-check.mjs" "$@"; fi
 # "--scenes check | measure | perf | hidden | strip | clip | raw ...": the living backgrounds, their limits and frame strips (scenes.mjs).
 if [ "${1:-}" = --scenes ]; then shift; run=(); [ "${1:-}" = hidden ] && run=(xvfb-run -a); exec "${run[@]}" node "$ROOT/web/e2e/theme-shots/scenes.mjs" "$@"; fi
 # "--ref" alone means the default folder.

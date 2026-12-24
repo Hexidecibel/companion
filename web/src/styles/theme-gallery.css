@@ -220,6 +220,11 @@
 .tg-own { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; cursor: pointer; }
 .tg-own input { width: 44px; height: 40px; padding: 2px; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--bg-secondary); cursor: pointer; }
 @media (max-width: 560px) {
+  .tg-action { white-space: nowrap; }
+  .tg-top .tg-action { padding: 0 10px; font-size: 13px; }
+  /* One row to swipe: five would push the button under the keyboard. */
+  .tg-chips--row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .tg-chips--row .tg-chip { flex: none; }
   .tg-three .tc { zoom: 0.68; }
 }
 

@@ -4,6 +4,10 @@
  * `fixtures(screen)` returns { replies }: request type -> response payload (JSON).
  * `review_get` holds one payload per view ({ turns, files }).
  */
+import { readFileSync } from 'node:fs';
+/** Real answers to "Describe it". */
+export const DESCRIBED = JSON.parse(readFileSync(new URL('../../src/themes/__tests__/fixtures/described.json', import.meta.url), 'utf8'));
+
 export const NOW = 1_790_000_000_000;
 const MIN = 60_000;
 const HOME = '/home/demo/orchard';
@@ -278,6 +282,8 @@ export function fixtures(screen, review) {
   const count = (st) => sessions.filter((s) => s.status === st).length;
   return {
     replies: {
+      theme_status: { available: true, provider: 'Anthropic', model: 'claude-haiku-4-5' },
+      theme_generate: { themes: DESCRIBED[0].themes },
       get_server_summary: { sessions, totalSessions: sessions.length, waitingCount: count('waiting'), workingCount: count('working') },
       get_highlights: { highlights, total: highlights.length, hasMore: false, turn: { startedAt: NOW - 12 * MIN, endedAt: NOW - MIN, tools: 4, files: 1 } },
       get_status: {

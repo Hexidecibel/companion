@@ -21,6 +21,8 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 | `src/themes/presets/` | the hand-made themes (`styled.json`) and their groups: Styled, Light, Showpieces |
 | `src/themes/families.ts`, `endless.ts` | Endless: families with hand-tuned ranges; `themeFromSeed`, `EndlessFeed`, `themeLike`, filters |
 | `src/themes/kept.ts`, `daily.ts`, `cards.ts` | "Yours"; "New look every day"; the variables of a preview card |
+| `src/themes/tweak.ts`, `code.ts` | darker, calmer, wilder, more like this, `threeOf(answer)`; `cmp1:` codes |
+| `src/services/themeMaker.ts` | which server makes themes, asking it |
 | `src/components/themes/` | gallery, the bar while trying, the Settings section; styles in `src/styles/theme-gallery.css` |
 | `src/themes/scenes/` | the living backgrounds: `layer.ts` (the one canvas and its limits), `gl.ts`, `common.ts` (shared shader parts), a file per scene, `still.ts` (pictures for the cards, one shared context off the page, drawn only while nothing scrolls) |
 | `src/themes/scene.ts` | the small door to them in the main bundle; `src/hooks/useSceneMood.ts` tells it "working" and "turn ended" |
@@ -132,3 +134,22 @@ Bundled from `@fontsource` (exact versions), Latin, weights 400 and 600, `font-d
 | `system` | the device's own | none |
 
 In CSS they are called "Companion Mono" and so on: the classic font lists already name JetBrains Mono and would change otherwise. Other scripts (Cyrillic, Greek, Chinese ...) come from the system fonts next in the list.
+
+## Making a theme
+
+"Make one" in the gallery (or "Make a theme" in Settings): describe it, or paste a code. Three cards appear; nothing changes on the app and nothing is saved until "Keep". `ThemeMaker.tsx`, `ThemeAdjust.tsx` and `ThemeSheet.tsx`.
+
+**The daemon** (`daemon/src/theme/`): `theme_status`, `theme_generate { prompt, base?, avoid? }` and `theme_cancel`. `protocol.ts` is mirrored in `web/src/types/theme.ts`, and `spec.ts` is a byte-for-byte copy of `web/src/themes/spec.ts`; `themeProtocolMirror.test.ts` keeps both pairs the same.
+
+- One call through Herald's provider and model (`HeraldService.ask`), no config of its own. The answer is JSON in plain text, because the provider layer cannot force a tool call; this works the same for Anthropic and OpenAI-compatible servers.
+- Limits: 300 characters, one request at a time per daemon, 20 calls an hour (in memory), 30 seconds with a real abort, Herald's monthly budget (checked before; also counts failed, invalid and broken-off calls, the last by estimate). A second call is made only when the first held no usable theme.
+- The description and the key are never logged. Sandboxes behave like the rest of Herald.
+- The answer is untrusted: `readThemes` and `validateSpec` on the daemon, `validateSpec` again in the app. Only colours, closed lists and a cleaned name get through. The worst an order in a description can do is an odd theme.
+
+**The app** (`threeOf`): makes light themes' buttons deep enough (tan and honey become terracotta, olive becomes leaf green), repairs what the taste rules refuse, and brings near-duplicates apart, first by another lightness, then by an offline neighbour. No second paid call. Colourless themes stay colourless. Darker, Calmer, Wilder and More like this are offline and free.
+
+**Which server:** the one chosen in the list, else the one Herald speaks from, else the first that can. The page names it and the AI provider. An old daemon, no provider, a used-up budget or no connection each give a sentence; codes and Endless work anyway.
+
+**Codes:** `cmp1:` + base64url of the spec without its id. Spaces, line breaks and words around it are fine. A read code gets an id of its own.
+
+**Checks:** `described.test.ts` replays ten real answers. `bin/theme-shots --maker [dir]` uses the page like a person (no cost). For real answers: `bin/herald-sandbox --instance probe start` (with a short private `TMUX_TMPDIR`), `node daemon/scripts/theme-probe.js --out x.json --max 5 "..."` (about half a cent each on Haiku), `bin/theme-shots --sheet x.png --described x.json`, and stop the probe.

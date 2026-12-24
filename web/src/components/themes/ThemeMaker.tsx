@@ -158,7 +158,7 @@ export function ThemeMaker({ away, onTry, tried, onKeep, onAdjust, onClose }: Th
             onChange={(e) => setText(e.target.value)} onKeyDown={onKey} />
         </label>
         {text.length > MAX_THEME_PROMPT - 60 && <p className="tg-note">{MAX_THEME_PROMPT - text.length} characters left</p>}
-        <div className="tg-chips" role="group" aria-label="Examples">
+        <div className="tg-chips tg-chips--row" role="group" aria-label="Examples">
           {EXAMPLES.map((x) => <button key={x} type="button" className="tg-chip" disabled={busy} onClick={() => setText(x)}>{x}</button>)}
         </div>
         {servers.length > 1 && (
