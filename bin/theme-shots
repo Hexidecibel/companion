@@ -1,0 +1,24 @@
+#!/bin/bash
+# theme-shots — screenshots of the main screens in any theme, with made-up data, and an exact
+# pixel comparison with a reference folder. No daemon needed. Options: bin/theme-shots --help
+# Pictures go to ~/.local/state/companion-themes2/ (never into git; they depend on this machine's fonts).
+# Env: PLAYWRIGHT_CORE (path to playwright-core), CHROME (browser binary), THEME_SHOTS_DIR.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if ! command -v node &>/dev/null; then
+  [ -s "$HOME/.nvm/nvm.sh" ] && source "$HOME/.nvm/nvm.sh" >/dev/null
+fi
+if [ -z "${PLAYWRIGHT_CORE:-}" ]; then
+  for c in "$ROOT/web/node_modules/playwright-core" "$HOME"/local/src/*/node_modules/playwright-core; do
+    [ -d "$c" ] && { PLAYWRIGHT_CORE="$c"; break; }
+  done
+fi
+[ -n "${PLAYWRIGHT_CORE:-}" ] || { echo "playwright-core not found (set PLAYWRIGHT_CORE)" >&2; exit 2; }
+export PLAYWRIGHT_CORE NODE_ENV=development
+# "--ref" alone means the default folder.
+args=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = --ref ] && { [ $# -eq 1 ] || [[ "$2" == --* ]]; }; then args+=("--ref="); else args+=("$1"); fi
+  shift
+done
+exec node "$ROOT/web/e2e/theme-shots/run.mjs" "${args[@]+"${args[@]}"}"
