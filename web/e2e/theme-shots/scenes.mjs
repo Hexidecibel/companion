@@ -23,8 +23,10 @@ const ready = (page) => page.waitForFunction(() => window.__scene?.state.ready, 
 
 async function raw(path, params) {
   const page = await app.browser.newPage({ viewport: { width: 4000, height: 900 } });
+  page.on('console', (m) => { if (/shader/i.test(m.text())) console.error(m.text()); });
+  const failed = new Promise((_, no) => page.on('pageerror', no));
   await page.goto(`${app.base}dev/scene-lab.html?theme=${spec.id}&${params}`);
-  await page.locator('body[data-ready]').waitFor({ timeout: 120000 });
+  await Promise.race([failed, page.locator('body[data-ready]').waitFor({ timeout: 60000 })]);
   const box = await page.evaluate(() => { const r = [...document.querySelectorAll('.row')].map((x) => [x.lastElementChild.getBoundingClientRect().right, x.getBoundingClientRect().bottom]); return [Math.max(...r.map((x) => x[0])), Math.max(...r.map((x) => x[1]))]; });
   await page.setViewportSize({ width: Math.ceil(box[0]) + 4, height: Math.ceil(box[1]) });
   await page.screenshot({ path });
