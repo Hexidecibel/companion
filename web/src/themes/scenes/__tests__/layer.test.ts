@@ -207,6 +207,77 @@ describe('SceneLayer', () => {
     expect(await drawn(1000)).toBeGreaterThan(25);
   });
 
+  /** Frames so late that the scene ends up standing still. */
+  const tooSlow = async () => {
+    frameMs = 90;
+    for (let i = 0; i < 20 && !layer.state.frozen; i++) { window.dispatchEvent(new Event('pointermove')); await go(1000); }
+    expect(layer.state.frozen).toBe(true);
+    frameMs = 1000 / 60;
+  };
+
+  it('being slow belongs to the scene: a lighter one starts fresh, the heavy one is not forgotten', async () => {
+    await show(look('borealis'));
+    const width = canvases()[0].width;
+    await tooSlow();
+    await show(look('holo'));
+    expect(canvases()[0].width).toBe(width);
+    expect(await drawn(1000)).toBeGreaterThan(25);
+    // Chosen again: another go, but with few pixels from the start.
+    await show(look('borealis'));
+    expect(canvases()[0].width / width).toBeCloseTo(0.5, 1);
+    expect(await drawn(1000)).toBeGreaterThan(25);
+    // The same after a theme without a scene.
+    await show(null);
+    await show(look('borealis'));
+    expect(canvases()[0].width / width).toBeCloseTo(0.5, 1);
+  });
+
+  it('a window that is never hidden tries again after two minutes; three goes in all, then it stays still', async () => {
+    await show();
+    for (let i = 0; i < LIMITS.tries; i++) {
+      await tooSlow();
+      expect(await drawn(LIMITS.retryAfter - 5000)).toBe(0);
+      expect(await drawn(8000)).toBeGreaterThan(40);
+    }
+    await tooSlow();
+    expect(await drawn(LIMITS.retryAfter * 3)).toBe(0);
+    setVisible('hidden');
+    setVisible('visible');
+    await show(look('holo'));
+    await show(look('borealis'));
+    expect(await drawn(5000)).toBe(0);
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(1);
+  });
+
+  it('gets some of its pixels back after a good minute, once', async () => {
+    await show();
+    frameMs = 90;
+    for (let i = 0; i < 10 && !layer.state.step; i++) { window.dispatchEvent(new Event('pointermove')); await go(1000); }
+    expect(layer.state.step).toBe(1);
+    frameMs = 1000 / 60;
+    await go(LIMITS.betterAfter + 10_000);
+    expect(layer.state.step).toBe(0);
+    frameMs = 90;
+    for (let i = 0; i < 10 && !layer.state.step; i++) { window.dispatchEvent(new Event('pointermove')); await go(1000); }
+    frameMs = 1000 / 60;
+    await go(LIMITS.betterAfter * 4);
+    expect(layer.state.step).toBe(1);
+  });
+
+  it('says after every start whether there is a scene now', async () => {
+    const said: boolean[] = [];
+    layer.onStart = (up) => said.push(up);
+    await show();
+    await show(look('borealis', '#ff4080'));
+    await show(look('borealis', '#ff4080'), 'subtle');
+    expect(said).toEqual([true, true, true]);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    layer.destroy();
+    gl = installGl(() => null);
+    await show(look('holo'));
+    expect(last(said)).toBe(false);
+  });
+
   it('one long pause of the app is not a slow device', async () => {
     await show();
     for (let i = 0; i < 8; i++) {

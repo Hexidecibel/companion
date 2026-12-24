@@ -1,4 +1,5 @@
 /** The scenes. Each is a file of its own, loaded when a theme uses it. */
+import { loadPart } from '../../utils/loadPart';
 import type { SceneId } from '../spec';
 import type { SceneShader } from './look';
 
@@ -11,4 +12,7 @@ const LOAD: Partial<Record<SceneId, () => Promise<{ default: SceneShader }>>> = 
   holo: () => import('./holo'),
 };
 
-export const loadScene = async (id: SceneId): Promise<SceneShader | null> => (await LOAD[id]?.())?.default ?? null;
+export const loadScene = async (id: SceneId): Promise<SceneShader | null> => {
+  const load = LOAD[id];
+  return load ? (await loadPart(load)).default : null;
+};

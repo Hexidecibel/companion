@@ -6,10 +6,11 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { BACK_LEVEL } from '../../services/backStack';
 import { EndlessFeed, FILTERS, themeLike, type Filter } from '../../themes/endless';
 import { themeCode } from '../../themes/code';
-import { keepTheme, loadKept, MAX_KEPT, removeKept, renameKept, replaceKept, restoreKept } from '../../themes/kept';
+import { keepTheme, keptId, loadKept, MAX_KEPT, removeKept, renameKept, replaceKept, restoreKept } from '../../themes/kept';
 import { LIGHT, PRESETS, SHOWPIECES, STYLED } from '../../themes/presets';
 import { MAX_NAME, type ThemeSpec } from '../../themes/spec';
 import { coverScene } from '../../themes/scene';
+import { scenesPaused } from '../../themes/sceneGuard';
 import { copyToClipboard } from '../../utils/clipboard';
 import { eventBus } from '../../utils/eventBus';
 import { PromptDialog } from '../PromptDialog';
@@ -30,8 +31,6 @@ interface Trying {
   set?: { specs: ThemeSpec[]; at: number };
 }
 
-export interface KeptNote { name: string; text: string; undo: () => void }
-
 interface ThemeStudioProps {
   /** Straight into flipping through themes instead of the gallery. */
   shuffle: boolean;
@@ -39,7 +38,9 @@ interface ThemeStudioProps {
   make: boolean;
   onClose: () => void;
   /** Something was kept: say so and offer to undo it. */
-  onKept: (note: KeptNote) => void;
+  onKept: (note: { name: string; text: string; undo: () => void }) => void;
+  /** A theme could not be loaded; what is on screen stays. */
+  onTrouble: () => void;
 }
 
 const START = () => Math.floor(Math.random() * 0xffffffff);
@@ -48,7 +49,7 @@ const START = () => Math.floor(Math.random() * 0xffffffff);
  * Gallery and try-on. Trying only shows a theme (previewTheme): nothing is
  * saved before Keep, so closing, a reload or a crash brings the old one back.
  */
-export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps) {
+export function ThemeStudio({ shuffle, make, onClose, onKept, onTrouble }: ThemeStudioProps) {
   const { theme, custom, setTheme, setCustomTheme, previewTheme, flair } = useTheme();
   const reduced = useReducedMotion();
   const [start] = useState(START);
@@ -63,6 +64,8 @@ export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps
   const [making, setMaking] = useState(make);
   const [adjusting, setAdjusting] = useState<{ spec: ThemeSpec; done: (spec: ThemeSpec) => void } | null>(null);
   const [tried, setTried] = useState<number | null>(null);
+  /** Why Keep did not work, on the bar. */
+  const [problem, setProblem] = useState<string | null>(null);
 
   const sections = useMemo<GallerySection[]>(() => {
     const fits = (l: Look) => filters.every((f) => tagsOfLook(l).includes(f));
@@ -77,19 +80,18 @@ export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps
       await copyToClipboard(themeCode(spec));
       setToast({ text: `Code for ${spec.name} copied. Paste it under Make one, on any device.` });
     };
+    const inUse = (id: string) => id === theme;
     const adjust = (old: ThemeSpec) => { setFocusIndex(null); setAdjusting({ spec: old, done: (next) => {
-      const at = loadKept().findIndex((s) => s.id === old.id);
       const spec = replaceKept(old.id, next);
       if (!spec) { setToast({ text: 'The change could not be saved.' }); return; }
-      const inUse = old.id === theme;
-      if (inUse) void setCustomTheme(spec);
+      if (inUse(old.id)) void setCustomTheme(spec);
       setKept(loadKept());
       setToast({ text: `Changed ${spec.name}`, undo: () => {
-        removeKept(spec.id);
-        restoreKept({ spec: old, at });
-        if (inUse) void setCustomTheme(old);
+        // Back in its own place; entries that look the same are none of its business.
+        const back = replaceKept(spec.id, old);
+        if (back && inUse(old.id)) void setCustomTheme(back);
         setKept(loadKept());
-        setToast(null);
+        setToast(back ? null : { text: 'That could not be undone.' });
       } });
     } }); };
     const list: GallerySection[] = [
@@ -104,7 +106,7 @@ export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps
           </>
         ),
       },
-      { id: 'show', title: 'Showpieces', text: 'Living backgrounds.', looks: SHOWPIECES.map(specLook) },
+      { id: 'show', title: 'Showpieces', text: scenesPaused() ? 'Living backgrounds, standing still since one stopped the app. Settings turns them on again.' : 'Living backgrounds.', looks: SHOWPIECES.map(specLook) },
       { id: 'styled', title: 'Styled', text: 'Fonts, corners and textures change too.', looks: STYLED.map(specLook) },
       { id: 'light', title: 'Light', text: 'For bright rooms and daytime.', looks: LIGHT.map(specLook) },
       { id: 'classic', title: 'Classic', text: 'The six you know.', looks: THEME_PRESETS.map(classicLook) },
@@ -120,12 +122,18 @@ export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps
   const show = useCallback(async (next: Trying, back = false) => {
     const mine = ++turn.current;
     const ok = await previewTheme(next.look.kind === 'classic' ? next.look.id : next.look.spec);
-    if (!ok || mine !== turn.current) return;
+    if (mine !== turn.current) return;
+    if (!ok) {
+      onTrouble();
+      if (shuffle && !shown.current) onClose();
+      return;
+    }
+    setProblem(null);
     const now = shown.current;
     if (now && !back) setPast((p) => [...p.slice(-30), now]);
     shown.current = next;
     setTrying(next);
-  }, [previewTheme]);
+  }, [previewTheme, shuffle, onTrouble, onClose]);
 
   const tryAt = useCallback((index: number) => {
     if (!trying) {
@@ -180,16 +188,20 @@ export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps
     const before = custom ?? theme;
     const undoTheme = () => { void (typeof before === 'string' ? setTheme(before as ThemeId) : setCustomTheme(before)); };
     turn.current++;
+    // The theme first, then the list: what cannot be saved must not be announced.
+    const own = look.kind === 'spec' && !PRESETS.some((p) => p.id === look.id);
+    const chosen = look.kind === 'classic' ? null : own ? { ...look.spec, id: loadKept().find((s) => keptId(s) === keptId(look.spec))?.id ?? keptId(look.spec) } : look.spec;
+    const ok = chosen ? await setCustomTheme(chosen) : setTheme(look.id as ThemeId);
+    if (!ok) {
+      const text = 'Not saved: there is no room left on this device. Your old theme stays.';
+      setProblem(text);
+      return;
+    }
     keptRef.current = true;
-    if (look.kind === 'classic') {
-      setTheme(look.id as ThemeId);
-      onKept({ name: look.name, text: 'Your theme now', undo: undoTheme });
-    } else if (PRESETS.some((p) => p.id === look.id)) {
-      await setCustomTheme(look.spec);
+    if (!own) {
       onKept({ name: look.name, text: 'Your theme now', undo: undoTheme });
     } else {
       const { result, spec } = keepTheme(look.spec);
-      await setCustomTheme(spec);
       const text = result === 'full' ? `Your theme now. Yours is full (${MAX_KEPT}), so it is not in the list.`
         : result === 'failed' ? 'Your theme now, but the list could not be saved.' : 'Your theme now. You find it again under Yours.';
       onKept({ name: spec.name, text, undo: () => { if (result === 'kept') removeKept(spec.id); undoTheme(); } });
@@ -263,7 +275,7 @@ export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps
         </ThemeGallery>
       )}
       {making && (
-        <ThemeMaker away={!!trying || !!adjusting} onTry={trySet} tried={tried} onKeep={(spec) => { void keep(specLook(spec)); }}
+        <ThemeMaker away={!!trying || !!adjusting} onTry={trySet} tried={tried} problem={trying ? null : problem} onKeep={(spec) => { void keep(specLook(spec)); }}
           onAdjust={(spec, done) => setAdjusting({ spec, done })} onClose={closeMaker} />
       )}
       {adjusting && !trying && (
@@ -271,11 +283,18 @@ export function ThemeStudio({ shuffle, make, onClose, onKept }: ThemeStudioProps
       )}
       {renaming && (
         <PromptDialog title="Rename theme" label={`Name (at most ${MAX_NAME} characters)`} initialValue={renaming.name} submitLabel="Rename"
-          onSubmit={(name) => { renameKept(renaming.id, name); setKept(loadKept()); }} onClose={() => setRenaming(null)} />
+          onSubmit={(name) => {
+            renameKept(renaming.id, name);
+            const list = loadKept();
+            setKept(list);
+            // In use as well: Settings and the bar show the name of the saved copy.
+            const mine = renaming.id === theme && list.find((s) => s.id === theme);
+            if (mine) void setCustomTheme(mine);
+          }} onClose={() => setRenaming(null)} />
       )}
       {trying && (
-        <ThemeBar label="Trying a theme" name={trying.look.name} text={trying.look.description} focus onKeyDown={barKeys}
-          say={`Trying ${trying.look.name}. ${trying.look.description}. Not saved yet.`}
+        <ThemeBar label="Trying a theme" name={trying.look.name} text={problem ?? trying.look.description} alert={!!problem} focus onKeyDown={barKeys}
+          say={problem ?? `Trying ${trying.look.name}. ${trying.look.description}. Not saved yet.`}
           before={<button type="button" className="tb-prev" onClick={previous} disabled={!past.length} aria-label="Previous theme">&lsaquo;</button>}>
           <button type="button" className="tg-action" onClick={backToMine}>{trying.set ? 'Back' : 'Back to mine'}</button>
           <button type="button" className="tg-action" onClick={moreLikeThis}>More like this</button>

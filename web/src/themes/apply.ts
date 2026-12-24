@@ -4,10 +4,11 @@
  * needs it. Values go in through style properties one by one, never as CSS text.
  */
 import { THEME_CACHE_KEY, THEME_SPEC_KEY } from '../services/storageKeys';
+import { loadPart } from '../utils/loadPart';
 import type { CompiledTheme, FlairId, ThemeVars } from './compile';
 import { validateSpec, type ThemeSpec } from './spec';
 
-export const loadCompiler = () => import('./compile');
+export const loadCompiler = () => loadPart(() => import('./compile'));
 
 /** Changes with every change to the compiler or the variables (vite.config.ts), so an old cache is never used. */
 export const CACHE_VERSION: string = __THEME_CACHE_VERSION__;

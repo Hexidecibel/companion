@@ -11,7 +11,7 @@ import { SkillBrowser } from './SkillBrowser';
 import { isTauriDesktop } from '../utils/platform';
 import { useAppUpdater, AppUpdateStatus } from '../hooks/useAppUpdater';
 import { useTheme, FLAIR_LEVELS } from '../context/ThemeContext';
-import { ThemeSection } from './themes/ThemeSection';
+import { ThemeSectionPart } from './themes/ThemeBoundary';
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -168,7 +168,7 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
         {/* Theme */}
         <section className="settings-section">
           <h3 className="settings-section-title">Theme</h3>
-          <ThemeSection />
+          <ThemeSectionPart />
           <div className="settings-flair">
             <div className="settings-card-label">Flair</div>
             <div className="flair-seg" role="group" aria-label="Flair level">

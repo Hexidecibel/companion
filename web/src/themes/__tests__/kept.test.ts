@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { KEPT_THEMES_KEY } from '../../services/storageKeys';
 import { endlessTheme } from '../endless';
-import { keepTheme, loadKept, MAX_KEPT, removeKept, renameKept, restoreKept } from '../kept';
+import { keepTheme, loadKept, MAX_KEPT, removeKept, renameKept, replaceKept, restoreKept } from '../kept';
 
 const spec = (n: number) => endlessTheme(n).spec;
 beforeEach(() => localStorage.clear());
@@ -35,6 +35,34 @@ describe('kept themes', () => {
     expect(renameKept(before[0].id, 'My evening')).toBe(true);
     expect(loadKept()[0]).toEqual({ ...before[0], name: 'My evening' });
     expect(renameKept(before[0].id, '   ')).toBe(false);
+  });
+
+  it('Adjust and its undo touch one entry only, also when another one looks the same', () => {
+    const b = keepTheme({ ...spec(1), corners: 'round', name: 'B' }).spec;
+    const a = keepTheme({ ...spec(1), corners: 'sharp', name: 'A' }).spec;
+    const before = loadKept();
+    const changed = replaceKept(a.id, { ...a, corners: 'round' })!;
+    expect(changed.id).not.toBe(b.id);
+    expect(loadKept()).toEqual([{ ...a, corners: 'round', id: changed.id }, b]);
+    expect(replaceKept(changed.id, a)).toEqual(a);
+    expect(loadKept()).toEqual(before);
+    // The one that looks the same is found when the look is kept again.
+    replaceKept(a.id, { ...a, corners: 'round' });
+    removeKept(b.id);
+    expect(keepTheme(b).result).toBe('already');
+  });
+
+  it('keeps what a newer version wrote and this one cannot read', () => {
+    const later = { ...spec(3), id: 'c-later', texture: 'plasma' };
+    keepTheme(spec(1));
+    localStorage.setItem(KEPT_THEMES_KEY, JSON.stringify([later, ...loadKept(), { id: 5 }, 'junk']));
+    expect(loadKept()).toHaveLength(1);
+    keepTheme(spec(2));
+    renameKept(loadKept()[0].id, 'zz');
+    expect(loadKept()).toHaveLength(2);
+    const raw = JSON.parse(localStorage.getItem(KEPT_THEMES_KEY)!);
+    expect(raw).toHaveLength(3);
+    expect(raw[2]).toEqual(later);
   });
 
   it('survives damaged storage', () => {

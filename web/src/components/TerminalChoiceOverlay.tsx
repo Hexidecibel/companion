@@ -18,6 +18,7 @@ export function TerminalChoiceOverlay({ prompt, onPick, onDismiss }: TerminalCho
 
   return (
     <div
+      data-decision=""
       style={{
         position: 'absolute',
         left: 8,

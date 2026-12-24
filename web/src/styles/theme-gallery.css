@@ -252,6 +252,7 @@
 .tb-name, .tb-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-name { font-size: 14px; font-weight: 600; line-height: 19px; }
 .tb-desc { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
+.tb-words--alert .tb-desc { white-space: normal; color: var(--accent-red); }
 .tb-buttons { display: flex; gap: 6px; flex: 0 1 auto; }
 .tb-buttons .tg-action { padding: 0 12px; min-height: 42px; font-size: 13px; white-space: nowrap; }
 .tb-prev { flex: none; width: 36px; height: 36px; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; font-size: 16px; }

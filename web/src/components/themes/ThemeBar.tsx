@@ -5,6 +5,8 @@ interface ThemeBarProps {
   label: string;
   name: string;
   text: string;
+  /** The text says that something went wrong: shown in full. */
+  alert?: boolean;
   /** Read out when it changes. */
   say: string;
   children: ReactNode;
@@ -18,7 +20,7 @@ interface ThemeBarProps {
  * A row under the app. It takes its own space (styles/theme-gallery.css,
  * data-theme-bar), so it cannot cover the message field, an approval or a menu.
  */
-export function ThemeBar({ label, name, text, say, children, before, onKeyDown, focus }: ThemeBarProps) {
+export function ThemeBar({ label, name, text, say, children, before, onKeyDown, focus, alert }: ThemeBarProps) {
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     document.documentElement.dataset.themeBar = '';
@@ -31,7 +33,7 @@ export function ThemeBar({ label, name, text, say, children, before, onKeyDown, 
     <div className="tb" role="region" aria-label={label} ref={bar} onKeyDown={onKeyDown}>
       <div className="tb-info">
         {before}
-        <div className="tb-words"><span className="tb-name">{name}</span><span className="tb-desc">{text}</span></div>
+        <div className={`tb-words${alert ? ' tb-words--alert' : ''}`}><span className="tb-name">{name}</span><span className="tb-desc">{text}</span></div>
       </div>
       <div className="tb-buttons">{children}</div>
       <span className="sr-status" role="status">{say}</span>

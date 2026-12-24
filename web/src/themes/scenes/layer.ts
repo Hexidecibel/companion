@@ -8,7 +8,8 @@
  *   nothing      while the page is hidden, or something covers it (cover())
  *   held         while typing or scrolling on a device that is slow
  *   one frame    with Flair off, reduced motion, or drawn by the processor
- *   too slow     for 3 s: fewer pixels, twice, then it stands still
+ *   too slow     for 3 s: fewer pixels, twice, then it stands still. Remembered per scene, with
+ *                a few more tries later, never endlessly
  *   lost, none   the canvas goes away and the theme's still gradient shows
  */
 import type { FlairId } from '../compile';
@@ -22,6 +23,10 @@ export const LIMITS = {
   /** Seconds after which the picture fades out and starts again: later, numbers get too coarse for smooth motion. */
   wrap: 7200, fade: 700,
   pulseEvery: 10_000,
+  /** A scene that stands still gets another go after this long, when the page is shown again and when it is chosen again: this many in all. */
+  retryAfter: 120_000, tries: 3,
+  /** After this long without a late frame, one step more pixels; once per scene. */
+  betterAfter: 60_000,
 } as const;
 
 /** How fast and how bright per Flair level. */
@@ -33,6 +38,9 @@ export const PULSE_GAIN = 0.14;
 export const pulseAt = (s: number): number => (s <= 0 || s >= 4.2 ? 0 : s < 1.2 ? 0.5 - 0.5 * Math.cos((Math.PI * s) / 1.2) : 0.5 + 0.5 * Math.cos((Math.PI * (s - 1.2)) / 3));
 
 const media = (q: string) => (typeof matchMedia === 'function' ? matchMedia(q) : null);
+
+/** How one scene gets on with this device, for as long as the app is open. */
+interface Pace { step: number; frozen: boolean; tries: number; raised: boolean }
 
 export class SceneLayer {
   private look: SceneLook | null = null;
@@ -49,10 +57,12 @@ export class SceneLayer {
   private last = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private raf = 0;
-  private step = 0;
-  private frozen = false;
+  private paces = new Map<string, Pace>();
+  private pace: Pace = { step: 0, frozen: false, tries: 0, raised: false };
+  private retry: ReturnType<typeof setTimeout> | undefined;
   private late: number[] = [];
   private lateSince = 0;
+  private goodSince = 0;
   private losses = 0;
   private wrapping = false;
 
@@ -74,6 +84,9 @@ export class SceneLayer {
   private tilt0: [number, number] | null = null;
   private off: (() => void)[] = [];
 
+  /** Told after every start: a first frame is on screen, or there is no scene. */
+  onStart: (up: boolean) => void = () => undefined;
+
   /** For tests and measuring: frames drawn so far. */
   frames = 0;
 
@@ -89,13 +102,22 @@ export class SceneLayer {
       this.key = '';
       this.removeCanvas();
       this.listen();
+      this.onStart(false);
       return;
     }
     if (key === this.key && this.canvas) {
       this.refresh();
+      if (this.ready) this.onStart(true);
       return;
     }
     const other = look.id !== this.look?.id || !this.canvas;
+    if (look.id !== this.look?.id) {
+      // What was too much for this device was the other scene.
+      this.losses = 0;
+      this.pace = this.paces.get(look.id) ?? { step: 0, frozen: false, tries: 0, raised: false };
+      this.paces.set(look.id, this.pace);
+      this.tryAgain();
+    }
     this.look = look;
     this.key = key;
     void this.start(++this.turn, other);
@@ -109,8 +131,6 @@ export class SceneLayer {
     this.removeCanvas();
     this.off.forEach((f) => f());
     this.off = [];
-    this.step = 0;
-    this.frozen = false;
     this.losses = 0;
   }
 
@@ -142,7 +162,7 @@ export class SceneLayer {
 
   /** What is on screen, for tests and measuring. */
   get state() {
-    return { running: this.running, ready: this.ready, step: this.step, frozen: this.frozen, time: this.time, frames: this.frames, software: this.gl?.software ?? null };
+    return { running: this.running, ready: this.ready, step: this.pace.step, frozen: this.pace.frozen, time: this.time, frames: this.frames, software: this.gl?.software ?? null };
   }
 
   private get running(): boolean {
@@ -150,23 +170,24 @@ export class SceneLayer {
   }
 
   private get moves(): boolean {
-    return this.flair !== 'off' && this.pinned === null && !this.frozen && !(this.gl?.software && !allowSoftware()) && !media('(prefers-reduced-motion: reduce)')?.matches;
+    return this.flair !== 'off' && this.pinned === null && !this.pace.frozen && !(this.gl?.software && !allowSoftware()) && !media('(prefers-reduced-motion: reduce)')?.matches;
   }
 
   private async start(turn: number, other: boolean): Promise<void> {
     this.stop();
     this.setOn(false);
     if (other) this.ready = false;
+    const none = () => { this.removeCanvas(); this.onStart(false); };
     try {
       const shader = other || !this.shader ? await loadScene(this.look!.id) : this.shader;
       if (turn !== this.turn) return;
-      if (!shader) return this.removeCanvas();
+      if (!shader) return none();
       if (!this.canvas) this.addCanvas();
-      if (!this.gl) return this.removeCanvas();
+      if (!this.gl) return none();
       if (!this.ready) {
         const ok = await this.gl.use(shader.code);
         if (turn !== this.turn) return;
-        if (!ok) return this.removeCanvas();
+        if (!ok) return none();
       }
       if (this.shader !== shader) this.time = this.pinned ?? shader.still;
       this.shader = shader;
@@ -177,10 +198,11 @@ export class SceneLayer {
       this.draw();
       this.setOn(true);
       this.refresh();
+      this.onStart(true);
     } catch (err) {
       // Offline, or a shader the device will not take: the still gradient is there already.
       console.log('Scene could not be loaded:', err);
-      if (turn === this.turn) this.removeCanvas();
+      if (turn === this.turn) none();
     }
   }
 
@@ -251,8 +273,7 @@ export class SceneLayer {
     on(document, 'visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         this.lastInput = performance.now();
-        // It may have been slow for a reason that is gone: one more try, with few pixels.
-        this.frozen = false;
+        this.tryAgain();
       }
       this.refresh();
     });
@@ -269,6 +290,18 @@ export class SceneLayer {
     // Tilt only where nobody has to be asked (not on iOS).
     const Orientation = (window as any).DeviceOrientationEvent;
     if (Orientation && !Orientation.requestPermission) on(window, 'deviceorientation', this.tilted);
+  }
+
+  /** It may have been slow for a reason that is gone: another go with few pixels, but not for ever. */
+  private tryAgain(): void {
+    if (!this.pace.frozen || this.pace.tries >= LIMITS.tries) return;
+    this.pace.tries++;
+    this.pace.frozen = false;
+  }
+
+  private retryLater(): void {
+    clearTimeout(this.retry);
+    if (this.pace.frozen && this.pace.tries < LIMITS.tries) this.retry = setTimeout(() => { this.tryAgain(); this.refresh(); }, LIMITS.retryAfter);
   }
 
   private input(busy: boolean): void {
@@ -307,7 +340,7 @@ export class SceneLayer {
   /** Known to be weak, already reduced, or frames come late right now. */
   private get slow(): boolean {
     const nav = navigator as Navigator & { deviceMemory?: number };
-    if (this.step > 0 || (nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency || 8) <= 2) return true;
+    if (this.pace.step > 0 || (nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency || 8) <= 2) return true;
     const recent = this.late.slice(-6);
     return recent.length === 6 && median(recent) > LIMITS.frame * 1.3;
   }
@@ -323,7 +356,7 @@ export class SceneLayer {
     this.size = [w, h];
     this.canvas.style.height = soft ? `${h}px` : '100%';
     let scale = Math.min(devicePixelRatio || 1, 2) / 2;
-    scale *= Math.min(1, Math.sqrt(LIMITS.pixels / (w * h * scale * scale))) * LIMITS.steps[this.step];
+    scale *= Math.min(1, Math.sqrt(LIMITS.pixels / (w * h * scale * scale))) * LIMITS.steps[this.pace.step];
     const before = [this.canvas.width, this.canvas.height].join();
     this.gl.resize(w * scale, h * scale);
     return before !== [this.canvas.width, this.canvas.height].join();
@@ -336,6 +369,7 @@ export class SceneLayer {
     if (document.visibilityState === 'hidden' || this.covered) return;
     this.draw();
     if (this.moves) this.wait(LIMITS.frame);
+    else this.retryLater();
   }
 
   private stop(): void {
@@ -346,6 +380,8 @@ export class SceneLayer {
     this.last = 0;
     this.late = [];
     this.lateSince = 0;
+    this.goodSince = 0;
+    clearTimeout(this.retry);
   }
 
   /** A timer first, then the next frame of the screen: a 120 Hz phone is not woken 120 times a second. */
@@ -387,14 +423,26 @@ export class SceneLayer {
     const slow = median(this.late) > target * 1.5;
     this.late = [];
     this.lateSince = 0;
-    if (!slow) return false;
-    if (this.step < LIMITS.steps.length - 1) {
-      this.step++;
+    const { pace } = this;
+    if (!slow) {
+      this.goodSince ||= now;
+      if (pace.step > 0 && !pace.raised && now - this.goodSince >= LIMITS.betterAfter) {
+        pace.raised = true;
+        pace.step--;
+        this.goodSince = 0;
+        this.fit();
+      }
+      return false;
+    }
+    this.goodSince = 0;
+    if (pace.step < LIMITS.steps.length - 1) {
+      pace.step++;
       this.fit();
       return false;
     }
-    this.frozen = true;
+    pace.frozen = true;
     this.stop();
+    this.retryLater();
     return true;
   }
 

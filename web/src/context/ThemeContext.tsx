@@ -39,10 +39,11 @@ export const DEFAULT_FLAIR: FlairLevel = 'full';
 interface ThemeContextValue {
   /** The saved theme: one of the classic six, or the id of `custom`. */
   theme: string;
-  setTheme: (id: ThemeId) => void;
+  /** Choose and save a classic theme. False = it could not be saved, nothing changed. */
+  setTheme: (id: ThemeId) => boolean;
   /** The saved compiled theme, if that is what is chosen. */
   custom: ThemeSpec | null;
-  /** Choose and save a compiled theme. Input is validated; false = not valid or it could not be loaded, nothing changed. */
+  /** Choose and save a compiled theme. Input is validated; false = not valid, not loaded or not saved, and then nothing changed. */
   setCustomTheme: (spec: unknown) => Promise<boolean>;
   /** Show a theme (a spec, or the id of a classic one) without saving it; null goes back to the saved one. */
   previewTheme: (spec: unknown) => Promise<boolean>;
@@ -53,7 +54,7 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: 'midnight',
-  setTheme: () => {},
+  setTheme: () => false,
   custom: null,
   setCustomTheme: async () => false,
   previewTheme: async () => false,
@@ -108,6 +109,41 @@ function forget(key: string) {
   removeFromStore(key);
 }
 
+/**
+ * Writes all of them or none, and reads them back: some web views lose a value
+ * without an error. When there is no room, the first-paint cache goes first: it
+ * can be made again.
+ */
+function save(entries: [key: string, value: string][]): boolean {
+  const before = entries.map(([key]) => readStored(key));
+  const put = (key: string, value: string | null) => {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {
+      return false;
+    }
+    return readStored(key) === value;
+  };
+  const attempt = () => {
+    if (entries.every(([key, value]) => put(key, value))) return true;
+    const changed = entries.map(([key], i) => [key, before[i]] as const).filter(([key, old]) => readStored(key) !== old);
+    // First make room, then put the old ones back.
+    changed.forEach(([key]) => put(key, null));
+    changed.forEach(([key, old]) => put(key, old));
+    return false;
+  };
+  let ok = attempt();
+  const cache = ok ? null : readStored(THEME_CACHE_KEY);
+  if (cache !== null) {
+    put(THEME_CACHE_KEY, null);
+    ok = attempt();
+    if (!ok) put(THEME_CACHE_KEY, cache);
+  }
+  if (ok) entries.forEach(([key, value]) => syncToStore(key, value));
+  return ok;
+}
+
 interface Saved { theme: string; custom: ThemeSpec | null }
 
 /** What was chosen before; anything unknown, damaged or half written is Midnight. */
@@ -134,13 +170,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // What is on screen, for work that finishes later than the click that asked for it.
   const now = useRef({ saved: { theme, custom } as Saved, shown: custom, flair, turn: 0 });
 
-  /** Compiles and shows a theme, unless another one was asked for in the meantime. */
-  const show = useCallback(async (spec: ThemeSpec): Promise<CompiledTheme | null> => {
+  /**
+   * Compiles and shows a theme, unless another one was asked for in the meantime.
+   * `first` runs once it is ready and before anything changes; false calls it off.
+   */
+  const show = useCallback(async (spec: ThemeSpec, first?: () => boolean): Promise<CompiledTheme | null> => {
     const turn = ++now.current.turn;
     try {
       const { compileTheme } = await loadCompiler();
       if (turn !== now.current.turn) return null;
       const compiled = compileTheme(spec);
+      if (first && !first()) return null;
       applyClassic('midnight');
       applyCompiled(compiled, now.current.flair);
       void showScene(compiled.scene, now.current.flair);
@@ -161,24 +201,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setTheme = useCallback((id: ThemeId) => {
+    // The new id first: only then the old theme may go.
+    if (!save([[THEME_KEY, id]])) return false;
     now.current.saved = { theme: id, custom: null };
     setSaved(now.current.saved);
-    persist(THEME_KEY, id);
     forget(THEME_SPEC_KEY);
     forget(THEME_CACHE_KEY);
     showClassic(id);
+    return true;
   }, [showClassic]);
 
   const setCustomTheme = useCallback(async (input: unknown) => {
     const spec = validateSpec(input);
-    const compiled = spec && (await show(spec));
-    if (!spec || !compiled) return false;
+    if (!spec) return false;
+    // Saved before it is shown: what cannot be saved is not "your theme now".
+    const compiled = await show(spec, () => save([[THEME_SPEC_KEY, JSON.stringify(spec)], [THEME_KEY, spec.id]]));
+    if (!compiled) return false;
     now.current.saved = { theme: spec.id, custom: spec };
     setSaved(now.current.saved);
-    // The spec first: an id without its spec would be Midnight at the next start.
-    persist(THEME_SPEC_KEY, JSON.stringify(spec));
-    persist(THEME_KEY, spec.id);
-    writeCache(compiled, spec);
     return true;
   }, [show]);
 

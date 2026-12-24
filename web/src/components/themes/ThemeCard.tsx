@@ -1,5 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../../context/ThemeContext';
+import { scenesPaused } from '../../themes/sceneGuard';
+import { loadPart } from '../../utils/loadPart';
 import { classicCardStyle, readyCard, requestCard, type CardStyle } from '../../themes/cards';
 import type { ThemeSpec } from '../../themes/spec';
 import type { Look } from './look';
@@ -8,10 +10,10 @@ import type { Look } from './look';
 function useStill(spec: ThemeSpec | null): string | null {
   const [still, setStill] = useState<string | null>(null);
   useEffect(() => {
-    if (!spec?.scene) { setStill(null); return; }
+    if (!spec?.scene || scenesPaused()) { setStill(null); return; }
     let cancel: (() => void) | null = null;
     let gone = false;
-    import('../../themes/scenes/still').then((m) => {
+    loadPart(() => import('../../themes/scenes/still')).then((m) => {
       if (gone) return;
       const url = m.readyStill(spec);
       if (url) setStill(url);

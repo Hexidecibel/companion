@@ -22,6 +22,8 @@ interface ThemeMakerProps {
   /** The one that was on the app last, by "Next". */
   tried: number | null;
   onKeep: (spec: ThemeSpec) => void;
+  /** Why Keep did not work. */
+  problem: string | null;
   onAdjust: (spec: ThemeSpec, done: (spec: ThemeSpec) => void) => void;
   onClose: () => void;
 }
@@ -42,7 +44,7 @@ function whyNot(servers: MakerServer[], server: MakerServer | null): string {
 }
 
 /** "Make a theme": from a description, or from a code somebody sent. Never touches the theme in use. */
-export function ThemeMaker({ away, onTry, tried, onKeep, onAdjust, onClose }: ThemeMakerProps) {
+export function ThemeMaker({ away, onTry, tried, onKeep, problem, onAdjust, onClose }: ThemeMakerProps) {
   const { servers, refresh } = useMakerServers();
   const [text, setText] = useState(memory.text);
   const [asked, setAsked] = useState(memory.asked);
@@ -184,6 +186,7 @@ export function ThemeMaker({ away, onTry, tried, onKeep, onAdjust, onClose }: Th
         </div>
       </form>
       {error && <p className="tg-error" role="alert">{error}</p>}
+      {problem && <p className="tg-error" role="alert">{problem}</p>}
       <span className="sr-status" role="status">{note}</span>
 
       {set && chosen && (
