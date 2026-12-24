@@ -7,6 +7,7 @@ const LOAD: Partial<Record<SceneId, () => Promise<{ default: SceneShader }>>> = 
   borealis: () => import('./borealis'),
   chrome: () => import('./chrome'),
   neonrain: () => import('./neonrain'),
+  deepsea: () => import('./deepsea'),
 };
 
 export const loadScene = async (id: SceneId): Promise<SceneShader | null> => (await LOAD[id]?.())?.default ?? null;
