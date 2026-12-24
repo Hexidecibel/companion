@@ -40,7 +40,10 @@ vec3 scene(vec2 frag) {
   p = rot(-.5 + uSeed.z * .5) * p * 2.9 + uSeed.zw * 20.;
   float e = .035; // wide on purpose: folds finer than a few pixels would sparkle
   float h = melt(p);
-  vec2 g = vec2(melt(p + vec2(e, 0)) - h, melt(p + vec2(0, e)) - h) / e;
+  vec2 a = vec2(melt(p + vec2(e, 0)), melt(p + vec2(0, e))), b = vec2(melt(p - vec2(e, 0)), melt(p - vec2(0, e)));
+  vec2 g = (a - b) / (2. * e);
+  // Where the metal bends so sharply that the whole studio passes within a pixel: a dark crease, not a jagged line.
+  float crease = smoothstep(7., 20., length(a + b - 2. * h) / (e * e));
   g /= sqrt(1. + .05 * dot(g, g));
   vec3 n = normalize(vec3(-g * .42, 1.));
   vec3 r = vec3(2. * n.z * n.xy, 2. * n.z * n.z - 1.);
@@ -49,7 +52,7 @@ vec3 scene(vec2 frag) {
   c *= .22 + .9 * smoothstep(-1.5, 1.1, h);
   // A fine glint along the crests.
   c += vec3(.9, .95, 1.) * pow(max(dot(n, normalize(vec3(-.35, .5, .8))), 0.), 90.) * .9;
-  return c;
+  return mix(c, uBg * .35 + glow(uA) * .012, crease);
 }`,
 };
 export default shader;

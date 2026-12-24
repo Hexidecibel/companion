@@ -11,7 +11,7 @@ export interface Frame {
   shift: [number, number];
 }
 
-const NAMES = ['uRes', 'uView', 'uFocus', 'uTime', 'uSeed', 'uBg', 'uA', 'uB', 'uC', 'uCap', 'uGain', 'uShift'] as const;
+const NAMES = ['uRes', 'uFocus', 'uTime', 'uSeed', 'uBg', 'uA', 'uB', 'uC', 'uCap', 'uGain', 'uShift'] as const;
 type Uniforms = Record<(typeof NAMES)[number], WebGLUniformLocation | null>;
 
 const linear = (hex: string): [number, number, number] => {
@@ -117,7 +117,6 @@ export class SceneGl {
     const { gl, at, canvas } = this;
     if (!at || gl.isContextLost()) return;
     gl.uniform2f(at.uRes, canvas.width, canvas.height);
-    gl.uniform2f(at.uView, view[0], view[1]);
     gl.uniform2f(at.uFocus, focus(view), 0.5);
     gl.uniform1f(at.uTime, time);
     gl.uniform1f(at.uGain, gain);
