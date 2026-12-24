@@ -14,13 +14,13 @@
   { "v": 1, "id": "nebula", "name": "Nebula", "description": "Deep space", "mode": "dark",
     "colors": { "bg": "#080a1f", "surface": "#141833", "text": "#eceafc", "accent": "#7f8cff", "accent2": "#c06bff", "spark": "#6ff0e0" },
     "corners": "round", "font": "rounded", "texture": "stars", "textureStrength": 3, "seed": 42, "surfaceStyle": "raised", "bubbles": "filled", "motion": "drift" },
-  { "v": 1, "id": "contour", "name": "Contour", "description": "Outdoor map", "mode": "dark",
-    "colors": { "bg": "#191d13", "surface": "#272d1d", "text": "#f1ead6", "accent": "#dba048", "accent2": "#8fae6b", "spark": "#e2764a" },
-    "corners": "soft", "font": "humanist", "texture": "contours", "textureStrength": 3, "seed": 5, "surfaceStyle": "inset", "bubbles": "bar", "motion": "still" },
+  { "v": 1, "id": "contour", "name": "Contour", "description": "Trails, woods and water", "mode": "light",
+    "colors": { "bg": "#e6eed3", "surface": "#f8f8ea", "text": "#22301f", "accent": "#1f7148", "accent2": "#b5531c", "spark": "#2787c4" },
+    "corners": "soft", "font": "humanist", "texture": "contours", "textureStrength": 3, "seed": 5, "surfaceStyle": "outlined", "bubbles": "filled", "motion": "still" },
   { "v": 1, "id": "paper", "name": "Paper", "description": "Printed page", "mode": "light",
     "colors": { "bg": "#f5eedd", "surface": "#fffaee", "text": "#2a2018", "accent": "#9c3527", "accent2": "#27565c", "spark": "#c28a2c" },
     "corners": "soft", "font": "serif", "texture": "grain", "textureStrength": 2, "seed": 7, "surfaceStyle": "flat", "bubbles": "bar", "motion": "still" },
-  { "v": 1, "id": "daylight", "name": "Daylight", "description": "Clean and bright", "mode": "light",
-    "colors": { "bg": "#e9f3ff", "surface": "#ffffff", "text": "#10203c", "accent": "#1f5bff", "accent2": "#0098d8", "spark": "#ffb31a" },
-    "corners": "soft", "font": "humanist", "texture": "none", "textureStrength": 0, "surfaceStyle": "raised", "bubbles": "filled", "motion": "drift" }
+  { "v": 1, "id": "daylight", "name": "Daylight", "description": "Blue sky, first sun", "mode": "light",
+    "colors": { "bg": "#dfeeff", "surface": "#ffffff", "text": "#10203c", "accent": "#1f5bff", "accent2": "#e0562f", "spark": "#ffb31a" },
+    "corners": "soft", "font": "humanist", "texture": "aurora", "textureStrength": 3, "surfaceStyle": "raised", "bubbles": "filled", "motion": "drift" }
 ]

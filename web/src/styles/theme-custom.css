@@ -105,6 +105,7 @@
 .theme-custom .task-pill-dot-running,
 .theme-custom .tool-status-running,
 .theme-custom .dispatch-status-running,
+.theme-custom .dispatch-mobile-bar:not(.dispatch-mobile-bar-done),
 .theme-custom .worker-card-badge.worker-status-working { --accent-blue: var(--working); --panel-accent-rgb: var(--working-rgb); }
 /* ... waiting is always amber ... */
 .theme-custom .status-dot-waiting { background-color: var(--dot-waiting); }

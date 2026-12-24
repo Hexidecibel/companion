@@ -145,9 +145,11 @@ export function makeTexture(id: TextureId, input: TextureInput): Texture {
       return { image: tile(360, 360, `<g fill='none' stroke-linecap='round'>${body}</g>`), size: '360px 360px', worst: [...worst, ...one.worst, ...two.worst] };
     }
     case 'contours': {
-      const { alpha, worst } = fit([[a, 1]], 0.8);
+      // In the second accent, like the brown lines on a map with green woods.
+      const { alpha, worst } = fit([[b, 1]], 0.8);
       return {
-        image: tile(480, 480, `<path d='${contourPath(seed)}' fill='none' stroke='${toHex(a)}' stroke-width='1.1' stroke-linecap='round' opacity='${alpha[0]}'/>`),
+        // Every third line is thicker, as on a map.
+        image: tile(480, 480, `<g fill='none' stroke='${toHex(b)}' stroke-linecap='round' opacity='${alpha[0]}'>${contourPath(seed).map((d, i) => `<path d='${d}' stroke-width='${i ? 2.2 : 1}'/>`).join('')}</g>`),
         size: '480px 480px', worst,
       };
     }
@@ -181,10 +183,10 @@ export function makeTexture(id: TextureId, input: TextureInput): Texture {
   }
 }
 
-const contours = new Map<number, string>();
+const contours = new Map<number, readonly [string, string]>();
 
-/** Height lines of a smooth landscape that repeats every 480 px (marching squares). */
-function contourPath(seed: number): string {
+/** Height lines of a smooth landscape that repeats every 480 px (marching squares): the thin ones and the thick ones. */
+function contourPath(seed: number): readonly [string, string] {
   const hit = contours.get(seed);
   if (hit) return hit;
   const rnd = random(seed);
@@ -207,9 +209,9 @@ function contourPath(seed: number): string {
     }
   }
   const S = 480 / N;
-  let d = '';
-  for (let level = 1; level < 8; level++) {
-    const z = min + ((max - min) * level) / 8;
+  const d: [string, string] = ['', ''];
+  for (let level = 1; level < 11; level++) {
+    const z = min + ((max - min) * level) / 11;
     // Segments by their start point, joined into long lines.
     const next = new Map<string, [string, string][]>();
     const add = (p: string, q: string) => {
@@ -246,7 +248,7 @@ function contourPath(seed: number): string {
         line += `${x1 - x0}${dy < 0 ? '' : ' '}${dy} `;
         at = step[1];
       }
-      if (line) d += `M${start}l${line.trim()}`;
+      if (line) d[level % 3 ? 0 : 1] += `M${start}l${line.trim()}`;
     }
   }
   if (contours.size > 40) contours.clear();

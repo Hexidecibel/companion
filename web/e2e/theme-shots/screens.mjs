@@ -47,7 +47,7 @@ export const SCREENS = {
   gallery: { extra: true, open: openGallery, ready: ['.tg-card .tc-btn'], heights: { 390: 1700, 1280: 1200 } },
   trying: {
     extra: true,
-    async open(page, size) { await openGallery(page, size); await page.locator('.tg-card', { hasText: 'Contour' }).click(); await page.locator('.tb').waitFor(); },
+    async open(page, size) { await openGallery(page, size); await page.locator('.tg-card', { hasText: 'Blueprint' }).click(); await page.locator('.tb').waitFor(); },
     ready: ['.tb-buttons', 'text=lighthouse'],
   },
   herald: {

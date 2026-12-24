@@ -701,7 +701,10 @@ function userBubble(spec: ThemeSpec, t: { dark: boolean; A: Lch; B: Lch; bg: Rgb
   }
   // On a light page with a bright accent: a pastel bubble with dark text.
   const want = (c: Lch): Lch => (lightText ? { ...c, l: Math.min(c.l, 0.5) } : { ...c, l: Math.max(c.l, 0.86), c: Math.min(c.c, 0.11) });
-  const ends = [move(want(t.A)), move(want(kin(t.A, t.B, 60)))];
+  const partner = kin(t.A, t.B, 60);
+  // As dark as white text needs it, yellow is olive and orange brown: a shade of the first colour then.
+  const brown = (c: Lch) => lightText && c.c > 0.04 && c.h > 46 && c.h < 138;
+  const ends = [move(want(t.A)), move(want(brown(partner) && !brown(t.A) ? { ...t.A, l: Math.min(t.A.l, 0.5) - 0.07 } : partner))];
   for (let i = 0; i < 12 && [0.25, 0.5, 0.75].some((m) => !good(over(ends[0], ends[1], m))); i++) {
     ends.forEach((c, n) => { const x = toLch(c); ends[n] = fromLch({ ...x, l: x.l + (lightText ? -0.02 : 0.02) }); });
   }

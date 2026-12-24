@@ -185,8 +185,8 @@ describe('no room left on the device', () => {
     localStorage.setItem(THEME_SPEC_KEY, JSON.stringify(mine));
     start();
     open();
-    await tryCard(/^Contour/);
-    // No cache to throw out, and Contour needs a little more room than Noir.
+    await tryCard(/^Blueprint/);
+    // No cache to throw out, and Blueprint needs a little more room than Noir.
     localStorage.removeItem(THEME_CACHE_KEY);
     const before = { ...localStorage };
     limitTo(used());
@@ -205,7 +205,7 @@ describe('no room left on the device', () => {
     localStorage.setItem(THEME_SPEC_KEY, JSON.stringify(mine));
     start();
     open();
-    await tryCard(/^Contour/);
+    await tryCard(/^Blueprint/);
     // No error, but nothing stored either.
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {});
     click('Keep');
@@ -220,12 +220,12 @@ describe('no room left on the device', () => {
     localStorage.setItem(THEME_SPEC_KEY, JSON.stringify(noir));
     start();
     open();
-    await tryCard(/^Contour/);
+    await tryCard(/^Blueprint/);
     expect(localStorage.getItem(THEME_CACHE_KEY)).toBeTruthy();
     limitTo(used());
     click('Keep');
-    await screen.findByText('Kept Contour', undefined, { timeout: 5000 });
-    expect(localStorage.getItem(THEME_KEY)).toBe('contour');
+    await screen.findByText('Kept Blueprint', undefined, { timeout: 5000 });
+    expect(localStorage.getItem(THEME_KEY)).toBe('blueprint');
   });
 });
 

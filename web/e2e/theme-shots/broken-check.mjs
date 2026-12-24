@@ -81,7 +81,7 @@ try {
     const page = await app.open({ spec: preset('nebula') });
     check(await alive(page) && await stored(page, 'companion_theme') === 'nebula', 'starts in Midnight, the choice is kept');
     await gallery(page);
-    await card(page, 'Contour').click();
+    await card(page, 'Blueprint').click();
     await dialog(page).waitFor();
     check(await alive(page), 'a tap on a card says so');
   });
