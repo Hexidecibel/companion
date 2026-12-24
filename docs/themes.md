@@ -18,6 +18,10 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 | `src/themes/texture.ts`, `fonts.ts` | textures made by our code; font stacks |
 | `src/themes/apply.ts` | on the page (`applyTheme`, `clearTheme`), on a card (`themeScope`), first-paint cache |
 | `src/context/ThemeContext.tsx` | `setCustomTheme`, `previewTheme`, `custom` |
+| `src/themes/presets/` | the hand-made themes (`styled.json`) and their groups: Styled, Light, Showpieces |
+| `src/themes/families.ts`, `endless.ts` | Endless: families with hand-tuned ranges; `themeFromSeed`, `EndlessFeed`, `themeLike`, filters |
+| `src/themes/kept.ts`, `daily.ts`, `cards.ts` | "Yours"; "New look every day"; the variables of a preview card |
+| `src/components/themes/` | gallery, the bar while trying, the Settings section; styles in `src/styles/theme-gallery.css` |
 | `src/styles/theme-custom.css` | the few rules a variable cannot express; every selector has `.theme-custom` |
 
 ## Looking at a theme
@@ -26,6 +30,27 @@ A spec is never CSS. `validateSpec` is the only way in: closed lists, numbers, `
 - `bin/theme-shots --spec web/e2e/theme-shots/samples.json --audit --out <dir>`: real screens, and the contrast of all text as painted.
 - `bin/theme-shots --textures`: paints every texture and compares its extreme pixels with what the contrast tests assume.
 - `bin/theme-shots --ref` and `node web/scripts/check-classic-css.mjs`: the classic six are unchanged.
+
+- `bin/theme-shots --sheet out.png --seed 7` (or `--presets`, `--like nebula`, `--filter neon,dark`): contact sheets for judging taste.
+- `bin/theme-shots --gallery [dir]`: uses the gallery and try-on on the real app, then measures speed and memory.
+
+## Gallery and trying a theme
+
+`eventBus.emit('open-themes', {})` opens the gallery from anywhere, `{ shuffle: true }` starts flipping through Endless at once. `ThemeStudioHost` in `App.tsx` is always there; everything else loads when needed.
+
+- Trying calls `previewTheme` and saves nothing. Only Keep saves, so back, a reload or a crash brings the old theme back.
+- The bar is a row of its own under the app (`data-theme-bar` on `<html>`), never on top of it: the message field and approvals stay free.
+- Android back: what is open in the app closes first, then the trial, then the gallery.
+- Only the rows near the window exist (about 20 cards). Cards are compiled in pieces of 4 ms in idle time, the last 90 are remembered.
+- A group without themes is not shown. A new hand-made theme: add it to `styled.json`; `presets.test.ts` checks it.
+
+## Endless
+
+A seed gives a theme: family (weighted), one of its colour plans, then values within the family's ranges. `isGoodTheme` refuses mud, clashes and dullness, then the next draw is taken. The feed refuses a theme too close to the last 12.
+
+**A change to `families.ts`, `endless.ts` or `random()` changes what existing seeds look like.** That is allowed, because nothing saves a seed alone: kept themes are full specs. After such a change make sheets with new seeds, open them, and count what you would really keep (at least 9 in 10).
+
+"New look every day" changes the theme at the first opening of a later local day, only after the app was away for 30 minutes, and offers Undo once. Off by default.
 
 ## A new variable
 

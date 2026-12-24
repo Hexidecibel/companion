@@ -122,7 +122,9 @@ export function auditClipped() {
     const next = el.nextElementSibling;
     if (next && getComputedStyle(el.parentElement).display.includes('flex') && getComputedStyle(next).position === 'static') {
       const n = next.getBoundingClientRect();
-      if (n.width && Math.min(box.bottom, n.bottom) - Math.max(box.top, n.top) > 4 && box.right > n.left + 2 && box.left < n.left) out.add(`${name()} over its neighbour`);
+      // What is really painted: text that ends in an ellipsis stops at its own box.
+      const right = getComputedStyle(el).overflowX === 'hidden' ? Math.min(box.right, el.getBoundingClientRect().right) : box.right;
+      if (n.width && Math.min(box.bottom, n.bottom) - Math.max(box.top, n.top) > 4 && right > n.left + 2 && box.left < n.left) out.add(`${name()} over its neighbour`);
     }
   }
   return [...out];

@@ -39,7 +39,12 @@ function load(names, read) {
 }
 const isCss = (f) => f.endsWith('.css');
 const baseNames = git('ls-tree', '--name-only', BASE, 'src/styles/').split('\n').filter(isCss).map((p) => p.split('/').pop());
-const nowNames = readdirSync(join(WEB, 'src/styles')).filter(isCss);
+// The theme gallery is a new part of the app: left out, as long as it styles nothing but itself (and the app while its bar is open).
+const GALLERY = 'theme-gallery.css';
+postcss.parse(readFileSync(join(WEB, 'src/styles', GALLERY), 'utf8')).walkRules((r) => {
+  for (const sel of r.selectors) if (!/^(:root\[data-theme-bar\]|\.(tg|tc|tb|ts|sr-status)(?![a-z]))/.test(sel)) throw new Error(`${GALLERY} styles something else: ${sel}`);
+});
+const nowNames = readdirSync(join(WEB, 'src/styles')).filter((f) => isCss(f) && f !== GALLERY);
 const base = load(baseNames, (n) => show(`src/styles/${n}`));
 const now = load(nowNames, (n) => readFileSync(join(WEB, 'src/styles', n), 'utf8'));
 // The file viewer's highlight.js theme became our own file.
