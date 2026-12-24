@@ -1,0 +1,104 @@
+/**
+ * Rules only compiled themes have (class theme-custom, on <html> or on a gallery
+ * card). The classic six never match them, so scripts/check-classic-css.mjs
+ * leaves this file out. Values come from themes/compile.ts; use this file only
+ * for what a variable in the normal stylesheets cannot say.
+ */
+.theme-custom { color-scheme: var(--scheme); }
+
+/* Controls do not inherit fonts by themselves. No weight, so any rule that names a font wins. */
+:where(.theme-custom) button,
+:where(.theme-custom) input,
+:where(.theme-custom) select,
+:where(.theme-custom) textarea { font-family: inherit; }
+
+/* Text on a fill, where the normal rule inherits or shares its colour */
+.theme-custom .sw-btn--primary { color: var(--on-accent); }
+.theme-custom .confirm-dialog-btn-primary { color: var(--on-accent); }
+.theme-custom .rv-header-badge--high { color: var(--on-status); }
+.theme-custom .count-number { background-image: var(--gradient-text); }
+
+/* Bubbles with a bar */
+.theme-custom .msg-bubble-user { box-shadow: var(--bubble-user-bar); }
+.theme-custom .msg-bubble-assistant { box-shadow: var(--bubble-agent-bar); }
+
+/* Whatever asks for a decision stands on a solid colour: no texture, glow or scene shows through. */
+.theme-custom .question-block:not(.trust-card),
+.theme-custom .msg-approval-prompt {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+.theme-custom .msg-approval-prompt .msg-options { max-width: none; }
+.theme-custom .plan-card {
+  background: linear-gradient(rgba(var(--panel-accent2-rgb), 0.1), rgba(var(--panel-accent2-rgb), 0.1)), var(--bg-secondary);
+}
+.theme-custom .waiting-banner-amber,
+.theme-custom .prompt-guard-new {
+  background: linear-gradient(rgba(var(--status-waiting-rgb), 0.14), rgba(var(--status-waiting-rgb), 0.14)), var(--bg-secondary);
+}
+.theme-custom .worker-card-question {
+  background: linear-gradient(rgba(var(--status-waiting-rgb), 0.06), rgba(var(--status-waiting-rgb), 0.06)), var(--bg-secondary);
+}
+.theme-custom .herald-action { background: linear-gradient(180deg, var(--panel-card), var(--herald-card-2)); }
+.theme-custom .herald-action--hard { background: linear-gradient(180deg, rgb(var(--herald-hard-from-rgb)), rgb(var(--herald-hard-to-rgb))); }
+
+/* Amber in a light theme: text has to be dark, but a dot or a badge must still be amber. */
+.theme-custom .stuck-banner__dot { background: var(--dot-waiting); }
+.theme-custom .herald-chip--blocked,
+.theme-custom .herald-chip--stuck { --chip: var(--dot-waiting); }
+.theme-custom .herald-chip--finished { --chip: var(--dot-done); }
+.theme-custom .herald-ref--blocked { --ref: var(--dot-waiting); }
+.theme-custom .herald-ref--finished { --ref: var(--dot-done); }
+.theme-custom .mission-needs-you__count,
+.theme-custom .needs-you-chip__count,
+.theme-custom .badge-connecting,
+.theme-custom .rv-header-badge--medium,
+.theme-custom .herald--attention .herald-chip__badge,
+.theme-custom .herald--attention .herald-brief__badge,
+.theme-custom .herald-launcher--attention .herald-launcher__badge { background: var(--fill-waiting); color: var(--on-fill-waiting); }
+
+/* A status the accent looks like also gets a shape: a ring around its dot, a thick edge on its button. */
+.theme-custom .status-dot-waiting,
+.theme-custom .mission-tile__dot--waiting { outline: var(--mark-waiting); outline-offset: 2px; }
+.theme-custom .status-dot-red,
+.theme-custom .mission-tile__dot--error,
+.theme-custom .mission-tile__dot--stuck { outline: var(--mark-error); outline-offset: 2px; }
+.theme-custom .status-dot-green,
+.theme-custom .mission-tile__dot--done { outline: var(--mark-running); outline-offset: 2px; }
+.theme-custom .msg-option-btn.reject { border-left: var(--edge-error); }
+.theme-custom .msg-option-btn.approve { border-left: var(--edge-running); }
+
+/* Dimmed text that would fall below the minimum */
+.theme-custom .msg-copy-btn { opacity: 1; }
+.theme-custom .recap-card-time,
+.theme-custom .hs-eyebrow,
+.theme-custom .hs-wake__phrase,
+.theme-custom .new-session-profile-agent,
+.theme-custom .herald-chip__headline,
+.theme-custom .file-viewer-line-num,
+.theme-custom .task-item-completed .task-item-subject,
+.theme-custom .dispatch-card-completed .dispatch-card-desc,
+.theme-custom .dispatch-card-dismiss,
+.theme-custom .local-command-marker { opacity: 1; }
+.theme-custom .mission-tile--inactive,
+.theme-custom .mission-quiet--inactive,
+.theme-custom .rv-turn--approved { opacity: 0.85; }
+
+/* Motion: the glow layer breathes instead of drifting. Still = 0s, set by the compiler. */
+.theme-custom[data-theme-motion='pulse'][data-flair='full'] body::before {
+  animation-name: theme-pulse;
+}
+@keyframes theme-pulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-custom[data-theme-motion][data-flair] body::before { animation: none; }
+}
+@media (forced-colors: active) {
+  .theme-custom body { background-image: none; }
+  .theme-custom[data-flair] body::before { content: none; }
+}

@@ -209,9 +209,16 @@ for (const [file, root] of now) {
   if (base.has(file)) continue;
   for (const [key, decls] of flatten(root)) if (key !== ':root') decls.forEach((x) => added(file, key, x));
 }
+function classicUses(text) {
+  return [...now].some(([f, root]) => !['theme-fonts.css', 'theme-custom.css'].includes(f) && root.toString().includes(text));
+}
 function customOnly(key) { return key.split(' { ').pop().split(',').every((s) => /\.theme-custom(?![\w-])/.test(s)); }
 function added(file, key, d) {
   if (customOnly(key)) return;
+  // Fonts and movements under names no classic rule uses.
+  if (file === 'theme-fonts.css' && key === '@font-face' && !classicUses('Companion ')) return;
+  const frames = file === 'theme-custom.css' && /^@keyframes (theme-[\w-]+) \{/.exec(key);
+  if (frames && !classicUses(frames[1])) return;
   const values = new Set(envs.map((e) => computed(d.prop, d.value, e.now)));
   const heading = d.prop === 'font-family' && key === 'h1, h2, h3' && [...values].every((v) => v === computed('font-family', bodyFont, envs[0].base));
   if (heading || [...values].every((v) => NO_OPS[d.prop]?.includes(v))) additions.add(`${file}: ${key} { ${d.prop}: ${d.value} }`);

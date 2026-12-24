@@ -8,6 +8,7 @@ import { applySafeAreaInsets, initKeyboardHeightListener } from './utils/platfor
 import { installExternalLinkHandler } from './utils/externalLinks';
 import './styles/variables.css';
 import './styles/theme-tokens.css';
+import './styles/theme-fonts.css';
 import './styles/global.css';
 import './styles/herald.css';
 import './styles/herald-setup.css';
@@ -19,6 +20,7 @@ import './styles/babysit.css';
 import './styles/mission.css';
 import './styles/flair-tokens.css';
 import './styles/flair.css';
+import './styles/theme-custom.css';
 import { startNativeBack } from './services/backStack';
 import { isOverlayWindow } from './services/overlayBridge';
 import { HeraldOverlayApp } from './components/herald/HeraldOverlayApp';

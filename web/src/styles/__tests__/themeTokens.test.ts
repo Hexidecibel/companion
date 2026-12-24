@@ -26,6 +26,7 @@ const CSS_ALLOWED: { reason: string; match: (file: string, d: Declaration) => bo
 /** Allowed in components, with the reason. */
 const CODE_ALLOWED: Record<string, string> = {
   'context/ThemeContext.tsx': 'the swatches of the theme picker show the other themes',
+  'themes/flairTokens.ts': 'the palettes of the classic six, and the source of flair-tokens.css',
   'utils/ansiParser.ts': 'the 256-colour cube and true colour are fixed by the program that prints them',
 };
 
@@ -92,7 +93,10 @@ describe('theme tokens', () => {
   });
 
   it('every variable used has a definition or a fallback', () => {
-    const defined = new Set(sheets.flatMap((f) => decls(f).filter((d) => d.prop.startsWith('--')).map((d) => d.prop)));
+    // Only compiled themes have these; compile.test.ts checks that the compiler sets them.
+    const compiled = ['--scheme', '--bubble-user-bar', '--bubble-agent-bar', '--mark-waiting', '--mark-error', '--mark-running',
+      '--edge-error', '--edge-running', '--fill-waiting', '--on-fill-waiting'];
+    const defined = new Set(sheets.flatMap((f) => decls(f).filter((d) => d.prop.startsWith('--')).map((d) => d.prop)).concat(compiled));
     const bad = sheets.flatMap((f) =>
       decls(f).flatMap((d) => [...d.value.matchAll(/var\((--[\w-]+)\s*\)/g)].filter((m) => !defined.has(m[1])).map(() => where(f, d))));
     // Never defined since long before the tokens; giving them a value would change the screen.
