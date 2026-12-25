@@ -24,3 +24,5 @@ projects
 !concierge/CLAUDE.md
 daemon/__tests__
 web/e2e
+# Imported by unit tests, which the web build type-checks.
+!web/e2e/theme-shots/samples.json
