@@ -4,7 +4,7 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 
 ---
 ## Item: Themes 2 (endless themes, animated showpieces, themes from a description)
-**Status:** planned (2026-12-24). Full plan, written to run unattended: `plans/themes-2.md`. Start: `/run-plan plans/themes-2.md` in away mode. Work happens on `feat/themes-2` in its own worktree; merge, daemon restart and release need the user.
+**Status:** done on `feat/themes-2` (2026-12-24), reviewed and fixed; not merged, not released. Plan: `plans/themes-2.md`, reference: `docs/themes.md`. Merge, daemon restart (only for themes from a description) and release need the user. Follow-ups are in `todo.md`.
 
 ---
 ## Item: Android back button exits the app

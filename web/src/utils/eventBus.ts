@@ -14,6 +14,10 @@ type EventMap = {
   'review-open': { serverId: string; sessionId: string };
   /** Open the setup wizard (Settings > Setup); no serverId = the first-run device flow. */
   'open-setup': { serverId?: string };
+  /** Themes: the gallery, or straight into flipping through themes on the whole app, or into making one. */
+  'open-themes': { shuffle?: boolean; make?: boolean };
+  /** Show the dashboard (a theme is tried on the real app, not on Settings). */
+  'go-dashboard': void;
 };
 
 type Handler<T> = T extends void ? () => void : (data: T) => void;

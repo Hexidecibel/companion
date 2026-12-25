@@ -3,7 +3,7 @@
 .pairing-body { display: flex; flex-direction: column; gap: 14px; }
 .pairing-section {
   display: flex; flex-direction: column; gap: 8px;
-  padding: 12px; border: 1px solid var(--border-color); border-radius: 10px;
+  padding: 12px; border: 1px solid var(--border-color); border-radius: var(--radius-lg);
   background: var(--bg-primary);
 }
 .pairing-section-head {
@@ -21,15 +21,15 @@
 .pairing-link-btn:disabled { color: var(--text-muted); cursor: default; }
 .pairing-advanced { align-self: flex-start; }
 .pairing-modal .btn-secondary, .devices-card .btn-secondary {
-  background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color);
-  border-radius: 8px; padding: 10px 14px; font-size: 14px; cursor: pointer;
+  background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--line-control);
+  border-radius: var(--radius-md); padding: 10px 14px; font-size: 14px; cursor: pointer;
 }
 .pairing-modal .btn-secondary:disabled { opacity: 0.5; cursor: default; }
 .pairing-wide-btn { width: 100%; }
 .pairing-paste, .pairing-address { display: flex; gap: 8px; }
 .pairing-paste input, .pairing-address input {
-  flex: 1; min-width: 0; padding: 10px 12px; border-radius: 8px;
-  border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary);
+  flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--radius-md);
+  border: 1px solid var(--line-control); background: var(--bg-secondary); color: var(--text-primary);
   font-size: 14px;
 }
 .pairing-address input[type="number"] { flex: 0 0 90px; }
@@ -37,7 +37,7 @@
 .pairing-nearby { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .pairing-nearby-item {
   width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left;
-  padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color);
+  padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--line-control);
   background: var(--bg-secondary); color: var(--text-primary); cursor: pointer;
 }
 .pairing-nearby-item:hover { border-color: var(--accent-blue); }
@@ -45,16 +45,16 @@
 .pairing-nearby-meta { grid-column: 1; color: var(--text-secondary); font-size: 12px; }
 .pairing-badge {
   grid-column: 2; grid-row: 1 / span 2; align-self: center;
-  font-size: 11px; padding: 2px 8px; border-radius: 999px;
-  background: rgba(34, 197, 94, 0.15); color: var(--accent-green);
+  font-size: 11px; padding: 2px 8px; border-radius: var(--radius-pill);
+  background: rgba(var(--status-done-rgb), 0.15); color: var(--accent-green);
 }
 .pairing-badge-muted { background: var(--bg-tertiary); color: var(--text-secondary); }
 .pairing-code { display: flex; flex-direction: column; gap: 12px; }
 .pairing-target { font-size: 15px; }
 .pairing-instructions { margin: 0; font-size: 15px; line-height: 1.45; }
 .pairing-code-input {
-  font-size: 28px; letter-spacing: 0.3em; text-align: center; font-family: monospace;
-  padding: 12px; border-radius: 10px; border: 1px solid var(--border-color);
+  font-size: 28px; letter-spacing: 0.3em; text-align: center; font-family: var(--font-mono-plain);
+  padding: 12px; border-radius: var(--radius-lg); border: 1px solid var(--line-control);
   background: var(--bg-primary); color: var(--text-primary);
 }
 .pairing-code-input:focus { outline: none; border-color: var(--accent-blue); }
@@ -71,20 +71,20 @@
 /* Approval prompt */
 .pair-approve-overlay {
   position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.55); padding: 16px;
+  background: rgba(var(--shade-rgb), 0.55); padding: 16px;
 }
 .pair-approve-card {
   width: 100%; max-width: 380px; background: var(--bg-secondary); border: 1px solid var(--border-color);
-  border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-2xl); padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-lg);
 }
 .pair-approve-title { font-size: 17px; font-weight: 600; }
 .pair-approve-code {
-  font-family: monospace; font-size: 30px; letter-spacing: 0.25em; text-align: center;
-  padding: 10px; border-radius: 10px; background: var(--bg-primary); color: var(--accent-amber);
+  font-family: var(--font-mono-plain); font-size: 30px; letter-spacing: 0.25em; text-align: center;
+  padding: 10px; border-radius: var(--radius-lg); background: var(--bg-primary); color: var(--accent-amber);
 }
 .pair-approve-actions { display: flex; gap: 8px; }
-.pair-approve-actions button { flex: 1; padding: 10px; border-radius: 8px; font-size: 15px; cursor: pointer; border: 1px solid var(--border-color); }
-.pair-approve-approve { background: var(--accent-green); color: var(--color-white); border-color: transparent !important; }
+.pair-approve-actions button { flex: 1; padding: 10px; border-radius: var(--radius-md); font-size: 15px; cursor: pointer; border: 1px solid var(--line-control); }
+.pair-approve-approve { background: var(--accent-green); color: var(--on-status); border-color: transparent !important; }
 .pair-approve-deny { background: var(--bg-tertiary); color: var(--text-primary); }
 .pair-approve-later { background: none; color: var(--text-secondary); }
 
@@ -92,7 +92,7 @@
 .devices-card { display: flex; flex-direction: column; gap: 10px; }
 .devices-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .devices-row {
-  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md);
   background: var(--bg-primary); border: 1px solid var(--border-color);
 }
 .devices-row-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -100,10 +100,10 @@
 .devices-row-meta { font-size: 12px; color: var(--text-secondary); }
 .devices-this { font-size: 11px; color: var(--accent-blue-light); margin-left: 6px; font-weight: 500; }
 .devices-row input {
-  flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-color);
+  flex: 1; min-width: 0; padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--line-control);
   background: var(--bg-secondary); color: var(--text-primary);
 }
 .devices-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.devices-qr img { width: 220px; height: 220px; border-radius: 10px; background: #fff; padding: 8px; }
+.devices-qr img { width: 220px; height: 220px; border-radius: var(--radius-lg); background: #fff; padding: 8px; }
 .devices-qr-link { font-size: 11px; word-break: break-all; color: var(--text-secondary); user-select: all; }
 .devices-actions { display: flex; flex-wrap: wrap; gap: 8px; }

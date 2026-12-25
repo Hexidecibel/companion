@@ -58,7 +58,7 @@ const ConnectionContext = createContext<ConnectionContextValue | null>(null);
 
 export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [servers, setServers] = useState<Server[]>([]);
-  const [snapshots, setSnapshots] = useState<ConnectionSnapshot[]>([]);
+  const [snapshots, setSnapshots] = useState<ConnectionSnapshot[]>(() => connectionManager.getSnapshots());
 
   // Load servers from storage on mount, auto-detect local server from URL hash
   useEffect(() => {

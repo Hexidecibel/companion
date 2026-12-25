@@ -56,13 +56,13 @@ export function ScrollDebugPanel({ sessionId, onClose }: ScrollDebugPanelProps) 
     zIndex: 10000,
     width: 360,
     maxHeight: '70vh',
-    background: '#111827',
-    border: '1px solid #374151',
-    borderRadius: 6,
-    color: '#f3f4f6',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    background: 'var(--panel-bg)',
+    border: '1px solid var(--panel-border)',
+    borderRadius: 'var(--radius-sm)',
+    color: 'var(--panel-text)',
+    fontFamily: 'var(--font-mono-badge)',
     fontSize: 11,
-    boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+    boxShadow: '0 4px 16px rgba(var(--shade-rgb), 0.5)',
     display: 'flex',
     flexDirection: 'column',
     overflow: 'hidden',
@@ -70,8 +70,8 @@ export function ScrollDebugPanel({ sessionId, onClose }: ScrollDebugPanelProps) 
 
   const headerStyle: React.CSSProperties = {
     padding: '6px 8px',
-    background: '#1f2937',
-    borderBottom: '1px solid #374151',
+    background: 'var(--panel-card)',
+    borderBottom: '1px solid var(--panel-border)',
     display: 'flex',
     gap: 6,
     alignItems: 'center',
@@ -79,11 +79,11 @@ export function ScrollDebugPanel({ sessionId, onClose }: ScrollDebugPanelProps) 
   };
 
   const btnStyle: React.CSSProperties = {
-    background: '#1f2937',
-    border: '1px solid #374151',
-    color: '#f3f4f6',
+    background: 'var(--panel-card)',
+    border: '1px solid var(--panel-border)',
+    color: 'var(--panel-text)',
     padding: '3px 7px',
-    borderRadius: 3,
+    borderRadius: 'var(--radius-xs-in)',
     fontSize: 10,
     cursor: 'pointer',
     fontFamily: 'inherit',
@@ -91,20 +91,20 @@ export function ScrollDebugPanel({ sessionId, onClose }: ScrollDebugPanelProps) 
 
   const accentBtnStyle: React.CSSProperties = {
     ...btnStyle,
-    background: enabled ? '#3b82f6' : '#1f2937',
-    borderColor: enabled ? '#3b82f6' : '#374151',
+    background: enabled ? 'var(--panel-accent)' : 'var(--panel-card)',
+    borderColor: enabled ? 'var(--panel-accent)' : 'var(--panel-border)',
   };
 
   const tailContainerStyle: React.CSSProperties = {
     flex: 1,
     overflowY: 'auto',
     padding: '6px 8px',
-    background: '#111827',
+    background: 'var(--panel-bg)',
   };
 
   const rowStyle: React.CSSProperties = {
     padding: '2px 0',
-    borderBottom: '1px solid #1f2937',
+    borderBottom: '1px solid var(--panel-card)',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -113,7 +113,7 @@ export function ScrollDebugPanel({ sessionId, onClose }: ScrollDebugPanelProps) 
   return (
     <div style={containerStyle}>
       <div style={headerStyle}>
-        <span style={{ fontSize: 11, color: '#9ca3af' }}>scroll-debug</span>
+        <span style={{ fontSize: 11, color: 'var(--panel-text-2)' }}>scroll-debug</span>
         <div style={{ display: 'flex', gap: 4 }}>
           <button style={accentBtnStyle} onClick={handleToggle} title="Toggle recording">
             {enabled ? 'ON' : 'OFF'}
@@ -125,24 +125,24 @@ export function ScrollDebugPanel({ sessionId, onClose }: ScrollDebugPanelProps) 
           )}
         </div>
       </div>
-      <div style={{ padding: '4px 8px', fontSize: 10, color: '#9ca3af', borderBottom: '1px solid #374151' }}>
+      <div style={{ padding: '4px 8px', fontSize: 10, color: 'var(--panel-text-2)', borderBottom: '1px solid var(--panel-border)' }}>
         sid={sessionId ? sessionId.slice(0, 8) : 'none'} | events={tail.length}
       </div>
       <div style={tailContainerStyle}>
         {tail.length === 0 ? (
-          <div style={{ color: '#9ca3af', fontStyle: 'italic' }}>
+          <div style={{ color: 'var(--panel-text-2)', fontStyle: 'italic' }}>
             {enabled ? 'No events yet...' : 'Recording disabled. Click ON to start.'}
           </div>
         ) : (
           tail.map((ev, i) => (
             <div key={`${ev.timestamp}-${i}`} style={rowStyle}>
-              <span style={{ color: '#9ca3af' }}>{Math.floor(ev.timestamp)}</span>
+              <span style={{ color: 'var(--panel-text-2)' }}>{Math.floor(ev.timestamp)}</span>
               {' '}
-              <span style={{ color: '#3b82f6' }}>{ev.type}</span>
+              <span style={{ color: 'var(--panel-accent)' }}>{ev.type}</span>
               {' '}
-              <span style={{ color: '#10b981' }}>{ev.source}</span>
+              <span style={{ color: 'var(--status-running)' }}>{ev.source}</span>
               {' '}
-              <span style={{ color: '#f3f4f6' }}>
+              <span style={{ color: 'var(--panel-text)' }}>
                 t={ev.scrollTop} h={ev.scrollHeight} c={ev.clientHeight} n={ev.messageCount}
                 {ev.prevMessageCount !== undefined ? ` p=${ev.prevMessageCount}` : ''}
                 {ev.rAFCount !== undefined ? ` raf=${ev.rAFCount}` : ''}

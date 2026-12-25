@@ -550,7 +550,7 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
                 <div style={{ textAlign: 'center', padding: 32 }}><div className="spinner" style={{ margin: '0 auto' }} /></div>
               ) : (
                 <>
-                  <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', marginBottom: 12 }}>
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontFamily: 'inherit', marginBottom: 12 }}>
                     {previewPath}
                   </div>
                   {previewFiles.length > 0 && (
@@ -612,7 +612,7 @@ export function NewProjectModal({ serverId, onClose, onComplete }: NewProjectMod
                     <button className="btn-primary" onClick={handleOpenSession}>
                       Open Session
                     </button>
-                    <button className="wizard-footer btn-secondary" onClick={onClose} style={{ background: 'none', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', padding: '8px 16px', borderRadius: 6, cursor: 'pointer', fontSize: 13 }}>
+                    <button className="wizard-footer btn-secondary" onClick={onClose} style={{ background: 'none', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', padding: '8px 16px', borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: 13 }}>
                       Close
                     </button>
                   </>

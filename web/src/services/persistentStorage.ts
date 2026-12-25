@@ -1,4 +1,5 @@
 import { isTauri } from '../utils/platform';
+import { THEME_CACHE_KEY } from './storageKeys';
 
 let tauriStore: any = null;
 let storeLoaded = false;
@@ -18,7 +19,8 @@ export async function initStorage(): Promise<void> {
     // Restore Tauri store data to localStorage (survives WebView data clears)
     const keys: string[] = await tauriStore.keys();
     for (const key of keys) {
-      if (key === '_store_init') continue;
+      // The theme cache belongs to this app version: an old copy must not overwrite it.
+      if (key === '_store_init' || key === THEME_CACHE_KEY) continue;
       const value = await tauriStore.get(key);
       if (value !== null && value !== undefined) {
         localStorage.setItem(key, String(value));
@@ -29,7 +31,7 @@ export async function initStorage(): Promise<void> {
     if (keys.length === 0 && localStorage.length > 0) {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key) {
+        if (key && key !== THEME_CACHE_KEY) {
           await tauriStore.set(key, localStorage.getItem(key));
         }
       }

@@ -104,6 +104,9 @@ const facts = (over: Partial<SubagentFacts> = {}): SubagentFacts => ({
   ...over,
 });
 
+// One moment for all: made a millisecond apart, two of them would swap places in the inbox.
+const NOW = Date.now();
+
 const alert = (over: Partial<SubagentAlert> = {}): SubagentAlert => ({
   key: 'g|conv-1||a1',
   kind: 'group_done',
@@ -115,7 +118,7 @@ const alert = (over: Partial<SubagentAlert> = {}): SubagentAlert => ({
   names: ['Bob', 'Ann'],
   total: 5,
   failed: 1,
-  at: Date.now(),
+  at: NOW,
   ...over,
 });
 

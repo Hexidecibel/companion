@@ -1,0 +1,300 @@
+/**
+ * Theme tokens: everything a theme may change beyond the ~30 colours in
+ * variables.css. The defaults are the exact values the six classic themes
+ * always had, and those themes override none of them: a different look sets
+ * them from its own block.
+ *
+ * X-rgb is the same colour as X as bare channels, for rgba(var(--X-rgb), a):
+ * set both together. Written-out colours elsewhere fail themeTokens.test.ts.
+ */
+:root {
+  /* Fonts. The eight mono stacks differ only in their fallbacks: a theme sets them all. */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif;
+  --font-heading: var(--font-ui);
+  --font-mono: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+  --font-mono-plain: monospace;
+  --font-mono-code: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+  --font-mono-term: 'Menlo', 'Monaco', 'Courier New', monospace;
+  --font-mono-ui: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono-badge: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono-herald: 'SF Mono', 'JetBrains Mono', 'Cascadia Code', Menlo, monospace;
+  --font-mono-panel: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  /* Corners. X-in is the size between two steps (X minus 1px). 50% circles stay circles. */
+  --radius-2xs: 2px;
+  --radius-xs-in: 3px;
+  --radius-xs: 4px;
+  --radius-sm-in: 5px;
+  --radius-sm: 6px;
+  --radius-md-in: 7px;
+  --radius-md: 8px;
+  --radius-lg-in: 9px;
+  --radius-lg: 10px;
+  --radius-xl-in: 11px;
+  --radius-xl: 12px;
+  --radius-2xl-in: 13px;
+  --radius-2xl: 14px;
+  --radius-3xl-in: 15px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --radius-5xl: 20px;
+  --radius-6xl: 22px;
+  --radius-7xl: 32px;
+  --radius-pill: 999px;
+
+  /* Page texture (body background image, under everything) */
+  --texture-image: none;
+  --texture-size: auto;
+
+  /* Chat bubbles */
+  --bubble-radius: 12px;
+  --bubble-tail: 4px;
+  --bubble-user-bg: var(--gradient-button);
+  --bubble-user-border: none;
+  --bubble-user-text: #ffffff;
+  --bubble-user-rgb: 255, 255, 255;
+  --bubble-agent-bg: var(--bg-secondary);
+  --bubble-agent-border: 1px solid var(--border-color);
+
+  /* Cards in the list, settings and overview (--card-bg and --card-border are taken: flair.css sets them per row) */
+  --card-fill: var(--bg-secondary);
+  --card-line: var(--border-color);
+  --card-shadow: none;
+
+  /* Accent as a fill under --on-accent (accent-blue itself is also text), and the edges of inputs and buttons */
+  --accent-fill: var(--accent-blue);
+  --accent-fill-hover: var(--accent-blue-hover);
+  --line-control: var(--border-color);
+  --panel-line-control: var(--panel-border);
+
+  /* Text on a coloured fill */
+  --on-accent: #ffffff;
+  --on-status: #ffffff;
+  --on-waiting: #111827;
+  --on-waiting-badge: #000000;
+  --on-waiting-review: #1f1300;
+  /* The inverted (light) main button */
+  --invert-bg: #f3f4f6;
+  --invert-bg-hover: #ffffff;
+  --invert-text: #111827;
+
+  /* Status: waiting is amber, error red, running green in every theme. done = the green of finished work. */
+  --status-waiting: #f59e0b;
+  --status-waiting-rgb: 245, 158, 11;
+  --status-waiting-bright: #fbbf24;
+  --status-waiting-text: #fcd34d;
+  --status-waiting-text-rgb: 252, 211, 77;
+  --status-waiting-soft: #fde68a;
+  --status-waiting-pale: #fef3c7;
+  --status-waiting-deep: #d97706;
+  --status-waiting-bg: #2a2111;
+  --status-error: #ef4444;
+  --status-error-rgb: 239, 68, 68;
+  --status-error-bright: #f87171;
+  --status-error-text: #fca5a5;
+  --status-error-text-rgb: 252, 165, 165;
+  --status-error-soft: #fecaca;
+  --status-error-pale: #fee2e2;
+  --status-error-hover: #dc2626;
+  --status-error-deep: #b91c1c;
+  --status-running: #10b981;
+  --status-running-rgb: 16, 185, 129;
+  --status-running-bright: #34d399;
+  --status-running-text: #6ee7b7;
+  --status-running-soft: #a7f3d0;
+  --status-running-pale: #d1fae5;
+  --status-done-rgb: 34, 197, 94;
+  /* Dots: bright in a light theme too, where the text colours are dark */
+  --dot-waiting: var(--accent-amber);
+  --dot-error: var(--accent-red);
+  --dot-done: var(--accent-green);
+
+  /* Overlays: overlay lightens a surface (hover), gleam is a highlight on something shiny, shade is shadows and backdrops */
+  --overlay-rgb: 255, 255, 255;
+  --gleam-rgb: 255, 255, 255;
+  --shade: #000000;
+  --shade-rgb: 0, 0, 0;
+  --scrim-rgb: 3, 7, 18;
+  --muted-rgb: 100, 116, 139;
+  --search-hit-rgb: 250, 204, 21;
+
+  /* Panels: Herald, Review, setup, stuck, agents, overview. The classic themes do not change them. */
+  --panel-bg-deep: #0b1220;
+  --panel-bg-deep-rgb: 11, 18, 32;
+  --panel-bg: #111827;
+  --panel-bg-rgb: 17, 24, 39;
+  --panel-card: #1f2937;
+  --panel-card-rgb: 31, 41, 55;
+  --panel-hover: #263244;
+  --panel-border: #374151;
+  --panel-border-rgb: 55, 65, 81;
+  --panel-border-strong: #4b5563;
+  --panel-border-strong-rgb: 75, 85, 99;
+  --panel-press: var(--panel-border-strong);
+  --panel-text-3: #6b7280;
+  --panel-text-3-rgb: 107, 114, 128;
+  --panel-text-2: #9ca3af;
+  --panel-text-2-rgb: 156, 163, 175;
+  --panel-text-body: #d1d5db;
+  --panel-text-soft: #e5e7eb;
+  --panel-text: #f3f4f6;
+  --panel-text-strong: #f9fafb;
+  --panel-text-max: #ffffff;
+
+  /* Panel accent (also the blue tints outside the panels), its second and third colour, and the spark */
+  --panel-accent: #3b82f6;
+  --panel-accent-rgb: 59, 130, 246;
+  --panel-accent-hover: #2563eb;
+  --panel-accent-ink: var(--panel-accent);
+  --panel-on-accent: var(--panel-text);
+  --panel-accent-light: #60a5fa;
+  --panel-accent-light-rgb: 96, 165, 250;
+  --panel-accent-text: #93c5fd;
+  --panel-accent-text-rgb: 147, 197, 253;
+  --panel-accent-soft: #bfdbfe;
+  --panel-accent-pale: #dbeafe;
+  --panel-accent-wash: #172033;
+  --panel-accent2: #8b5cf6;
+  --panel-accent2-rgb: 139, 92, 246;
+  --panel-accent2-light: #a78bfa;
+  --panel-accent2-light-rgb: 167, 139, 250;
+  --panel-accent2-text: #c4b5fd;
+  --panel-accent2-text-rgb: 196, 181, 253;
+  --panel-accent3: #6366f1;
+  --panel-accent3-rgb: 99, 102, 241;
+  --panel-accent3-hover: #4f46e5;
+  --panel-spark: #22d3ee;
+  --panel-spark-rgb: 34, 211, 238;
+  --panel-spark-text: #67e8f9;
+
+  /* Terminal view */
+  --term-bg: #0d1117;
+  --term-bar: #161b22;
+  --term-btn: #21262d;
+  --term-border: #30363d;
+  --term-text-3: #484f58;
+  --term-text-2: #8b949e;
+  --term-text: #c9d1d9;
+  --term-link: #58a6ff;
+  --term-link-rgb: 88, 166, 255;
+  /* The terminal may be dark in a light theme, so it has its own state colours */
+  --term-hint: var(--term-text-3);
+  --term-waiting: var(--accent-amber);
+  --term-error: var(--accent-red);
+  --term-running: var(--accent-green);
+  --ansi-0: #484f58;
+  --ansi-1: #ff7b72;
+  --ansi-2: #3fb950;
+  --ansi-3: #d29922;
+  --ansi-4: #58a6ff;
+  --ansi-5: #bc8cff;
+  --ansi-6: #39d2d2;
+  --ansi-7: #c9d1d9;
+  --ansi-8: #6e7681;
+  --ansi-9: #ffa198;
+  --ansi-10: #56d364;
+  --ansi-11: #e3b341;
+  --ansi-12: #79c0ff;
+  --ansi-13: #d2a8ff;
+  --ansi-14: #56d4dd;
+  --ansi-15: #f0f6fc;
+
+  /* Code in the file viewer (code.css). Review has its own set below (--rv-code-*). */
+  --code-text: #c9d1d9;
+  --code-bg: #0d1117;
+  --code-keyword: #ff7b72;
+  --code-title: #d2a8ff;
+  --code-constant: #79c0ff;
+  --code-string: #a5d6ff;
+  --code-builtin: #ffa657;
+  --code-comment: #8b949e;
+  --code-tag: #7ee787;
+  --code-section: #1f6feb;
+  --code-bullet: #f2cc60;
+  --code-add: #aff5b4;
+  --code-add-bg: #033a16;
+  --code-del: #ffdcd7;
+  --code-del-bg: #67060c;
+
+  /* Review drawer and its syntax colours */
+  --rv-tone-card: #18212f;
+  --rv-tone-head: #151e2d;
+  --rv-tone-live: #0d1422;
+  --rv-tone-toast: #1b2433;
+  --rv-tone-chip: #2b3647;
+  --rv-tone-skeleton: #243041;
+  --rv-tone-skeleton-light: #2d3a4e;
+  --rv-tone-pill: #1e3a5f;
+  --rv-tone-chip-text: #cbd5e1;
+  --rv-tone-range: #7f92b0;
+  --rv-tone-num: var(--panel-border-strong);
+  --rv-tone-hunk: #93a4bd;
+  --rv-tone-hunk-focus: #c7d7f0;
+  --rv-tone-add-num: #3f7f68;
+  --rv-tone-del-num: #8a4a4a;
+  --rv-tone-orange: #fdba74;
+  --rv-code-keyword: #c4a5f5;
+  --rv-code-string: #a5d6a7;
+  --rv-code-number: #f9c784;
+  --rv-code-title: #8ec5ff;
+  --rv-code-type: #7dd3c0;
+  --rv-code-attr: #e5c07b;
+  --rv-code-tag: #f497a8;
+
+  /* Setup wizard */
+  --setup-bg: #0b1120;
+  --setup-bg-rgb: 11, 17, 32;
+  --setup-card-2: #172033;
+  --setup-card-2-rgb: 23, 32, 51;
+  --setup-hover: #151e2e;
+  --setup-code: #c7d2fe;
+
+  /* Herald: its own surfaces, and the hues of its states (busy, speaking, listening, red card) */
+  --herald-card-2: #182131;
+  --herald-card-2-rgb: 24, 33, 49;
+  --herald-hover: #273244;
+  --herald-setup-card: #131c2e;
+  --herald-mic: #1e3a8a;
+  --herald-mic-rgb: 30, 58, 138;
+  --herald-mic-live: #0e7490;
+  --herald-mic-live-text: #ecfeff;
+  --herald-heard-text: #ecfdf5;
+  --herald-busy: #818cf8;
+  --herald-busy-rgb: 129, 140, 248;
+  --herald-busy-text: #a5b4fc;
+  --herald-busy-text-rgb: 165, 180, 252;
+  --herald-speak: #2dd4bf;
+  --herald-speak-rgb: 45, 212, 191;
+  --herald-speak-text: #5eead4;
+  --herald-speak-text-rgb: 94, 234, 212;
+  --herald-speak-soft: #99f6e4;
+  --herald-speak-pale: #ccfbf1;
+  --herald-speak-pale-rgb: 204, 251, 241;
+  --herald-speak-max: #f0fdfa;
+  --herald-speak-deep: #0f766e;
+  --herald-speak-deep-rgb: 15, 118, 110;
+  --herald-speak-mid: #0d9488;
+  --herald-speak-from-rgb: 20, 83, 45;
+  --herald-listen: #c084fc;
+  --herald-listen-rgb: 192, 132, 252;
+  --herald-listen-bright: #e879f9;
+  --herald-listen-bright-rgb: 232, 121, 249;
+  --herald-listen-text: #f0abfc;
+  --herald-listen-soft: #f5d0fe;
+  --herald-listen-pale: #fae8ff;
+  --herald-listen-from-rgb: 88, 28, 135;
+  --herald-listen-to-rgb: 131, 24, 67;
+  --herald-mic-from: #a855f7;
+  --herald-mic-to: #db2777;
+  --herald-mic-glow-rgb: 217, 70, 239;
+  --herald-listen-error-rgb: 120, 53, 15;
+  --herald-orb-listen: #7c3aed;
+  --herald-orb-followup: #6d28d9;
+  --herald-orb-speak: #38bdf8;
+  --herald-orb-waiting: #fb923c;
+  --herald-hard-from-rgb: 60, 22, 30;
+  --herald-hard-to-rgb: 33, 24, 34;
+  --herald-hard-text: #e5c7c7;
+  --herald-hold-text: var(--on-status);
+  --herald-hold-fill: var(--status-error);
+}

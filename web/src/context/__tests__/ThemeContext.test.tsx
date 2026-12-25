@@ -1,17 +1,22 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 
 vi.mock('../../services/persistentStorage', () => ({
   syncToStore: vi.fn(),
+  removeFromStore: vi.fn(),
 }));
 
-import { syncToStore } from '../../services/persistentStorage';
+import { removeFromStore, syncToStore } from '../../services/persistentStorage';
+import samples from '../../../e2e/theme-shots/samples.json';
+import * as compiler from '../../themes/apply';
+import type { ThemeSpec } from '../../themes/spec';
 import {
   ThemeProvider,
   useTheme,
   THEME_PRESETS,
   DEFAULT_FLAIR,
   loadFlair,
+  loadTheme,
   type FlairLevel,
   type ThemeId,
 } from '../ThemeContext';
@@ -112,5 +117,156 @@ describe('ThemeContext themes', () => {
     localStorage.setItem('companion_theme', 'neon');
     mount();
     expect(screen.getAllByTestId('theme').slice(-1)[0]?.textContent).toBe('midnight');
+  });
+});
+
+describe('ThemeContext compiled themes', () => {
+  const [phosphor, paper, neon] = samples as ThemeSpec[];
+  const bg = () => root().style.getPropertyValue('--bg-primary');
+  const left = () => Array.from({ length: root().style.length }, (_, i) => root().style.item(i)).filter((n) => n.startsWith('--'));
+  const midnight = () => {
+    expect(root().className).toBe('');
+    expect(left()).toEqual([]);
+    expect(root().dataset.themeMotion).toBeUndefined();
+  };
+  const store = (id: string, spec: unknown) => {
+    localStorage.setItem('companion_theme', id);
+    localStorage.setItem('companion_theme_spec', typeof spec === 'string' ? spec : JSON.stringify(spec));
+  };
+  const settle = () => act(async () => { await compiler.loadCompiler(); await Promise.resolve(); });
+
+  beforeEach(() => {
+    localStorage.clear();
+    root().removeAttribute('style');
+    root().className = '';
+    delete root().dataset.themeMotion;
+    vi.mocked(syncToStore).mockClear();
+    vi.mocked(removeFromStore).mockClear();
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('setCustomTheme shows, saves and syncs; the cache is saved but not synced', async () => {
+    mount();
+    act(() => api.setTheme('ocean'));
+    await act(async () => { expect(await api.setCustomTheme(phosphor)).toBe(true); });
+    expect(root().className).toBe('theme-custom');
+    expect(bg()).toBe(phosphor.colors.bg);
+    expect(api.theme).toBe(phosphor.id);
+    expect(api.custom).toEqual(phosphor);
+    expect(loadTheme()).toEqual({ theme: phosphor.id, custom: phosphor });
+    expect(syncToStore).toHaveBeenCalledWith('companion_theme', phosphor.id);
+    expect(syncToStore).toHaveBeenCalledWith('companion_theme_spec', JSON.stringify(phosphor));
+    expect(JSON.parse(localStorage.getItem('companion_theme_cache')!).id).toBe(phosphor.id);
+    expect(syncToStore).not.toHaveBeenCalledWith('companion_theme_cache', expect.anything());
+  });
+
+  it('a classic theme afterwards removes every trace', async () => {
+    mount();
+    await act(async () => { await api.setCustomTheme(neon); });
+    act(() => api.setTheme('midnight'));
+    midnight();
+    expect(api.custom).toBeNull();
+    expect(localStorage.getItem('companion_theme_spec')).toBeNull();
+    expect(localStorage.getItem('companion_theme_cache')).toBeNull();
+    expect(removeFromStore).toHaveBeenCalledWith('companion_theme_spec');
+  });
+
+  it('comes back after a restart, and makes a lost cache again', async () => {
+    store(paper.id, paper);
+    mount();
+    expect(api.theme).toBe(paper.id);
+    await settle();
+    expect(bg()).toBe(paper.colors.bg);
+    expect(localStorage.getItem('companion_theme_cache')).not.toBeNull();
+  });
+
+  it.each([
+    ['damaged JSON', phosphor.id, '{'],
+    ['an invalid spec', phosphor.id, { ...phosphor, mode: 'x' }],
+    ['the spec of another theme', phosphor.id, paper],
+    ['no spec', phosphor.id, 'null'],
+    ['a spec with a classic id', 'ocean2', { ...phosphor, id: 'ocean' }],
+  ])('%s is Midnight', async (_, id, spec) => {
+    store(id, spec);
+    mount();
+    await settle();
+    expect(api.theme).toBe('midnight');
+    midnight();
+  });
+
+  it('refuses an invalid theme and changes nothing', async () => {
+    mount();
+    await act(async () => { await api.setCustomTheme(phosphor); });
+    const before = root().getAttribute('style');
+    await act(async () => { expect(await api.setCustomTheme({ ...neon, font: 'comic' })).toBe(false); });
+    await act(async () => { expect(await api.previewTheme('x')).toBe(false); });
+    expect(root().getAttribute('style')).toBe(before);
+    expect(api.theme).toBe(phosphor.id);
+  });
+
+  it('a preview is not saved, and null goes back to the saved theme', async () => {
+    mount();
+    act(() => api.setTheme('rose'));
+    await act(async () => { await api.previewTheme(neon); });
+    expect(bg()).toBe(neon.colors.bg);
+    expect(root().className).toBe('theme-custom');
+    expect(localStorage.getItem('companion_theme')).toBe('rose');
+    expect(localStorage.getItem('companion_theme_cache')).toBeNull();
+    await act(async () => { await api.previewTheme(null); });
+    expect(root().className).toBe('theme-rose');
+    expect(left()).toEqual([]);
+
+    await act(async () => { await api.setCustomTheme(phosphor); });
+    await act(async () => { await api.previewTheme(neon); });
+    expect(JSON.parse(localStorage.getItem('companion_theme_cache')!).id).toBe(phosphor.id);
+    await act(async () => { await api.previewTheme(null); });
+    expect(bg()).toBe(phosphor.colors.bg);
+  });
+
+  it('the last choice wins, however the loading goes', async () => {
+    mount();
+    await act(async () => {
+      const slow = api.setCustomTheme(neon);
+      api.setTheme('forest');
+      expect(await slow).toBe(false);
+    });
+    expect(root().className).toBe('theme-forest');
+    expect(left()).toEqual([]);
+    expect(api.theme).toBe('forest');
+    expect(localStorage.getItem('companion_theme')).toBe('forest');
+
+    await act(async () => { await Promise.all([api.setCustomTheme(neon), api.setCustomTheme(paper)]); });
+    expect(bg()).toBe(paper.colors.bg);
+    expect(api.theme).toBe(paper.id);
+  });
+
+  it('a change of Flair changes the variables with it', async () => {
+    mount();
+    await act(async () => { await api.setCustomTheme(neon); });
+    expect(left().some((n) => n.startsWith('--flair-'))).toBe(true);
+    act(() => api.setFlair('off'));
+    await settle();
+    expect(left().some((n) => n.startsWith('--flair-'))).toBe(false);
+    expect(bg()).toBe(neon.colors.bg);
+  });
+
+  it('if the compiler cannot be loaded, nothing changes and nothing is saved', async () => {
+    vi.spyOn(compiler, 'loadCompiler').mockRejectedValue(new Error('offline'));
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    mount();
+    await act(async () => { expect(await api.setCustomTheme(neon)).toBe(false); });
+    midnight();
+    expect(api.theme).toBe('midnight');
+    expect(localStorage.getItem('companion_theme_spec')).toBeNull();
+  });
+
+  it('a stored theme survives a start without the compiler', async () => {
+    vi.spyOn(compiler, 'loadCompiler').mockRejectedValue(new Error('offline'));
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    store(neon.id, neon);
+    mount();
+    await act(async () => { await Promise.resolve(); });
+    midnight();
+    expect(loadTheme().theme).toBe(neon.id);
   });
 });

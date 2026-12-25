@@ -822,3 +822,13 @@ Local release pipeline: bin/release builds all platforms on hexi + Mac mini, off
 - Publishes TestFlight, then the desktop feed (all platforms or none), the APK and `ios.json`; `--dry-run` builds and verifies without publishing, `--only` picks targets, `--secrets` shows where each secret comes from (env, local file, Infisical)
 - Windows still comes from a `release.yml` `windows_only` workflow_dispatch run (`--windows-run <id>`) until the cargo-xwin cross build is tested on a real PC
 - `release.yml` calls the same stage scripts (`bin/release.d/`) and stays as the manual fallback; iOS CFBundleVersion is now the commit count
+
+## Themes 2 (2026-12-24, not released yet)
+Themes as data, on top of the six classic ones, which look exactly as before. See `docs/themes.md`.
+
+- **Gallery** (Settings > Theme > All themes): tap a theme to try it on the whole app; only Keep saves it, Back or a reload brings the old one back
+- **Eight hand-made themes**: Phosphor, Blueprint, Synthwave, Noir, Nebula, Contour, Paper, Daylight
+- **Six showpieces with a moving background**: Event Horizon, Liquid Chrome, Neon Rain, Borealis, Deep Sea, Holo Foil; still with reduced motion, Flair off, or without a graphics chip
+- **Endless**: new themes for as long as you scroll, with filters, shuffle and "more like this"; "New look every day" (off by default) never changes anything while a question is open
+- **Make a theme** from a description (Herald's AI provider, 20 an hour, within Herald's budget) or a pasted code; Darker, Calmer, Wilder and codes to share work offline
+- Text stays readable, and Yes, Always and No look different, in every theme, tested over thousands of random ones

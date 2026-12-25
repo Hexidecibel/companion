@@ -1,0 +1,20 @@
+[
+  { "v": 1, "id": "s-phosphor", "name": "Sample phosphor", "description": "Green terminal", "mode": "dark",
+    "colors": { "bg": "#04120a", "surface": "#0a1f13", "text": "#c9f7d6", "accent": "#3ddc7a", "accent2": "#9be15d", "spark": "#f0ffb0" },
+    "corners": "sharp", "font": "mono", "texture": "scanlines", "textureStrength": 2, "surfaceStyle": "outlined", "bubbles": "outlined", "motion": "still" },
+  { "v": 1, "id": "s-paper", "name": "Sample paper", "description": "Printed page", "mode": "light",
+    "colors": { "bg": "#f6f0e2", "surface": "#fffaf0", "text": "#2b2118", "accent": "#a63d2f", "accent2": "#2f5d62", "spark": "#c98b2b" },
+    "corners": "soft", "font": "serif", "texture": "grain", "textureStrength": 2, "seed": 7, "surfaceStyle": "flat", "bubbles": "bar", "motion": "still" },
+  { "v": 1, "id": "s-neon", "name": "Sample neon", "description": "Magenta and cyan", "mode": "dark",
+    "colors": { "bg": "#150a2e", "surface": "#221043", "text": "#f7eaff", "accent": "#ff3ea5", "accent2": "#7b5cff", "spark": "#27e8f5" },
+    "corners": "round", "font": "grotesk", "texture": "waves", "textureStrength": 3, "seed": 3, "surfaceStyle": "raised", "bubbles": "filled", "motion": "pulse" },
+  { "v": 1, "id": "s-noir", "name": "Sample noir", "description": "Black, white, red", "mode": "dark",
+    "colors": { "bg": "#0b0b0b", "surface": "#171717", "text": "#f4f4f4", "accent": "#e02b3c", "accent2": "#b8b8b8", "spark": "#ffffff" },
+    "corners": "sharp", "font": "grotesk", "texture": "halftone", "textureStrength": 2, "seed": 11, "surfaceStyle": "flat", "bubbles": "filled", "motion": "still" },
+  { "v": 1, "id": "s-day", "name": "Sample daylight", "description": "Clean and bright", "mode": "light",
+    "colors": { "bg": "#f3f6fb", "surface": "#ffffff", "text": "#172033", "accent": "#2563eb", "accent2": "#0d9488", "spark": "#f97316" },
+    "corners": "round", "font": "rounded", "texture": "none", "textureStrength": 0, "surfaceStyle": "raised", "bubbles": "filled", "motion": "drift" },
+  { "v": 1, "id": "s-contour", "name": "Sample contour", "description": "Outdoor map", "mode": "dark",
+    "colors": { "bg": "#1b1f16", "surface": "#272d1f", "text": "#efe9d6", "accent": "#e0a03a", "accent2": "#6fa06a", "spark": "#e07b4c" },
+    "corners": "soft", "font": "humanist", "texture": "contours", "textureStrength": 3, "seed": 5, "surfaceStyle": "inset", "bubbles": "bar", "motion": "drift" }
+]

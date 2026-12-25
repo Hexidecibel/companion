@@ -1,0 +1,280 @@
+/* The theme gallery, the picture of a theme (.tc), and the bar while a theme is tried. Loaded with those screens. */
+
+/* --- Picture of a theme. All its variables are set on .tc itself (themes/cards.ts, CARD_VARS). --- */
+.tc {
+  position: relative;
+  height: 148px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  contain: strict;
+  background-color: var(--bg-primary);
+  background-image: var(--flair-bg-glow, linear-gradient(transparent, transparent)), var(--texture-image, none);
+  background-size: auto, var(--texture-size, auto);
+  color: var(--text-primary);
+  font: 400 11px/1.35 var(--font-ui);
+  text-align: left;
+}
+.tc--wait { background-image: none; }
+.tc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--flair-header-bg, var(--gradient-header));
+  border-bottom: 1px solid var(--border-color);
+}
+.tc-title {
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--flair-wordmark-gradient, var(--gradient-text));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.tc-body { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.tc-agent, .tc-user { max-width: 88%; padding: 5px 9px; white-space: nowrap; overflow: hidden; border-radius: var(--bubble-radius); }
+.tc-agent {
+  align-self: flex-start;
+  background: var(--bubble-agent-bg);
+  border: var(--bubble-agent-border);
+  box-shadow: var(--bubble-agent-bar, none);
+  border-bottom-left-radius: var(--bubble-tail);
+}
+.tc-user {
+  align-self: flex-end;
+  background: var(--bubble-user-bg);
+  border: var(--bubble-user-border);
+  box-shadow: var(--bubble-user-bar, none);
+  color: var(--bubble-user-text);
+  border-bottom-right-radius: var(--bubble-tail);
+}
+.tc-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 5px 4px 8px;
+  background: var(--card-fill);
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius-md);
+}
+.tc-text { flex: 1; color: var(--text-secondary); }
+.tc-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tc-dot--waiting { background: var(--dot-waiting); }
+.tc-dot--done { background: var(--dot-done); }
+.tc-btn {
+  padding: 3px 10px;
+  border-radius: var(--radius-md);
+  background: var(--flair-accent-gradient, var(--gradient-button));
+  color: var(--on-accent);
+  font-weight: 600;
+}
+/* A theme with a scene: the picture is seen as in the app, through the header and between the panels. */
+.tc--scene { background-position: center; }
+.tc--scene .tc-head { background: none; }
+.tc--scene .tc-title { padding: 1px 7px; border-radius: var(--radius-md); background: var(--scene-panel); color: var(--text-primary); }
+.tc--scene .tc-row { background: var(--scene-row); }
+
+/* --- Gallery --- */
+.tg {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  height: var(--app-height, 100dvh);
+  padding-top: var(--safe-top, 0px);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+/* Out of sight, out of the tab order and silent for screen readers, but it keeps its scroll place. */
+.tg--away { visibility: hidden; }
+.tg-top { display: flex; align-items: center; gap: 10px; padding: 12px 16px 8px; max-width: 1180px; width: 100%; margin: 0 auto; }
+.tg-top h2 { flex: 1; font-size: 20px; }
+.tg-close {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 18px;
+  cursor: pointer;
+}
+.tg-action {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tg-action:hover, .tg-close:hover { background: var(--bg-tertiary); }
+.tg-action:disabled { opacity: 0.5; cursor: default; }
+.tg-action--main { border-color: transparent; background: var(--gradient-button); color: var(--on-accent); }
+.tg-action--main:hover { background: var(--gradient-button-hover); color: var(--on-accent); }
+.tg-filters { display: flex; gap: 8px; padding: 4px 16px 10px; overflow-x: auto; scrollbar-width: none; max-width: 1180px; width: 100%; margin: 0 auto; flex: none; }
+.tg-filters::-webkit-scrollbar { display: none; }
+.tg-chip {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-pill);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+.tg-chip--on { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.tg-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--border-color); }
+.tg-space { position: relative; max-width: 1180px; margin: 0 auto; }
+.tg-row { position: absolute; left: 16px; right: 16px; display: grid; gap: 12px; }
+.tg-title { align-content: end; gap: 0; padding-bottom: 8px; }
+.tg-title h3 { font-size: 15px; }
+.tg-title p { font-size: 12px; color: var(--text-secondary); }
+.tg-item { position: relative; min-width: 0; }
+.tg-card { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.tg-frame { display: block; padding: 3px; border-radius: var(--radius-xl); border: 2px solid transparent; }
+.tg-card:hover .tg-frame { border-color: var(--line-control); }
+.tg-card[aria-current='true'] .tg-frame { border-color: var(--accent-blue); }
+.tg-card:focus-visible { outline: none; }
+.tg-card:focus-visible .tg-frame { border-color: var(--accent-blue); outline: 2px solid var(--accent-blue); outline-offset: 1px; }
+.tg-name, .tg-desc { display: block; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-name { margin-top: 3px; font-size: 13px; font-weight: 600; line-height: 18px; }
+.tg-desc { font-size: 11px; line-height: 16px; color: var(--text-secondary); }
+.tg-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 5px 0; }
+.tg-tools button {
+  min-width: 0;
+  min-height: 32px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.tg-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + var(--safe-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 32px);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-lg);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 14px;
+  box-shadow: var(--shadow-lg);
+}
+
+/* --- Make a theme, adjust one --- */
+.tg-page { max-width: 640px; margin: 0 auto; padding: 14px 16px calc(28px + var(--safe-bottom, 0px)); display: flex; flex-direction: column; gap: 16px; }
+.tg-page form, .tg-results, .tg-code { display: flex; flex-direction: column; gap: 10px; }
+.tg-code { padding-top: 16px; border-top: 1px solid var(--border-color); }
+.tg-field { display: block; }
+.tg-field > span, .tg-choice h3 { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.tg-field--row { display: flex; align-items: center; gap: 10px; }
+.tg-field--row > span { margin: 0; }
+.tg-field input, .tg-field textarea, .tg-field select {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  /* Below 16 px an iPhone zooms in on the field. */
+  font: 400 16px/1.4 var(--font-ui);
+  resize: none;
+}
+.tg-field textarea::placeholder { color: var(--text-secondary); opacity: 1; }
+.tg-field input:focus-visible, .tg-field textarea:focus-visible, .tg-field select:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 1px; }
+.tg-code textarea { font-family: var(--font-mono); font-size: 16px; }
+.tg-check { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; cursor: pointer; }
+.tg-check input { width: 20px; height: 20px; flex: none; accent-color: var(--accent-fill); }
+.tg-note { font-size: 12px; line-height: 17px; color: var(--text-secondary); }
+.tg-error { padding: 10px 12px; border: 1px solid var(--status-error); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-primary); font-size: 14px; line-height: 20px; }
+.tg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tg-acts .tg-action { min-height: 44px; }
+.tg-busy { font-size: 13px; color: var(--text-secondary); }
+.tg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tg-chip:disabled { opacity: 0.5; cursor: default; }
+.tg-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tg-three .tg-card[aria-pressed='true'] .tg-frame { border-color: var(--accent-blue); }
+.tg-three .tg-name { white-space: normal; overflow-wrap: anywhere; padding: 0 3px; }
+.tg-live { max-width: 340px; }
+.tg-choice { min-width: 0; }
+.tg-choice .tg-note { margin-top: 8px; }
+.tg-swatch { width: 40px; height: 40px; border: 2px solid var(--line-control); border-radius: 50%; cursor: pointer; }
+.tg-swatch[aria-pressed='true'] { outline: 3px solid var(--accent-blue); outline-offset: 2px; }
+.tg-own { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; cursor: pointer; }
+.tg-own input { width: 44px; height: 40px; padding: 2px; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--bg-secondary); cursor: pointer; }
+@media (max-width: 560px) {
+  .tg-action { white-space: nowrap; }
+  .tg-top .tg-action { padding: 0 10px; font-size: 13px; }
+  /* One row to swipe: five would push the button under the keyboard. */
+  .tg-chips--row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .tg-chips--row .tg-chip { flex: none; }
+  .tg-three .tc { zoom: 0.68; }
+}
+
+/* --- The bar while a theme is tried: a row of its own under the app, never on top of it. --- */
+:root[data-theme-bar] #root { display: flex; flex-direction: column; height: var(--app-height, 100dvh); }
+/* layout containment makes fixed parts of the app (sheets, Herald, menus) end above the bar as well. */
+:root[data-theme-bar] #app { --app-height: 100%; --safe-bottom: 0px; flex: 1 1 0; min-height: 0; width: 100%; contain: layout; }
+:root[data-theme-bar] #app .wizard-modal .modal-content,
+:root[data-theme-bar] #app .settings-modal { max-height: 100%; }
+.tb {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 12px calc(8px + var(--safe-bottom, 0px));
+  border-top: 2px solid var(--accent-blue);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+.tb-info { flex: 1 1 180px; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.tb-words { flex: 1; min-width: 0; }
+.tb-name, .tb-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-name { font-size: 14px; font-weight: 600; line-height: 19px; }
+.tb-desc { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
+.tb-words--alert .tb-desc { white-space: normal; color: var(--accent-red); }
+.tb-buttons { display: flex; gap: 6px; flex: 0 1 auto; }
+.tb-buttons .tg-action { padding: 0 12px; min-height: 42px; font-size: 13px; white-space: nowrap; }
+.tb-prev { flex: none; width: 36px; height: 36px; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; font-size: 16px; }
+.tb-prev:disabled { opacity: 0.4; cursor: default; }
+@media (max-width: 640px) {
+  .tb-info { flex-basis: 100%; }
+  .tb-buttons { flex: 1; }
+  .tb-buttons .tg-action { flex: 1 1 auto; padding: 0 6px; }
+}
+/* While typing with a soft keyboard, or on a very low window, the bar is one row of buttons. */
+@media (max-height: 460px) {
+  .tb-info { display: none; }
+}
+@media (pointer: coarse) {
+  :root[data-theme-bar]:has(#app textarea:focus, #app input:focus) .tb-info { display: none; }
+}
+
+/* --- Settings --- */
+.ts-now { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 14px; align-items: center; }
+.ts-now .tg-frame { padding: 0; border: 1px solid var(--line-control); border-radius: var(--radius-md); overflow: hidden; }
+.ts-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ts-name { font-size: 15px; font-weight: 600; }
+.ts-desc { font-size: 12px; color: var(--text-secondary); }
+.ts-daily { margin-top: 14px; }
+.sr-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

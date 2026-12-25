@@ -143,7 +143,7 @@ interface CapabilityRowProps {
 
 function CapabilityRow({ label, enabled, dimmed, detail }: CapabilityRowProps) {
   const color = dimmed ? 'var(--text-muted)' : enabled ? 'var(--accent-green)' : 'var(--text-muted)';
-  const dotColor = dimmed ? '#6b7280' : enabled ? 'var(--accent-green)' : '#6b7280';
+  const dotColor = dimmed ? 'var(--panel-text-3)' : enabled ? 'var(--accent-green)' : 'var(--panel-text-3)';
   return (
     <div style={{ opacity: dimmed ? 0.6 : 1 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -154,7 +154,7 @@ function CapabilityRow({ label, enabled, dimmed, detail }: CapabilityRowProps) {
             borderRadius: '50%',
             backgroundColor: dotColor,
             flexShrink: 0,
-            boxShadow: enabled && !dimmed ? '0 0 6px rgba(34, 197, 94, 0.5)' : 'none',
+            boxShadow: enabled && !dimmed ? '0 0 6px rgba(var(--status-done-rgb), 0.5)' : 'none',
           }}
         />
         <span style={{ color, fontSize: '0.9rem', fontWeight: 500 }}>{label}</span>
@@ -332,7 +332,7 @@ function AuditEntryCard({ entry, expanded, onToggle }: { entry: AuditEntry; expa
         cursor: 'pointer',
         borderLeft: `3px solid ${tone.borderColor}`,
         background: expanded ? 'var(--bg-tertiary)' : 'var(--bg-secondary)',
-        borderRadius: 6,
+        borderRadius: 'var(--radius-sm)',
         padding: '10px 12px',
       }}
     >
@@ -370,7 +370,7 @@ function OriginCell({ entry, compact }: { entry: AuditEntry; compact?: boolean }
           background: origin.isLocal ? 'var(--accent-green)' : 'var(--accent-blue)',
         }}
       />
-      <span title={`${origin.addr} (${origin.clientId})`} style={{ fontFamily: 'monospace' }}>{label}</span>
+      <span title={`${origin.addr} (${origin.clientId})`} style={{ fontFamily: 'var(--font-mono-plain)' }}>{label}</span>
       {tls && (
         <span style={{ color: 'var(--accent-green)', fontSize: '0.65rem', fontWeight: 600 }}>{tls}</span>
       )}
@@ -418,7 +418,7 @@ function classifyEntry(entry: AuditEntry): EntryTone {
       label: 'rate-limited',
       textColor: 'var(--accent-amber)',
       borderColor: 'var(--accent-amber)',
-      bgColor: 'rgba(245, 158, 11, 0.12)',
+      bgColor: 'rgba(var(--status-waiting-rgb), 0.12)',
     };
   }
   if (result.ok) {
@@ -426,14 +426,14 @@ function classifyEntry(entry: AuditEntry): EntryTone {
       label: 'ok',
       textColor: 'var(--accent-green)',
       borderColor: 'var(--accent-green)',
-      bgColor: 'rgba(34, 197, 94, 0.12)',
+      bgColor: 'rgba(var(--status-done-rgb), 0.12)',
     };
   }
   return {
     label: 'error',
     textColor: 'var(--accent-red)',
     borderColor: 'var(--accent-red)',
-    bgColor: 'rgba(239, 68, 68, 0.12)',
+    bgColor: 'rgba(var(--status-error-rgb), 0.12)',
   };
 }
 
@@ -453,7 +453,7 @@ function formatRelative(ts: number): string {
 const sectionCardStyle: React.CSSProperties = {
   background: 'var(--bg-secondary)',
   border: '1px solid var(--border-color)',
-  borderRadius: 8,
+  borderRadius: 'var(--radius-md)',
   padding: 16,
 };
 
@@ -479,7 +479,7 @@ const cardSubtitleStyle: React.CSSProperties = {
 const refreshBtnStyle: React.CSSProperties = {
   background: 'var(--bg-tertiary)',
   border: '1px solid var(--border-color)',
-  borderRadius: 6,
+  borderRadius: 'var(--radius-sm)',
   color: 'var(--text-primary)',
   padding: '6px 12px',
   cursor: 'pointer',
@@ -489,8 +489,8 @@ const refreshBtnStyle: React.CSSProperties = {
 const bannerStyle: React.CSSProperties = {
   marginTop: 12,
   padding: '10px 12px',
-  borderRadius: 6,
-  background: 'rgba(245, 158, 11, 0.1)',
+  borderRadius: 'var(--radius-sm)',
+  background: 'rgba(var(--status-waiting-rgb), 0.1)',
   border: '1px solid var(--accent-amber)',
   color: 'var(--accent-amber)',
   fontSize: '0.85rem',
@@ -498,19 +498,19 @@ const bannerStyle: React.CSSProperties = {
 };
 
 const codeStyle: React.CSSProperties = {
-  fontFamily: 'monospace',
-  background: 'rgba(0, 0, 0, 0.25)',
+  fontFamily: 'var(--font-mono-plain)',
+  background: 'rgba(var(--shade-rgb), 0.25)',
   padding: '1px 5px',
-  borderRadius: 3,
+  borderRadius: 'var(--radius-xs-in)',
   color: 'var(--text-primary)',
 };
 
 const rootChipStyle: React.CSSProperties = {
   display: 'inline-block',
-  fontFamily: 'monospace',
+  fontFamily: 'var(--font-mono-plain)',
   background: 'var(--bg-tertiary)',
   border: '1px solid var(--border-color)',
-  borderRadius: 4,
+  borderRadius: 'var(--radius-xs)',
   padding: '2px 6px',
   marginRight: 6,
   marginBottom: 4,
@@ -543,7 +543,7 @@ const tdStyle: React.CSSProperties = {
 };
 
 const actionBadgeStyle: React.CSSProperties = {
-  fontFamily: 'monospace',
+  fontFamily: 'var(--font-mono-plain)',
   fontSize: '0.8rem',
   color: 'var(--text-primary)',
 };
@@ -551,7 +551,7 @@ const actionBadgeStyle: React.CSSProperties = {
 const resultBadgeStyle: React.CSSProperties = {
   display: 'inline-block',
   border: '1px solid',
-  borderRadius: 4,
+  borderRadius: 'var(--radius-xs)',
   padding: '2px 8px',
   fontSize: '0.7rem',
   fontWeight: 600,
@@ -566,14 +566,14 @@ const emptyStateStyle: React.CSSProperties = {
   color: 'var(--text-muted)',
   fontSize: '0.9rem',
   background: 'var(--bg-primary)',
-  borderRadius: 6,
+  borderRadius: 'var(--radius-sm)',
   border: '1px dashed var(--border-color)',
 };
 
 const preStyle: React.CSSProperties = {
   background: 'var(--bg-primary)',
   border: '1px solid var(--border-color)',
-  borderRadius: 4,
+  borderRadius: 'var(--radius-xs)',
   padding: '8px 10px',
   fontSize: '0.75rem',
   color: 'var(--text-primary)',

@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { ActiveSession, SessionSummary, WorkGroup } from '../types';
 import { useAllServerSummaries } from '../hooks/useAllServerSummaries';
+import { useSceneMood } from '../hooks/useSceneMood';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useConnections } from '../hooks/useConnections';
 import { useWorkGroups } from '../hooks/useWorkGroups';
@@ -70,6 +71,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
   const [splitPreviewRatio, setSplitPreviewRatio] = useState<number | null>(null);
   const splitContainerRef = useRef<HTMLElement | null>(null);
   const summaries = useAllServerSummaries();
+  useSceneMood(summaries);
   const sessionMute = useSessionBell(activeSession?.serverId ?? null);
   const { snapshots } = useConnections();
   const { isParallelWorkersEnabled } = useServers();

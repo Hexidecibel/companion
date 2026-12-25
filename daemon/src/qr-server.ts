@@ -53,6 +53,7 @@ function getContentType(filePath: string): string {
     '.jpeg': 'image/jpeg',
     '.gif': 'image/gif',
     '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
     '.ico': 'image/x-icon',
   };
   return types[ext] || 'text/plain';

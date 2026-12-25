@@ -11,6 +11,7 @@ import { SkillBrowser } from './SkillBrowser';
 import { isTauriDesktop } from '../utils/platform';
 import { useAppUpdater, AppUpdateStatus } from '../hooks/useAppUpdater';
 import { useTheme, FLAIR_LEVELS } from '../context/ThemeContext';
+import { ThemeSectionPart } from './themes/ThemeBoundary';
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -25,7 +26,7 @@ const FONT_PRESETS = [
 
 export function SettingsScreen({ onBack }: SettingsScreenProps) {
   const { snapshots } = useConnections();
-  const { theme, setTheme, presets, flair, setFlair } = useTheme();
+  const { flair, setFlair } = useTheme();
   const [fontScale, setFontScale] = useState(getFontScale);
   const [notifServerId, setNotifServerId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -167,25 +168,7 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
         {/* Theme */}
         <section className="settings-section">
           <h3 className="settings-section-title">Theme</h3>
-          <div className="theme-selector-grid">
-            {presets.map((preset) => (
-              <button
-                key={preset.id}
-                className={`theme-card${theme === preset.id ? ' theme-card-active' : ''}`}
-                aria-pressed={theme === preset.id}
-                onClick={() => setTheme(preset.id)}
-              >
-                <div
-                  className="theme-preview-swatch"
-                  style={{
-                    background: `linear-gradient(135deg, ${preset.accentColor} 0%, ${preset.secondaryColor} 100%)`,
-                  }}
-                />
-                <div className="theme-card-name">{preset.name}</div>
-                <div className="theme-card-desc">{preset.description}</div>
-              </button>
-            ))}
-          </div>
+          <ThemeSectionPart />
           <div className="settings-flair">
             <div className="settings-card-label">Flair</div>
             <div className="flair-seg" role="group" aria-label="Flair level">
