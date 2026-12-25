@@ -59,7 +59,7 @@ describe('themeFromSeed', () => {
       const c = compileTheme(spec);
       expect(failures({ ...c.vars, ...c.flair.full }), JSON.stringify(spec)).toEqual([]);
     }
-  }, 30_000);
+  }, SLOW_MACHINE_MS);
 });
 
 describe('isGoodTheme', () => {
@@ -67,7 +67,7 @@ describe('isGoodTheme', () => {
   const withColors = (c: Partial<typeof base.colors>) => ({ ...base, colors: { ...base.colors, ...c } });
   it('likes the hand-made themes', () => {
     expect(PRESETS.filter((p) => !isGoodTheme(p)).map((p) => p.id)).toEqual([]);
-  }, SLOW_MACHINE_MS);
+  });
   it('refuses mud, a clash, dullness and an accent that sinks into the page', () => {
     expect(isGoodTheme(withColors({ accent: '#7a6a45' }))).toBe(false);
     expect(isGoodTheme(withColors({ accent: '#ff3b30', accent2: '#1fc85a' }))).toBe(false);
