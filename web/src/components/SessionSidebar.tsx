@@ -26,6 +26,7 @@ import { getFontScale, saveFontScale } from '../services/storage';
 import { Sparkline } from './Sparkline';
 import { SkeletonSessionCard } from './Skeleton';
 import { HeraldLauncher } from './herald/HeraldLauncher';
+import { useHeraldUi } from '../context/HeraldContext';
 import { AgentsNavButton } from './agents/AgentsNavButton';
 import { useConnectionHealth, ServerHealth } from '../hooks/useConnectionHealth';
 import { ApiKeyBadge, ProfileBadge } from './ProfilePicker';
@@ -406,6 +407,7 @@ export function SessionSidebar({
     return items;
   }, [snapshots, getServer, toggleEnabled, onRemoteCapabilities]);
 
+  const heraldOff = useHeraldUi().off;
   const buildSessionMenuItems = useCallback((serverId: string, sessionId: string, tmuxSessionName?: string): ContextMenuEntry[] => {
     const isMuted = mutedSessions?.has(sessionId) ?? false;
     const isSecondary = secondarySession?.serverId === serverId && secondarySession?.sessionId === sessionId;
@@ -447,12 +449,14 @@ export function SessionSidebar({
       });
     }
     // Herald's inbox tones for this session, on this device only.
-    const toneKey = sessionToneKey(serverId, sessionId);
-    const tonesMuted = toneStore.isSessionMuted(toneKey);
-    items.push({
-      label: tonesMuted ? 'Unmute Herald tones' : 'Mute Herald tones',
-      onClick: () => toneStore.setSessionMuted(toneKey, !tonesMuted),
-    });
+    if (!heraldOff) {
+      const toneKey = sessionToneKey(serverId, sessionId);
+      const tonesMuted = toneStore.isSessionMuted(toneKey);
+      items.push({
+        label: tonesMuted ? 'Unmute Herald tones' : 'Mute Herald tones',
+        onClick: () => toneStore.setSessionMuted(toneKey, !tonesMuted),
+      });
+    }
 
     if (tmuxSessionName) {
       if (items.length > 0) items.push(null);
@@ -475,7 +479,7 @@ export function SessionSidebar({
     });
 
     return items;
-  }, [mutedSessions, onToggleMute, sessionBells, onSetBell, onOpenInSplit, onCloseSplit, secondarySession, activeSession, summaries]);
+  }, [mutedSessions, onToggleMute, sessionBells, onSetBell, onOpenInSplit, onCloseSplit, secondarySession, activeSession, summaries, heraldOff]);
 
   return (
     <aside className={`sidebar${mobileOpen ? ' sidebar-open' : ''}`} style={style}>

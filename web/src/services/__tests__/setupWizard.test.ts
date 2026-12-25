@@ -20,6 +20,13 @@ const run = (s: WizardState, ...actions: Parameters<typeof wizardReducer>[1][]) 
   actions.reduce((acc, a) => wizardReducer(acc, a), s);
 
 describe('setup wizard state machine', () => {
+  it('opens just one step for a server that is already set up', () => {
+    const s = initWizard({ mode: 'server', paired: true, only: 'herald' });
+    expect(s.flow).toEqual(['herald']);
+    expect(s.current).toBe('herald');
+    expect(wizardReducer(s, { type: 'marks', marks: { herald: 'done' } }).current).toBe('herald');
+  });
+
   it('a fresh device starts at welcome, then must pair before continuing', () => {
     let s = initWizard({ mode: 'device', paired: false });
     expect(s.current).toBe('welcome');

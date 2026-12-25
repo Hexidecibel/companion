@@ -75,7 +75,7 @@ export interface HeraldConfigBlock {
 }
 
 export interface ResolvedHeraldConfig {
-  /** False only when the operator explicitly set herald.enabled=false. */
+  /** False when Herald was never set up (no herald block) or herald.enabled=false. */
   featureEnabled: boolean;
   displayName: string;
   provider: HeraldProviderName;
@@ -272,7 +272,8 @@ export function resolveHeraldConfig(
 ): ResolvedHeraldConfig {
   const b = block || {};
   const provider: HeraldProviderName = b.provider || 'openai_compatible';
-  const featureEnabled = b.enabled !== false;
+  // Optional: off until somebody sets it up (no herald block at all).
+  const featureEnabled = block !== undefined && b.enabled !== false;
   const base: Omit<
     ResolvedHeraldConfig,
     'brainConfigured' | 'disabledReason' | 'model' | 'apiKey' | 'baseUrl'
@@ -307,7 +308,9 @@ export function resolveHeraldConfig(
       model: b.model || (provider === 'anthropic' ? DEFAULT_ANTHROPIC_MODEL : ''),
       apiKey: null,
       brainConfigured: false,
-      disabledReason: 'Disabled in config (herald.enabled is false).',
+      disabledReason: block
+        ? 'Disabled in config (herald.enabled is false).'
+        : 'Herald has not been set up on this server.',
     };
   }
 

@@ -294,6 +294,8 @@ export type HeraldBabysitErrorCode =
 export interface HeraldState {
   displayName: string;
   enabled: boolean;
+  /** Turned off or never set up: the apps hide Herald. Absent = on, even when the brain has a problem. */
+  off?: boolean;
   disabledReason?: string;
   model: string;
   busy: boolean;

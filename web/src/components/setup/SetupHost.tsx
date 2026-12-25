@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useServers } from '../../hooks/useServers';
 import { eventBus } from '../../utils/eventBus';
+import type { SetupStepId } from '../../types/setup';
 import { SETUP_DISMISSED_KEY } from '../../services/storageKeys';
 
 const SetupWizard = lazy(() => import('./SetupWizard').then((m) => ({ default: m.SetupWizard })));
@@ -30,7 +31,7 @@ function markDismissed(): void {
  */
 export function SetupHost() {
   const { servers } = useServers();
-  const [open, setOpen] = useState<{ serverId?: string } | null>(null);
+  const [open, setOpen] = useState<{ serverId?: string; step?: SetupStepId } | null>(null);
   const serversRef = useRef(servers);
   serversRef.current = servers;
 
@@ -41,13 +42,14 @@ export function SetupHost() {
     return () => clearTimeout(t);
   }, []);
 
-  useEffect(() => eventBus.on('open-setup', ({ serverId }) => setOpen({ serverId })), []);
+  useEffect(() => eventBus.on('open-setup', (o) => setOpen(o)), []);
 
   if (!open) return null;
   return (
     <Suspense fallback={null}>
       <SetupWizard
         serverId={open.serverId}
+        onlyStep={open.serverId ? open.step : undefined}
         onClose={() => {
           if (!open.serverId) markDismissed();
           setOpen(null);

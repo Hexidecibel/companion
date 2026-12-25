@@ -42,6 +42,7 @@ const EMPTY: never[] = [];
 /** A voice command waiting for the current turn to finish gives up after this. */
 const INTENT_WAIT_MS = 30_000;
 const HOST_KEY = 'herald_host_server_id';
+const OFF_KEY = 'herald_off_host';
 const PIN_KEY = 'herald_device_pin';
 /** How long "Now on <other device>" stays up after this device loses control. */
 const HANDOFF_NOTE_MS = 8000;
@@ -82,6 +83,8 @@ interface HeraldUiValue {
   hostName: string;
   hostOptions: HeraldHostOption[];
   setHostId: (id: string) => void;
+  /** Turned off or never set up on the host: nothing of Herald shows. */
+  off: boolean;
   demo: boolean;
 }
 
@@ -176,7 +179,9 @@ export function HeraldProvider({ children }: { children: ReactNode }) {
     if (!demo) writeStorage(PANEL_OPEN_KEY, panelOpen ? '1' : '0');
   }, [panelOpen, demo]);
 
+  const offRef = useRef(false);
   const open = useCallback(() => {
+    if (offRef.current) return;
     if (isMobileViewport()) setScreenOpen(true);
     else setPanelOpen(true);
     setFocusNonce((n) => n + 1);
@@ -208,6 +213,7 @@ export function HeraldProvider({ children }: { children: ReactNode }) {
       const mod = isMac ? e.metaKey : e.ctrlKey;
       if (!mod || e.altKey || e.shiftKey) return;
       if (e.key.toLowerCase() !== 'j' && e.code !== 'KeyJ') return;
+      if (offRef.current) return;
       e.preventDefault();
       e.stopPropagation();
       // Holding the chord must not flap the panel open/closed.
@@ -218,9 +224,22 @@ export function HeraldProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', handler, true);
   }, [toggle]);
 
-  useEffect(() => eventBus.on('toggle-herald', toggle), [toggle]);
+  useEffect(() => eventBus.on('toggle-herald', () => {
+    if (offRef.current) eventBus.emit('open-setup', { serverId: hostId ?? undefined, step: 'herald' });
+    else toggle();
+  }), [toggle, hostId]);
 
   const herald = useHerald(hostId);
+  // Remembered per host, so that the button does not flash up while the state loads.
+  const stateOff = herald.state ? herald.state.off === true : null;
+  const off = !demo && (stateOff ?? readStorage(OFF_KEY) === hostId);
+  useEffect(() => {
+    if (demo || stateOff === null || !hostId) return;
+    if (stateOff) writeStorage(OFF_KEY, hostId);
+    else if (readStorage(OFF_KEY) === hostId) writeStorage(OFF_KEY, '');
+  }, [demo, stateOff, hostId]);
+  offRef.current = off;
+  useEffect(() => { if (off) close(); }, [off, close]);
   const voiceHost = useMemo(
     () => ({ getTransport: herald.getTransport, connected: herald.connected }),
     [herald.getTransport, herald.connected],
@@ -672,7 +691,7 @@ export function HeraldProvider({ children }: { children: ReactNode }) {
   panelOpenRef.current = panelOpen;
   const screenOpenRef = useRef(screenOpen);
   screenOpenRef.current = screenOpen;
-  const available = !!hostId && herald.connected && herald.supported !== false;
+  const available = !!hostId && herald.connected && herald.supported !== false && !off;
 
   // Native apps: desktop global shortcuts + tray, mobile earbud button + ducking.
   // They run the same handlers as the browser (push-to-talk, trigger actions).
@@ -814,8 +833,8 @@ export function HeraldProvider({ children }: { children: ReactNode }) {
 
   const ui: HeraldUiValue = useMemo(() => ({
     panelOpen, screenOpen, open, close, toggle, focusNonce,
-    hostId, hostName, hostOptions, setHostId, demo,
-  }), [panelOpen, screenOpen, open, close, toggle, focusNonce, hostId, hostName, hostOptions, setHostId, demo]);
+    hostId, hostName, hostOptions, setHostId, off, demo,
+  }), [panelOpen, screenOpen, open, close, toggle, focusNonce, hostId, hostName, hostOptions, setHostId, off, demo]);
 
   return (
     <HeraldUiContext.Provider value={ui}>

@@ -120,7 +120,7 @@ describe('HeraldService: pronunciations and STT hints', () => {
 
   function make(sessions: SessionSnapshot[] = []) {
     const events: HeraldEvent[] = [];
-    const config = { ...resolveHeraldConfig(undefined, {}), stateDir: dir };
+    const config = { ...resolveHeraldConfig({}, {}), stateDir: dir };
     const svc = new HeraldService({
       config,
       provider: null,

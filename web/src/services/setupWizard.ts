@@ -79,8 +79,8 @@ export function nextIncomplete(flow: SetupStepId[], marks: Marks, from: SetupSte
   return 'done';
 }
 
-export function initWizard(opts: { mode: WizardMode; paired: boolean; marks?: Marks }): WizardState {
-  const flow = flowFor(opts.mode);
+export function initWizard(opts: { mode: WizardMode; paired: boolean; marks?: Marks; only?: SetupStepId }): WizardState {
+  const flow = opts.only ? [opts.only] : flowFor(opts.mode);
   const marks = { ...(opts.marks || {}) };
   if (opts.paired) marks.pair = 'done';
   return {
@@ -89,7 +89,7 @@ export function initWizard(opts: { mode: WizardMode; paired: boolean; marks?: Ma
     marks,
     paired: opts.paired,
     // Not paired yet: start at the beginning. Paired (re-run): first unfinished step.
-    current: opts.paired ? nextIncomplete(flow, marks, 'pair') : 'welcome',
+    current: opts.only ?? (opts.paired ? nextIncomplete(flow, marks, 'pair') : 'welcome'),
   };
 }
 

@@ -50,6 +50,8 @@ const SUBTITLES: Record<SetupStepId, string> = {
 interface SetupWizardProps {
   /** Re-run for a connected server (Settings > Setup). Absent: a fresh device. */
   serverId?: string;
+  /** Just this step (Settings > Herald), not the whole setup. */
+  onlyStep?: SetupStepId;
   onClose: () => void;
 }
 
@@ -58,12 +60,12 @@ interface SetupWizardProps {
  * the daemon is in setup mode, it walks the whole server setup; otherwise it
  * sets up just this device (notifications, Herald device check).
  */
-export function SetupWizard({ serverId: initialServerId, onClose }: SetupWizardProps) {
+export function SetupWizard({ serverId: initialServerId, onlyStep, onClose }: SetupWizardProps) {
   const { servers } = useServers();
   const { snapshots } = useConnections();
   const [serverId, setServerId] = useState<string | null>(initialServerId ?? null);
   const [state, dispatch] = useReducer(wizardReducer, undefined, () =>
-    initWizard({ mode: initialServerId ? 'server' : 'device', paired: !!initialServerId }),
+    initWizard({ mode: initialServerId ? 'server' : 'device', paired: !!initialServerId, only: onlyStep }),
   );
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export function SetupWizard({ serverId: initialServerId, onClose }: SetupWizardP
         setSetupError(null);
         // Server step marks only drive the server flow; a joining device sets itself up.
         if (!state.paired) dispatch({ type: 'paired', setupMode: st.setupMode, marks: st.setupMode ? st.steps : undefined });
-        else dispatch({ type: 'marks', marks: st.steps, resume: true });
+        else dispatch({ type: 'marks', marks: st.steps, resume: !onlyStep });
       })
       .catch((e) => {
         const code = e instanceof SetupApiError ? e.code : undefined;
@@ -132,6 +134,7 @@ export function SetupWizard({ serverId: initialServerId, onClose }: SetupWizardP
       if (!ok) return;
     }
     markOnServer(state.current, 'done');
+    if (onlyStep) return onClose();
     dispatch({ type: 'next' });
     scrollTop();
   };
@@ -256,23 +259,23 @@ export function SetupWizard({ serverId: initialServerId, onClose }: SetupWizardP
           })}
         </ol>
         <button type="button" className="sw-rail__exit" onClick={onClose}>
-          {state.paired ? 'Finish later' : 'Skip setup'}
+          {onlyStep ? 'Close' : state.paired ? 'Finish later' : 'Skip setup'}
         </button>
       </aside>
 
       <main className="sw-main">
         <div className="sw-mobilebar">
           <div className="sw-mobilebar__top">
-            <span className="sw-mobilebar__count">Step {at} of {of}</span>
-            <button type="button" className="sw-link" onClick={onClose}>{state.paired ? 'Finish later' : 'Skip setup'}</button>
+            <span className="sw-mobilebar__count">{onlyStep ? serverLabel : `Step ${at} of ${of}`}</span>
+            <button type="button" className="sw-link" onClick={onClose}>{onlyStep ? 'Close' : state.paired ? 'Finish later' : 'Skip setup'}</button>
           </div>
-          <div className="sw-progress" aria-hidden="true"><span style={{ width: `${(at / of) * 100}%` }} /></div>
+          {!onlyStep && <div className="sw-progress" aria-hidden="true"><span style={{ width: `${(at / of) * 100}%` }} /></div>}
         </div>
 
         <div className="sw-content" ref={contentRef}>
           <div className="sw-card" key={step}>
             <header className="sw-head">
-              <div className="sw-head__eyebrow">Step {at} of {of}</div>
+              {!onlyStep && <div className="sw-head__eyebrow">Step {at} of {of}</div>}
               <h1 className="sw-head__title">{title}</h1>
               <p className="sw-head__sub">{SUBTITLES[step]}</p>
             </header>
@@ -281,12 +284,14 @@ export function SetupWizard({ serverId: initialServerId, onClose }: SetupWizardP
         </div>
 
         <footer className="sw-foot">
-          <button type="button" className="sw-btn sw-btn--ghost" onClick={() => { dispatch({ type: 'back' }); scrollTop(); }} disabled={state.flow.indexOf(step) <= 0}>
-            Back
-          </button>
+          {onlyStep ? <span /> : (
+            <button type="button" className="sw-btn sw-btn--ghost" onClick={() => { dispatch({ type: 'back' }); scrollTop(); }} disabled={state.flow.indexOf(step) <= 0}>
+              Back
+            </button>
+          )}
           <div className="sw-foot__right">
             {finishError && <span className="sw-foot__err">{finishError}</span>}
-            {canSkip(state) && step !== 'done' && (
+            {canSkip(state) && step !== 'done' && !onlyStep && (
               <button type="button" className="sw-btn sw-btn--ghost" onClick={skip}>
                 Skip
               </button>
@@ -297,7 +302,7 @@ export function SetupWizard({ serverId: initialServerId, onClose }: SetupWizardP
               </button>
             ) : (
               <button type="button" className="sw-btn sw-btn--primary" onClick={() => void next()} disabled={!canContinue(state) || advancing}>
-                {advancing ? 'Saving...' : step === 'welcome' ? 'Get started' : 'Continue'}
+                {advancing ? 'Saving...' : step === 'welcome' ? 'Get started' : onlyStep ? 'Done' : 'Continue'}
               </button>
             )}
           </div>

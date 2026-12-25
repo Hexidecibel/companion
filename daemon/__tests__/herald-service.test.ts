@@ -120,6 +120,20 @@ describe('HeraldService', () => {
     expect(() => svc.send('hello')).toThrow(/base_url/);
   });
 
+  it('turns on and off without a restart, and tells the apps', async () => {
+    const { svc, events } = make(null, fakeSource([]), { ...resolveHeraldConfig(undefined, {}), stateDir: dir });
+    await svc.start();
+    expect(svc.getState().off).toBe(true);
+    const on = resolveHeraldConfig({ provider: 'anthropic' }, { ANTHROPIC_API_KEY: 'sk' });
+    svc.reloadBrain(on, scripted([]));
+    await waitFor(() => events.some((e) => e.kind === 'state' && e.state.enabled));
+    expect(svc.getState()).toMatchObject({ enabled: true });
+    expect(svc.getState().off).toBeUndefined();
+    svc.reloadBrain(resolveHeraldConfig({ provider: 'anthropic', enabled: false }, {}), null);
+    expect(svc.getState()).toMatchObject({ enabled: false, off: true });
+    expect(events.some((e) => e.kind === 'state' && e.state.off)).toBe(true);
+  });
+
   it('validates input and rejects concurrent turns', async () => {
     let release!: () => void;
     const p = scripted([{ wait: () => new Promise<void>((r) => (release = r)), emit: 'done' }]);
@@ -624,7 +638,7 @@ describe('HeraldService', () => {
 
 describe('herald config', () => {
   it('defaults to openai_compatible and requires base_url + model', () => {
-    const r = resolveHeraldConfig(undefined, {});
+    const r = resolveHeraldConfig({}, {});
     expect(r.provider).toBe('openai_compatible');
     expect(r.featureEnabled).toBe(true);
     expect(r.brainConfigured).toBe(false);
@@ -656,6 +670,13 @@ describe('herald config', () => {
     const on = resolveHeraldConfig({ provider: 'anthropic', model: 'claude-sonnet-5-5' }, { ANTHROPIC_API_KEY: 'sk' });
     expect(on.brainConfigured).toBe(true);
     expect(on.model).toBe('claude-sonnet-5-5');
+  });
+
+  it('is off until somebody sets it up', () => {
+    const r = resolveHeraldConfig(undefined, { ANTHROPIC_API_KEY: 'sk' });
+    expect(r.featureEnabled).toBe(false);
+    expect(r.brainConfigured).toBe(false);
+    expect(r.disabledReason).toMatch(/not been set up/);
   });
 
   it('explicitly disabled', () => {

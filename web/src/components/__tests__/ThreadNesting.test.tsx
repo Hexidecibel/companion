@@ -27,6 +27,7 @@ vi.mock('../../hooks/useSessionBell', async (orig) => ({
   useSessionBell: () => ({ bells: new Map(), bellFor: () => ({ mode: 'auto' }), setBell: vi.fn(), mutedSessions: new Set(), isMuted: () => false, toggleMute: vi.fn() }),
 }));
 vi.mock('../herald/HeraldLauncher', () => ({ HeraldLauncher: () => null }));
+vi.mock('../../context/HeraldContext', () => ({ useHeraldUi: () => ({ off: false }) }));
 vi.mock('../agents/AgentsNavButton', () => ({ AgentsNavButton: () => null }));
 vi.mock('../review/ReviewSidebarPill', () => ({ ReviewSidebarPill: () => null }));
 vi.mock('../stuck/StuckBadge', () => ({ StuckBadge: () => null }));

@@ -7,6 +7,7 @@ import { clearStore } from '../services/persistentStorage';
 import { NotificationSettingsModal } from './NotificationSettingsModal';
 import { DevicesCard } from './DevicesSettings';
 import { ProfilesCard } from './ProfilesSettings';
+import { HeraldSettings } from './herald/HeraldSettings';
 import { SkillBrowser } from './SkillBrowser';
 import { isTauriDesktop } from '../utils/platform';
 import { useAppUpdater, AppUpdateStatus } from '../hooks/useAppUpdater';
@@ -330,6 +331,8 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
             ))
           )}
         </section>
+
+        {connectedServers.length > 0 && <HeraldSettings servers={connectedServers} />}
 
         {/* Accounts (several Claude / Codex logins per server) */}
         {connectedServers.length > 0 && (

@@ -17,6 +17,7 @@ export function HeraldLauncher({ variant }: HeraldLauncherProps) {
   const count = data.unheardCount;
   const shortcut = isMac ? 'Cmd+J' : 'Ctrl+J';
 
+  if (ui.off) return null;
   return (
     <button
       type="button"

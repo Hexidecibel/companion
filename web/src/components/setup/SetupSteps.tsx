@@ -20,7 +20,7 @@ import { DaemonHello, guessDeviceName, PairingClient, PairState, PairTarget, ser
 import { useServers } from '../../hooks/useServers';
 import { nativePlatform } from '../../utils/platform';
 import { browserNotifications } from '../../services/BrowserNotifications';
-import { useHeraldData, useHeraldSetupCtx } from '../../context/HeraldContext';
+import { useHeraldData, useHeraldSetupCtx, useHeraldUi } from '../../context/HeraldContext';
 import { AddServerFlow, CodePairing, detectedTarget } from '../AddServerFlow';
 import { DevicesCard } from '../DevicesSettings';
 import { HeraldSetup } from '../herald/setup/HeraldSetup';
@@ -914,6 +914,7 @@ export function NotificationsStep({ ctx }: { ctx: StepCtx }) {
 export function HeraldStep({ ctx }: { ctx: StepCtx }) {
   const api = useApi(ctx.serverId);
   const heraldData = useHeraldData();
+  const ui = useHeraldUi();
   const heraldSetup = useHeraldSetupCtx();
   const st = ctx.status;
   const [provider, setProvider] = useState<HeraldProviderChoice>(st?.settings.herald.provider ?? 'off');
@@ -935,7 +936,7 @@ export function HeraldStep({ ctx }: { ctx: StepCtx }) {
   const keySet = st?.secrets.find((s) => s.name === 'anthropic_api_key');
   const serverMode = ctx.mode === 'server' && !ctx.setupError;
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     setBusy(true);
     setMsg(null);
     try {
@@ -950,20 +951,45 @@ export function HeraldStep({ ctx }: { ctx: StepCtx }) {
           : { herald: { provider } };
       next = await api<SetupStatus>('setup_update', { patch });
       ctx.setStatus(next);
+      // Set up here while the server this device used has none: use this one.
+      if (provider !== 'off' && ui.off && ctx.serverId) ui.setHostId(ctx.serverId);
       setMsg({
         tone: 'ok',
         text: next.restartNeeded
-          ? `Saved. Turning Herald on or off applies after the daemon restarts (${dockerOf(ctx) ? DOCKER.restart : 'bin/companion restart'}, when convenient).`
+          ? `Saved. It applies after the daemon restarts (${dockerOf(ctx) ? DOCKER.restart : 'bin/companion restart'}, when convenient).`
           : provider === 'off'
-            ? 'Saved. Herald stays off.'
-            : 'Saved. Herald picked up the new brain without a restart.',
+            ? 'Saved. Herald is off.'
+            : 'Saved. Herald is on.',
       });
+      return true;
     } catch (e) {
       setMsg({ tone: 'error', text: errText(e) });
+      return false;
     } finally {
       setBusy(false);
     }
   };
+
+  // Continue / Done must not drop a choice that was made but not saved.
+  const saved = st?.settings.herald;
+  const unsaved = serverMode && !!saved && (
+    provider !== saved.provider || !!key.trim() ||
+    (provider === 'openai_compatible' && (baseUrl.trim() !== saved.baseUrl || model.trim() !== saved.model)));
+  const onContinue = useRef(async () => true);
+  onContinue.current = async () => {
+    if (!unsaved) return true;
+    if (provider === 'anthropic' && !key.trim() && !keySet?.set) {
+      setMsg({ tone: 'error', text: 'Enter an Anthropic API key, or choose Off.' });
+      return false;
+    }
+    return save();
+  };
+  const { registerContinue } = ctx;
+  useEffect(() => {
+    registerContinue(() => onContinue.current());
+    return () => registerContinue(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="sw-stack">
@@ -975,7 +1001,7 @@ export function HeraldStep({ ctx }: { ctx: StepCtx }) {
               [
                 ['anthropic', 'Claude (Anthropic API)', 'Best quality. Needs an Anthropic API key, billed to your account.'],
                 ['openai_compatible', 'Local model', 'Any OpenAI-compatible server on your network (llama.cpp, vLLM, Ollama).'],
-                ['off', 'Not now', 'Skip Herald. Everything else works without it.'],
+                ['off', 'Off', 'No Herald. Everything else works without it, and you can turn it on later in Settings.'],
               ] as Array<[HeraldProviderChoice, string, string]>
             ).map(([id, title, desc]) => (
               <button key={id} type="button" className={`sw-choice${provider === id ? ' sw-choice--on' : ''}`} onClick={() => setProvider(id)} aria-pressed={provider === id}>

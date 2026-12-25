@@ -601,12 +601,12 @@ export class HeraldService {
 
   /**
    * Swap the brain (provider, model, key) without a restart: the setup wizard
-   * saved a new provider or API key. Only the brain fields change; turning the
-   * feature on or off still needs a restart (the caller checks).
+   * saved a new provider or API key, or turned Herald on or off.
    */
   reloadBrain(cfg: ResolvedHeraldConfig, provider: LlmProvider | null): void {
     this.cfg = {
       ...this.cfg,
+      featureEnabled: cfg.featureEnabled,
       provider: cfg.provider,
       model: cfg.model,
       apiKey: cfg.apiKey,
@@ -623,7 +623,13 @@ export class HeraldService {
       : `brain disabled (${this.cfg.disabledReason})`;
     console.log(`Herald: brain reloaded — ${brain}`);
     this.warnUnpricedBabysitModel();
-    if (this.started && !this.disposed) this.emit({ kind: 'state', state: this.getState() });
+    if (this.disposed) return;
+    const tell = () => this.emit({ kind: 'state', state: this.getState() });
+    if (this.started || !cfg.featureEnabled) return tell();
+    // Off since the daemon started: load its state and begin now.
+    this.start()
+      .then(tell)
+      .catch((err) => console.error('Herald: failed to start:', err));
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -702,6 +708,7 @@ export class HeraldService {
     return {
       displayName: this.cfg.displayName,
       enabled: this.enabled,
+      ...(this.cfg.featureEnabled ? {} : { off: true }),
       disabledReason: this.enabled ? undefined : this.cfg.disabledReason,
       model: this.cfg.model,
       busy: this.busy,

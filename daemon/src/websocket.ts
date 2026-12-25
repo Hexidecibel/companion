@@ -696,12 +696,11 @@ export class WebSocketHandler {
     for (const k of keys) this.secretsFromFile.add(k);
   }
 
-  /** Swap Herald's brain after a provider / key change; 'restart' when only a restart can. */
+  /** Apply a Herald change (on, off, provider, key) live; 'restart' when only a restart can. */
   private reloadHerald(): 'live' | 'restart' | 'unavailable' {
     if (!this.herald) return 'restart';
     try {
       const cfg = resolveHeraldConfig(this.config.herald);
-      if (cfg.featureEnabled !== this.herald.featureEnabled) return 'restart';
       this.herald.reloadBrain(cfg, createProvider(cfg));
       return 'live';
     } catch (err) {
