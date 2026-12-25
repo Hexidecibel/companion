@@ -72,7 +72,15 @@ secrets_load() {
   manifest="$RELEASE_D/release.cush-secrets"
   tmp=$(mktemp -d)
   awk '/^\[secrets\]/{exit} {print}' "$manifest" > "$tmp/head"
-  json=$(/home/hexi/local/src/cush-tools/bin/inject --manifest "$manifest" --check --json --no-prompt 2>/dev/null || true)
+  # The Infisical login drops out for a few seconds now and then: try 3 times.
+  local try err
+  for try in 1 2 3; do
+    json=$(/home/hexi/local/src/cush-tools/bin/inject --manifest "$manifest" --check --json --no-prompt 2>/dev/null || true)
+    err=$(printf '%s' "$json" | jq -r '.error // empty' 2>/dev/null || true)
+    [ -n "$err" ] || break
+    echo "secrets: Infisical check failed ($err), attempt $try of 3" >&2
+    [ "$try" = 3 ] || sleep 8
+  done
   resolved=$(printf '%s' "$json" | jq -r '.resolved[]?' 2>/dev/null || true)
   { cat "$tmp/head"; echo "[secrets]"; } > "$tmp/m.cush-secrets"
   local n=0
@@ -84,6 +92,7 @@ secrets_load() {
   if [ "$n" -gt 0 ]; then
     local exports
     exports=$(/home/hexi/local/src/cush-tools/bin/inject --manifest "$tmp/m.cush-secrets" --env --no-prompt 2>/dev/null) \
+      || { sleep 8; exports=$(/home/hexi/local/src/cush-tools/bin/inject --manifest "$tmp/m.cush-secrets" --env --no-prompt 2>/dev/null); } \
       || { rm -rf "$tmp"; echo "secrets: inject --env failed for the resolved Infisical refs" >&2; return 1; }
     eval "$exports"
     for k in $resolved; do

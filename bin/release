@@ -288,10 +288,19 @@ if [ -z "$DRY" ]; then
     IOS_UP=""
     if want ios; then
       IPA="out/ios/Companion_${IOS_BUILD_NUMBER}.ipa"
+      UP_SINCE=$(date +%s)
       # shellcheck disable=SC2046
       if run_stage testflight ~/.claude/bin/macbox run $(mac_secret_args APPLE_API_KEY_B64 APPLE_API_KEY_ID APPLE_API_ISSUER) \
           --label "companion release $V testflight" "$MAC_NAME" -- "bash bin/release.d/ios-upload.sh $IPA"; then
-        IOS_UP=1; PUBLISHED="$PUBLISHED testflight"
+        # An accepted upload can still be rejected minutes later: ask Apple.
+        if run_stage testflight-check "$MAIN/bin/testflight-status" --wait "$IOS_BUILD_NUMBER" --since "$((UP_SINCE - 60))"; then
+          IOS_UP=1; PUBLISHED="$PUBLISHED testflight"
+        else
+          tail -5 "$OUT/logs/testflight-check.log" >&2
+          FAILED="$FAILED testflight-check"
+        fi
+      else
+        FAILED="$FAILED testflight"
       fi
     fi
     if want linux && [ "$WIN_SRC" = windows-ci ] && [ "${VERIFY_DESK%%:*}" = ok ]; then
@@ -320,7 +329,7 @@ fi
   echo "total: $(($(date +%s) - T_START))s   artifacts: $OUT"
   echo
   printf '%-11s %-40s %s\n' STAGE "STATUS (secs)" ARTIFACTS
-  for t in mac-sync $TARGETS windows-ci testflight; do
+  for t in mac-sync $TARGETS windows-ci testflight testflight-check; do
     [ -f "$OUT/status/$t" ] || continue
     a=""
     [ -d "$OUT/$t" ] && a=$(cd "$OUT/$t" && find . -type f ! -name '*.log' ! -path './web-dist/*' | sed 's|^\./||' | sort | tr '\n' ' ')

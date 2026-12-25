@@ -62,8 +62,11 @@ COMPANION_APS_ENVIRONMENT=production bash scripts/setup-ios.sh
 
 IOS_DIR=$(ls -d $GEN/*_iOS | head -1)
 INFO="$IOS_DIR/Info.plist"
-$PB -c "Add :CFBundleDisplayName string Hexi's Companion" "$INFO" 2>/dev/null || $PB -c "Set :CFBundleDisplayName Hexi's Companion" "$INFO"
-$PB -c "Set :CFBundleName Hexi's Companion" "$INFO" 2>/dev/null || $PB -c "Add :CFBundleName string Hexi's Companion" "$INFO"
+# plutil, not PlistBuddy: PlistBuddy parses the apostrophe as an open quote and
+# leaves the name "Companion", which Apple rejects after the upload (ITMS-90129).
+APP_NAME="Hexi's Companion"
+plutil -replace CFBundleDisplayName -string "$APP_NAME" "$INFO"
+plutil -replace CFBundleName -string "$APP_NAME" "$INFO"
 $PB -c "Add :ITSAppUsesNonExemptEncryption bool false" "$INFO" 2>/dev/null || $PB -c "Set :ITSAppUsesNonExemptEncryption false" "$INFO"
 
 # Xcode must not sign (see header). DEVELOPMENT_TEAM stays for the bundle seed.
@@ -93,6 +96,10 @@ APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)
 $PB -c "Set :ApplicationProperties:CFBundleVersion $BUILD" "$ARCHIVE/Info.plist" 2>/dev/null || true
 $PB -c "Set :CFBundleVersion $BUILD" "$APP/Info.plist" 2>/dev/null || $PB -c "Add :CFBundleVersion string $BUILD" "$APP/Info.plist"
 SHORT=$($PB -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+for k in CFBundleDisplayName CFBundleName; do
+  v=$($PB -c "Print :$k" "$APP/Info.plist" 2>/dev/null || true)
+  [ "$v" = "$APP_NAME" ] || die "$k is '$v', not '$APP_NAME': Apple would reject the build (ITMS-90129)"
+done
 log "archive ok: $(basename "$APP") $SHORT ($BUILD)"
 
 if [ -z "$HAS_SIGN" ]; then
@@ -173,7 +180,7 @@ ditto "$APP" "$WORK/ipa/Payload/$(basename "$APP")"
 (cd "$WORK/ipa" && zip -qry "$IPA" Payload)
 {
   echo "# iOS $SHORT ($BUILD) signed: $IDENTITY"
-  $PB -c "Print" "$APP/Info.plist" | grep -E 'CFBundle(Version|ShortVersionString|Identifier|DisplayName)|ITSApp|MinimumOSVersion'
+  $PB -c "Print" "$APP/Info.plist" | grep -E 'CFBundle(Version|ShortVersionString|Identifier|DisplayName|Name)|ITSApp|MinimumOSVersion'
   echo "aps-environment: $($PB -c "Print :aps-environment" "$WORK/signed-ents.plist" 2>/dev/null || echo MISSING)"
   codesign -dv --verbose=2 "$APP" 2>&1 | grep -E 'Identifier|Authority|TeamIdentifier' || true
   codesign -d --entitlements - "$APP" 2>&1 | grep -v '^Executable' || true
