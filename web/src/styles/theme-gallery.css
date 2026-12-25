@@ -90,7 +90,7 @@
 }
 /* Out of sight, out of the tab order and silent for screen readers, but it keeps its scroll place. */
 .tg--away { visibility: hidden; }
-.tg-top { display: flex; align-items: center; gap: 10px; padding: 12px 16px 8px; max-width: 1180px; width: 100%; margin: 0 auto; }
+.tg-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px 8px; max-width: 1180px; width: 100%; margin: 0 auto; }
 .tg-top h2 { flex: 1; font-size: 20px; }
 .tg-close {
   width: 40px;
@@ -250,10 +250,10 @@
 .tb-info { flex: 1 1 180px; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .tb-words { flex: 1; min-width: 0; }
 .tb-name, .tb-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tb-name { font-size: 14px; font-weight: 600; line-height: 19px; }
-.tb-desc { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
+.tb-name { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.tb-desc { font-size: 12px; line-height: 1.35; color: var(--text-secondary); }
 .tb-words--alert .tb-desc { white-space: normal; color: var(--accent-red); }
-.tb-buttons { display: flex; gap: 6px; flex: 0 1 auto; }
+.tb-buttons { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; flex: 0 1 auto; }
 .tb-buttons .tg-action { padding: 0 12px; min-height: 42px; font-size: 13px; white-space: nowrap; }
 .tb-prev { flex: none; width: 36px; height: 36px; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; font-size: 16px; }
 .tb-prev:disabled { opacity: 0.4; cursor: default; }
@@ -271,9 +271,12 @@
 }
 
 /* --- Settings --- */
-.ts-now { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 14px; align-items: center; }
-.ts-now .tg-frame { padding: 0; border: 1px solid var(--line-control); border-radius: var(--radius-md); overflow: hidden; }
-.ts-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* Wraps by what really fits: phones differ in width, and Android can enlarge all text. */
+.ts-now { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.ts-now .tg-frame { flex: 1 1 200px; min-width: 0; max-width: 340px; padding: 0; border: 1px solid var(--line-control); border-radius: var(--radius-md); overflow: hidden; }
+.ts-side { display: flex; flex-direction: column; gap: 8px; flex: 1 1 min-content; min-width: min-content; max-width: 100%; }
+.ts-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ts-buttons .tg-action { flex: 1 1 auto; white-space: nowrap; }
 .ts-name { font-size: 15px; font-weight: 600; }
 .ts-desc { font-size: 12px; color: var(--text-secondary); }
 .ts-daily { margin-top: 14px; }
