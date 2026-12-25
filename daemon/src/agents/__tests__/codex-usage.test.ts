@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { lastRateLimits, readCodexRateLimits, windowLabel } from '../codex/usage';
-import { UsageMonitor } from '../../oauth-usage';
+import { CodexUsageMonitor } from '../codex/usage-monitor';
 
 const tc = (ts: string, primary: number, secondary: number, resets = 1793242480) =>
   JSON.stringify({
@@ -61,8 +61,7 @@ describe('Codex usage from rollouts', () => {
     const store = {
       getEscalation: () => ({ events: { usage_warning: true }, usageThresholds: [50, 75, 90] }),
     };
-    const m = new UsageMonitor(
-      { getUsage: async () => ({ available: false }) } as never,
+    const m = new CodexUsageMonitor(
       store as never,
       (e) => events.push(e.content),
       () => [{ id: 'codex', label: 'Codex', home: h, isDefault: true }]

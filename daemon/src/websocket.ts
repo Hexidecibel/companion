@@ -26,7 +26,7 @@ import { WorkGroupManager } from './work-group-manager';
 import { SkillCatalog } from './skill-catalog';
 import { EscalationService, EscalationEvent } from './escalation';
 import { NotificationEventType, WorkerSession } from './types';
-import { OAuthUsageFetcher, UsageMonitor } from './oauth-usage';
+import { CodexUsageMonitor } from './agents/codex/usage-monitor';
 import { SessionNameStore } from './session-names';
 import { AuditLog } from './audit-log';
 import { RateLimiter } from './rate-limiter';
@@ -145,8 +145,7 @@ export class WebSocketHandler {
   private deferredIdleTimer: NodeJS.Timeout | null = null;
   private workGroupManager: WorkGroupManager | null;
   private skillCatalog: SkillCatalog;
-  private oauthUsageFetcher: OAuthUsageFetcher;
-  private usageMonitor: UsageMonitor;
+  private usageMonitor: CodexUsageMonitor;
   private sessionNameStore: SessionNameStore;
   private threadStore: ThreadStore;
   private auditLog: AuditLog;
@@ -246,9 +245,7 @@ export class WebSocketHandler {
     this.threadStore = new ThreadStore(path.join(os.homedir(), '.companion'));
     this.auditLog = new AuditLog();
     this.rateLimiter = new RateLimiter();
-    this.oauthUsageFetcher = new OAuthUsageFetcher(config.codeHome);
-    this.usageMonitor = new UsageMonitor(
-      this.oauthUsageFetcher,
+    this.usageMonitor = new CodexUsageMonitor(
       this.push.getStore(),
       (event: EscalationEvent) => {
         const result = this.escalation.handleEvent(event);

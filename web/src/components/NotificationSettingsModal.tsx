@@ -18,7 +18,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   worker_waiting: 'Worker Waiting',
   worker_error: 'Worker Error',
   work_group_ready: 'Group Ready to Merge',
-  usage_warning: 'Usage Warning',
+  usage_warning: 'Codex Usage Warning',
 };
 
 const EVENT_TYPE_COLORS: Record<string, string> = {
@@ -387,7 +387,7 @@ function EscalationTab({
       <div className="notif-card">
         <div className="notif-card-name" style={{ marginBottom: 4 }}>Usage Thresholds</div>
         <div className="notif-card-detail" style={{ marginBottom: 8 }}>
-          Get notified when utilization crosses these levels
+          Get notified when a Codex plan limit crosses these levels
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {AVAILABLE_THRESHOLDS.map((t) => {

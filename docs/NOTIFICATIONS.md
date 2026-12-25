@@ -120,7 +120,7 @@ Each server connection can have its own notification preferences (instant vs del
 
 ## Usage Threshold Alerts
 
-The usage dashboard can send push notifications when utilization crosses configurable thresholds (50%, 75%, 90%, 95%). These use the same FCM pipeline as session notifications.
+Companion can send push notifications when a Codex plan limit crosses configurable thresholds (50%, 75%, 90%, 95%). These use the same FCM pipeline as session notifications.
 
 ## Devices
 

@@ -215,3 +215,5 @@ Companion is self-hosted: no telemetry, no analytics, no third-party data sharin
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Companion is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. It runs the Claude Code and Codex CLIs you installed, signed in with your own account.

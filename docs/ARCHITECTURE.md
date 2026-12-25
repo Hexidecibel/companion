@@ -181,7 +181,6 @@ Server: { "type": "auth_success", "config": { ... } }
 | `get_usage` | Client -> Server | Get session token usage |
 | `get_api_usage` | Client -> Server | Get API usage stats |
 | `get_cost_dashboard` | Client -> Server | Get cost analytics |
-| `get_oauth_usage` | Client -> Server | Get OAuth utilization data |
 | `get_tasks` | Client -> Server | Get session task list |
 | `get_agent_tree` | Client -> Server | Get sub-agent tree |
 | `get_agent_detail` | Client -> Server | Get sub-agent conversation |
