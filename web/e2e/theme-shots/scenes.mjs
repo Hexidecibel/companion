@@ -3,7 +3,7 @@
  *   bin/theme-shots --scenes check                    every limit: hidden, still, slow, lost, taps, one canvas ...
  *   bin/theme-shots --scenes strip <theme> <out.png>  frames as drawn, and the app over them, on one picture
  *   bin/theme-shots --scenes measure                  per scene: brightest pixel, flashes, time per frame
- *   bin/theme-shots --scenes perf                     chat scrolling with the processor slowed 4x (about 2 minutes)
+ *   bin/theme-shots --scenes perf                     a long chat scrolling with the processor slowed 4x, every theme or one (about 3 minutes)
  *   bin/theme-shots --scenes hidden                   processor time while the page is hidden
  *   bin/theme-shots --scenes clip <theme> <out.mp4>   8 seconds of the real app
  *   bin/theme-shots --scenes raw <theme> <out.png> [query for dev/scene-lab.html]
@@ -13,10 +13,12 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fixtures } from './fixtures.mjs';
 import { GL, SHOWPIECES, findWindowed, pin, start } from './app.mjs';
 
 const [what = 'check', name, outArg, query = ''] = process.argv.slice(2);
 const out = outArg && resolve(outArg);
+const STYLED = JSON.parse(readFileSync(new URL('../../src/themes/presets/styled.json', import.meta.url), 'utf8'));
 const app = await start();
 const spec = SHOWPIECES.find((s) => s.id === name) ?? SHOWPIECES[0];
 let bad = 0;
@@ -85,9 +87,14 @@ const jobs = {
   },
 
   async perf() {
+    // The chat of the pictures 25 times over: about as long as a day of work.
+    const once = fixtures('chat', null).replies.get_highlights;
+    const highlights = Array.from({ length: 25 }, (_, n) => once.highlights.map((m) => ({ ...m, id: `${n}-${m.id}` }))).flat();
+    const long = { ...once, highlights, total: highlights.length };
+    console.log(`${highlights.length} messages, 390 px, Flair full, processor slowed 4x`);
     const scroll = async (options, slow) => {
-      const page = await app.open({ screen: 'chat', ...options });
-      if (options.spec) await ready(page);
+      const page = await app.open({ screen: 'chat', ...options, extra: { get_highlights: long } });
+      if (options.spec?.scene) await ready(page);
       await page.waitForTimeout(3500);
       const cdp = await page.context().newCDPSession(page);
       if (slow) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -96,20 +103,21 @@ const jobs = {
         let last = await new Promise(requestAnimationFrame);
         const a = window.__scene?.frames ?? 0;
         for (let i = 0; i < 240; i++) {
-          el.scrollTop += i % 120 < 60 ? -12 : 12;
+          el.scrollTop += i < 180 ? -60 : 60;
           el.dispatchEvent(new Event('scroll'));
           const t = await new Promise(requestAnimationFrame);
           gaps.push(t - last); last = t;
         }
         gaps.sort((x, y) => x - y);
-        return { mid: gaps[120], p95: gaps[228], max: gaps[239], late: gaps.filter((g) => g > 34).length, drawn: (window.__scene?.frames ?? 0) - a };
+        return { tall: el.scrollHeight, mid: gaps[120], p95: gaps[228], max: gaps[239], late: gaps.filter((g) => g > 34).length, drawn: (window.__scene?.frames ?? 0) - a };
       });
       await page.context().close();
-      return `median ${r.mid.toFixed(1)} ms, 95% under ${r.p95.toFixed(1)}, longest ${r.max.toFixed(0)}, ${r.late} of 240 over 34 ms, ${r.drawn} scene frames`;
+      return `median ${r.mid.toFixed(1)} ms, 95% under ${r.p95.toFixed(1)}, longest ${r.max.toFixed(0)}, ${r.late} of 240 over 34 ms, ${r.drawn} scene frames, ${r.tall} px tall`;
     };
     console.log(`Midnight, 4x slower:                ${await scroll({ theme: 'midnight' }, true)}`);
-    for (const s of name ? [spec] : SHOWPIECES) {
-      console.log(`${s.name}, moving on this processor:  ${await scroll({ spec: s }, true)}`);
+    for (const s of STYLED.filter((s) => !name || s.id === name)) console.log(`${s.name}: ${await scroll({ spec: s }, true)}`);
+    for (const s of SHOWPIECES.filter((s) => !name || s.id === name)) {
+      console.log(`${s.name}, moving, but held while scrolling on a slow device:  ${await scroll({ spec: s }, true)}`);
       console.log(`${s.name}, still (no graphics chip):  ${await scroll({ spec: s, storage: { companion_scene_software: '0' } }, true)}`);
     }
   },

@@ -826,7 +826,7 @@ Local release pipeline: bin/release builds all platforms on hexi + Mac mini, off
 ## Themes 2 (2026-12-24, not released yet)
 Themes as data, on top of the six classic ones, which look exactly as before. See `docs/themes.md`.
 
-- **Gallery** (Settings > Appearance > All themes): tap a theme to try it on the whole app; only Keep saves it, Back or a reload brings the old one back
+- **Gallery** (Settings > Theme > All themes): tap a theme to try it on the whole app; only Keep saves it, Back or a reload brings the old one back
 - **Eight hand-made themes**: Phosphor, Blueprint, Synthwave, Noir, Nebula, Contour, Paper, Daylight
 - **Six showpieces with a moving background**: Event Horizon, Liquid Chrome, Neon Rain, Borealis, Deep Sea, Holo Foil; still with reduced motion, Flair off, or without a graphics chip
 - **Endless**: new themes for as long as you scroll, with filters, shuffle and "more like this"; "New look every day" (off by default) never changes anything while a question is open

@@ -264,5 +264,6 @@
 .theme-custom[data-theme-scene] .sidebar-settings-btn,
 .theme-custom[data-theme-scene] .sidebar-bell-btn { background: var(--scene-panel); border-radius: var(--radius-md); }
 .theme-custom[data-theme-scene] .session-header-btn.terminal-active { background: linear-gradient(rgba(var(--status-running-rgb), 0.15), rgba(var(--status-running-rgb), 0.15)), var(--scene-panel); }
+.theme-custom[data-theme-scene] .session-header-btn.plan-btn:hover { background: linear-gradient(rgba(var(--panel-accent2-rgb), 0.15), rgba(var(--panel-accent2-rgb), 0.15)), var(--scene-panel); }
 .theme-custom[data-theme-scene] .agents-nav--active { background: linear-gradient(rgba(var(--panel-accent-rgb), 0.12), rgba(var(--panel-accent-rgb), 0.12)), var(--scene-panel); }
 .theme-custom[data-theme-scene] .settings-section { padding: 14px; border-radius: var(--radius-lg); }
