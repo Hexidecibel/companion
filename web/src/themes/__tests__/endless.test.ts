@@ -10,6 +10,9 @@ import { failures } from './cssPairs';
 
 const seeds = (n: number, from = 1) => Array.from({ length: n }, (_, i) => (from + Math.imul(i, 0x9e3779b1)) >>> 0);
 
+/** The heaviest checks take about 2 s here and can pass 5 s on a busy CI machine. */
+const SLOW_MACHINE_MS = 30_000;
+
 describe('themeFromSeed', () => {
   it('same seed, same theme; another seed, another theme', () => {
     expect(themeFromSeed(12345)).toEqual(themeFromSeed(12345));
@@ -64,7 +67,7 @@ describe('isGoodTheme', () => {
   const withColors = (c: Partial<typeof base.colors>) => ({ ...base, colors: { ...base.colors, ...c } });
   it('likes the hand-made themes', () => {
     expect(PRESETS.filter((p) => !isGoodTheme(p)).map((p) => p.id)).toEqual([]);
-  });
+  }, SLOW_MACHINE_MS);
   it('refuses mud, a clash, dullness and an accent that sinks into the page', () => {
     expect(isGoodTheme(withColors({ accent: '#7a6a45' }))).toBe(false);
     expect(isGoodTheme(withColors({ accent: '#ff3b30', accent2: '#1fc85a' }))).toBe(false);
@@ -127,7 +130,7 @@ describe('EndlessFeed', () => {
       for (const g of got) for (const f of set) expect(g?.tags, set.join()).toContain(f);
       expect(new Set(got.map((g) => g.seed)).size, set.join()).toBe(30);
     }
-  });
+  }, SLOW_MACHINE_MS);
   it('"Moving" shows only scenes, and not the same one twice in a row', () => {
     const feed = new EndlessFeed(5, ['moving']);
     const row = Array.from({ length: 60 }, (_, i) => feed.get(i).spec.scene);
