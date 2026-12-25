@@ -1,0 +1,33 @@
+#!/bin/bash
+# readme-shots — take the pictures of README.md again (docs/screenshots/*.jpg), with made-up data only.
+#
+#   bin/readme-shots [--no-wizard] [OUT_DIR]     (default OUT_DIR: docs/screenshots)
+#
+# The app pictures use the mock app of bin/theme-shots (no daemon). The setup wizard picture comes from
+# bin/e2e-setup-wizard: a throwaway daemon on port 9573, about 2 minutes; --no-wizard leaves it as it is.
+# Look at every picture before committing it. Env: PLAYWRIGHT_CORE (path to playwright-core), CHROME.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+wizard=1
+if [ "${1:-}" = --no-wizard ]; then wizard=0; shift; fi
+OUT="$(realpath -m "${1:-$ROOT/docs/screenshots}")"
+if ! command -v node &>/dev/null; then
+  [ -s "$HOME/.nvm/nvm.sh" ] && source "$HOME/.nvm/nvm.sh" >/dev/null
+fi
+if [ -z "${PLAYWRIGHT_CORE:-}" ]; then
+  for c in "$ROOT/web/node_modules/playwright-core" "$HOME"/local/src/*/node_modules/playwright-core; do
+    [ -d "$c" ] && { PLAYWRIGHT_CORE="$c"; break; }
+  done
+fi
+[ -n "${PLAYWRIGHT_CORE:-}" ] || { echo "playwright-core not found (set PLAYWRIGHT_CORE)" >&2; exit 2; }
+export PLAYWRIGHT_CORE NODE_ENV=development
+WORK="$(mktemp -d -t companion-readme-XXXXXX)"
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$OUT"
+args=("$OUT")
+if [ "$wizard" = 1 ]; then
+  "$ROOT/bin/e2e-setup-wizard" "$WORK/wizard"
+  args+=("$WORK/wizard")
+fi
+node "$ROOT/web/e2e/theme-shots/readme-shots.mjs" "${args[@]}"
+echo "Pictures: $OUT"

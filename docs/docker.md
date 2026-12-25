@@ -2,12 +2,26 @@
 
 Run your own Companion server with Docker Compose. Your phone and laptops pair with it, and you watch and answer your Claude Code sessions from anywhere.
 
-**You need:** Docker with Compose v2 (`docker compose version`). On Linux that is Docker Engine; on Mac or Windows it is Docker Desktop. You also need a Claude account (or an API key) for Claude Code.
+**You need:** Docker with Compose 2.24 or newer (`docker compose version`). On Linux that is Docker Engine; on Mac or Windows it is Docker Desktop. You also need a Claude account (or an API key) for Claude Code.
 
-## First run
+## What the container isolates
+
+Sessions run as a normal user inside the container. Of your files they see only the folder in `COMPANION_PROJECTS`, which they can change and delete. The container is not cut off from everything, though: sessions have network access, including to your local network, and can read the Claude login stored in the `claude` volume. Whatever else you mount, such as `~/.ssh`, they can use too.
+
+The web page listens on all network interfaces of your machine, without encryption. Set `COMPANION_BIND=127.0.0.1` in `.env` to keep it on this machine.
+
+## The installer
 
 ```bash
-git clone https://github.com/hexidecibel/companion.git
+curl -fsSL https://raw.githubusercontent.com/Hexidecibel/companion/main/install.sh | bash -s -- --docker
+```
+
+It checks Docker, asks for your projects folder, clones the repository to `~/companion`, writes `.env` (projects folder, `PUID`/`PGID`, and another port if 9877 is taken), runs `bin/docker up`, and shows the address and the pairing code. Run again, it updates the checkout and the image and keeps your `.env`. `--dry-run` only shows what it would do. Go on with step 3 below.
+
+## First run by hand
+
+```bash
+git clone https://github.com/Hexidecibel/companion.git
 cd companion
 cp .env.example .env
 ```
@@ -148,9 +162,11 @@ Then run `docker compose up -d`. Companion now listens directly on the host, on 
 
 **Docker Desktop (Mac/Windows)** has no host networking, so discovery cannot work there. Pair with the QR code (Settings, Devices, Show pairing QR) or with **Pair by address**.
 
-## Herald voice (optional)
+## Herald (optional)
 
-Herald's local voice service (Kokoro text-to-speech, faster-whisper speech-to-text, the "hey jarvis" wake word) runs on the CPU in its own container:
+Herald is off, and not shown in the app, until you turn it on in **Settings, Herald, Set up** or in the wizard's Herald step. Choose the Claude API with your own key, or a local OpenAI-compatible model. It applies at once, without a restart. Inside the container, `localhost` is the container itself: for a model server on this machine, use this machine's network address.
+
+Voice is a separate extra. Herald's local voice service (Kokoro text-to-speech, faster-whisper speech-to-text, the "hey jarvis" wake word) runs on the CPU in its own container:
 
 ```bash
 docker compose --profile voice up -d

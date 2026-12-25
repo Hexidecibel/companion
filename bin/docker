@@ -30,7 +30,7 @@ cd "$ROOT"
 compose() {
   local args=()
   if [ -n "${COMPANION_ENV_FILE:-}" ]; then args+=(--env-file "$COMPANION_ENV_FILE"); fi
-  docker compose "${args[@]}" "$@"
+  docker compose ${args[@]+"${args[@]}"} "$@"  # macOS bash 3.2: an empty array counts as unset
 }
 
 need_docker() {
@@ -109,7 +109,7 @@ cmd_build() {
       local out=(--load)
       [ "$push" = 1 ] && out=(--push)
       [ "$push" = 1 ] || { echo "Multi-arch images cannot be --load'ed; checking that both build (cache only)."; out=(); }
-      docker buildx build --platform linux/amd64,linux/arm64 --build-arg "COMPANION_VERSION=$v" -t "$tag" "${out[@]}" .
+      docker buildx build --platform linux/amd64,linux/arm64 --build-arg "COMPANION_VERSION=$v" -t "$tag" ${out[@]+"${out[@]}"} .
       return
     fi
     echo "This buildx builder cannot build linux/arm64 (needs a docker-container builder with QEMU);"
@@ -161,7 +161,7 @@ case "$cmd" in
   claude) compose exec companion claude "$@" ;;
   exec)
     tty=(); [ -t 0 ] && [ -t 1 ] || tty=(-T)
-    compose exec "${tty[@]}" -u companion companion /app/docker/as-companion "$@" ;;
+    compose exec ${tty[@]+"${tty[@]}"} -u companion companion /app/docker/as-companion "$@" ;;
   shell) compose exec -u companion companion bash -l ;;
   status) cmd_status ;;
   update)

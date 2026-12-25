@@ -1,0 +1,194 @@
+#!/bin/bash
+# test-install — tests install.sh with stand-ins for docker, node, git and tmux in a temporary HOME.
+#
+#   bin/test-install                          seconds; no Docker, no network, no real daemon
+#   TEST_BASH=/path/to/bash bin/test-install  another bash, e.g. the 3.2 of macOS
+#
+# PATH holds only the stand-ins and a few basic tools, so nothing real can be started and
+# "missing" tools really are missing. The default port is a free high one, never 9877.
+# bin/docker and .env.example are the real ones; the questions are answered on a real pty.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASH_BIN="$(command -v "${TEST_BASH:-bash}")"
+T="$(mktemp -d)"
+LISTENER=""
+trap '[ -z "$LISTENER" ] || kill "$LISTENER" 2>/dev/null || true; rm -rf "$T"' EXIT
+FAILED=0
+PYTHON="$(command -v python3)"
+
+mkdir -p "$T/base" "$T/src/bin"
+cp "$ROOT/bin/docker" "$ROOT/.env.example" "$T/src/" && mv "$T/src/docker" "$T/src/bin/docker"
+for t in cat sed awk tail head tr grep dirname mkdir mv cp rm ls id env mktemp date touch chmod; do
+  ln -s "$(command -v "$t")" "$T/base/$t"
+done
+ln -s "$BASH_BIN" "$T/base/bash"
+stub() { { echo '#!/bin/bash'; cat; } >"$1"; chmod +x "$1"; }
+
+# Everything a stand-in is asked to do goes to $LOG.
+stub "$T/base/sleep" <<<'exit 0'
+stub "$T/base/uname" <<<'echo "${FAKE_OS:-Linux}"'
+stub "$T/base/hostname" <<<'echo "192.0.2.7 "'
+stub "$T/base/sudo" <<<'echo "sudo $*" >>"$LOG"; exit 1'
+stub "$T/base/apt-get" <<<'echo "apt-get $*" >>"$LOG"; exit 1'
+stub "$T/base/systemctl" <<<'echo "systemctl $*" >>"$LOG"; [ -z "${NO_SYSTEMD:-}" ]'
+# /health answers once the stand-in for Companion was started, on the port it was given.
+stub "$T/base/curl" <<'S'
+for a in "$@"; do case "$a" in */health) p="${a%/health}"; p="${p##*:}" ;; esac; done
+[ -f "$STATE/up-${p:-none}" ] && echo '{"ok":true,"version":"1.0.1","setupComplete":false}'
+S
+stub "$T/git" <<'S'
+echo "git $*" >>"$LOG"
+case "$*" in
+  clone*) for a in "$@"; do d="$a"; done; mkdir -p "$d/.git"; cp -R "$SRC/." "$d/" ;;
+  *status*) [ -z "${GIT_DIRTY:-}" ] || echo " M README.md" ;;
+  *pull*) [ -z "${GIT_PULL_FAILS:-}" ] ;;
+  *rev-list*) echo 7 ;;
+esac
+S
+stub "$T/tmux" <<<'exit 0'
+stub "$T/npm" <<<'exit 0'
+stub "$T/node" <<'S'
+case "$1" in -v) echo "${FAKE_NODE:-v22.1.0}" ;; -e) sed -n 's/.*"port": *\([0-9]*\).*/\1/p' "$3" ;; esac
+S
+stub "$T/docker" <<'S'
+echo "docker $*" >>"$LOG"
+case "$*" in
+  info) [ -z "${DOCKER_DOWN:-}" ] ;;
+  "compose version --short") echo "${FAKE_COMPOSE:-2.29.1}" ;;
+  *" up "*) touch "$STATE/up-$(sed -n 's/^COMPANION_PORT=//p' .env)" ;;
+  *logs*) # the first look finds nothing, then a device asks
+    if [ -f "$STATE/asked" ]; then echo '"Phone" (web, 192.0.2.9) wants to pair - code 123456'; fi; touch "$STATE/asked" ;;
+esac
+S
+stub "$T/src/bin/companion" <<'S'
+echo "companion $* port=${COMPANION_PORT:-} skip=${COMPANION_SKIP_POSTINSTALL:-}" >>"$LOG"
+c="$HOME/.companion/config.json"
+case "$1" in
+  setup) if [ ! -f "$c" ]; then mkdir -p "$HOME/.companion"; echo "{ \"port\": $COMPANION_PORT }" >"$c"; fi ;;
+  start|autostart) touch "$STATE/up-$(sed -n 's/.*"port": *\([0-9]*\).*/\1/p' "$c")" ;;
+esac
+S
+
+# with TOOL... : a new empty HOME, and a PATH with only these stand-ins.
+with() {
+  rm -rf "$T/home" "$T/path" "$T/state"; mkdir -p "$T/home" "$T/path" "$T/state"
+  export LOG="$T/state/log" STATE="$T/state" SRC="$T/src"; : >"$LOG"
+  local t; for t in "$@"; do cp "$T/$t" "$T/path/$t"; done
+}
+# go [VAR=x ...] -- OPTIONS: runs install.sh the way curl | bash does, without a terminal.
+go() {
+  local vars=(X=1); while [ "$1" != -- ]; do vars+=("$1"); shift; done; shift
+  RC=0
+  OUT="$(cd "$T/home" && env -i HOME="$T/home" PATH="$T/path:$T/base" LOG="$LOG" STATE="$STATE" SRC="$SRC" \
+    COMPANION_INSTALL_DEFAULT_PORT="$PORT" "${vars[@]}" \
+    "$PYTHON" -c 'import os,sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])' \
+    "$BASH_BIN" -s -- "$@" <"$ROOT/install.sh" 2>&1)" || RC=$?
+}
+# talk ANSWER... : the same on a pty, typing the answers (one per question).
+talk() {
+  RC=0
+  OUT="$(cd "$T/home" && env -i HOME="$T/home" PATH="$T/path:$T/base" LOG="$LOG" STATE="$STATE" SRC="$SRC" \
+    COMPANION_INSTALL_DEFAULT_PORT="$PORT" SCRIPT="$ROOT/install.sh" SHELL_BIN="$BASH_BIN" "$PYTHON" - "$@" <<'P' 2>&1
+import os, pty, re, sys, select, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.dup2(os.open(os.environ["SCRIPT"], os.O_RDONLY), 0)   # stdin is the script, as in curl | bash
+    os.execv(os.environ["SHELL_BIN"], ["bash", "-s"])
+out, seen, answers, end = b"", 0, sys.argv[1:], time.time() + 20
+while time.time() < end:
+    if not select.select([fd], [], [], 1)[0]: continue
+    try: data = os.read(fd, 4096)
+    except OSError: break
+    if not data: break
+    out += data
+    if answers and re.search(rb"\[[^\]\n]*\] $", out[seen:]):
+        seen = len(out); os.write(fd, answers.pop(0).encode() + b"\n")
+else:
+    os.kill(pid, 9); print("TIMEOUT")
+sys.stdout.write(out.decode().replace("\r\n", "\n"))
+code = os.waitpid(pid, 0)[1]
+sys.exit(1 if code else 0)
+P
+)" || RC=$?
+}
+
+NAME=""
+t() { NAME="$1"; }
+bad() { FAILED=$((FAILED + 1)); echo "FAIL $NAME: $1"; echo "$OUT" | sed 's/^/    | /'; sed 's/^/    > /' "$LOG"; }
+rc() { [ "$RC" = "$1" ] || bad "exit code $RC, expected $1"; }
+says() { case "$OUT" in *"$1"*) ;; *) bad "does not say: $1" ;; esac; }
+did() { grep -qF -- "$1" "$LOG" || bad "did not run: $1"; }
+didnt() { ! grep -qF -- "$1" "$LOG" || bad "ran: $1"; }
+env_has() { grep -qxF -- "$1" "$T/home/companion/.env" || bad ".env has no line $1"; }
+nothing() { [ -z "$(ls -A "$T/home")" ] || bad "left files: $(ls -A "$T/home")"; }
+
+free_port() { "$PYTHON" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+PORT="$(free_port)"
+ALL="docker git node npm tmux"
+
+t "fresh Docker install"; with $ALL; go -- --docker --yes
+rc 0; did "docker compose up -d"; env_has "COMPANION_PROJECTS=$T/home/projects"; env_has "PUID=$(id -u)"; env_has "PGID=$(id -g)"
+env_has "COMPANION_PORT=$PORT"; env_has "COMPANION_BIND=0.0.0.0"; [ -d "$T/home/projects" ] || bad "no projects folder"
+says "http://localhost:$PORT/web/"; says "Settings > Herald"; didnt sudo; didnt "companion setup"
+
+t "second Docker run keeps .env"; echo "TZ=Mars" >>"$T/home/companion/.env"; before="$(cat "$T/home/companion/.env")"
+go -- --docker --yes --port 5555 --projects /elsewhere
+rc 0; says "Keeping your settings"; says "were not used"; did "pull --ff-only"
+[ "$(cat "$T/home/companion/.env")" = "$before" ] || bad ".env changed"
+
+t "local changes are left alone"; : >"$LOG"; go GIT_DIRTY=1 -- --docker --yes; rc 0; says "local changes"; didnt "pull --ff-only"
+t "a failed update goes on"; go GIT_PULL_FAILS=1 -- --docker --yes; rc 0; says "could not be updated"
+
+t "folder with a space and a dollar"; with $ALL; go -- --docker --yes --projects "$T/home/my \$code & more"
+rc 0; env_has "COMPANION_PROJECTS='$T/home/my \$code & more'"
+t "home folder is refused"; with $ALL; go -- --docker --yes --projects '~/'; rc 1; says "keys and logins"; nothing
+
+t "questions on a terminal, Docker"; with $ALL; talk "" "" "~/code"
+rc 0; says "recommended"; env_has "COMPANION_PROJECTS=$T/home/code"; says "Pairing code: 123 456"
+t "questions on a terminal, host without autostart"; with $ALL; talk 2 "" n
+rc 0; did "companion start"; didnt autostart
+
+t "fresh host install"; with git node npm tmux; go -- --host --yes
+rc 0; did "companion setup port=$PORT skip=1"; did "companion autostart enable"; says "http://localhost:$PORT/web/"; didnt sudo; didnt docker
+t "second host run leaves a running Companion alone"; : >"$LOG"; go -- --host --yes; rc 0; says "already running"; didnt "port="
+t "second host run starts a stopped Companion"; rm "$T"/state/up-*; go -- --host --yes; rc 0; did "companion autostart"; says "Keeping your settings"
+t "host without systemd"; with git node npm tmux; go NO_SYSTEMD=1 -- --host --yes; rc 0; did "companion start"; didnt autostart
+t "macOS host"; with git node npm tmux; go FAKE_OS=Darwin -- --host --yes; rc 0; did "companion start"; didnt autostart
+
+t "no Docker: suggests the host"; with git node npm tmux; go -- --yes; rc 0; did "companion setup"
+t "Docker asked for, not running"; with $ALL; go DOCKER_DOWN=1 -- --docker --yes; rc 1; says "does not answer"; nothing
+t "Compose too old"; with $ALL; go FAKE_COMPOSE=v2.20.3 -- --docker --yes; rc 1; says "2.24"; nothing
+t "missing tools"; with; go -- --host --yes; rc 1; says "sudo apt-get install -y git tmux"; says "nvm install 22"; didnt sudo; didnt apt-get; nothing
+t "missing tools on a Mac"; with; stub "$T/path/brew" <<<'exit 1'; go FAKE_OS=Darwin -- --host --yes; rc 1; says "brew install git tmux"; says "brew install node"; nothing
+t "old Node.js"; with $ALL; go FAKE_NODE=v18.19.1 -- --host --yes; rc 1; says "Found: v18.19.1"; nothing
+
+"$PYTHON" -c 'import socket,sys,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1",int(sys.argv[1]))); s.listen(9); print("up",flush=True); time.sleep(60)' "$PORT" >"$T/listening" &
+LISTENER=$!
+while [ ! -s "$T/listening" ]; do kill -0 "$LISTENER"; done
+t "port taken, Docker"; with $ALL; go -- --docker --yes; rc 0; says "Port $PORT is in use"
+grep -qx "COMPANION_PORT=[0-9]*" "$T/home/companion/.env" && ! grep -qx "COMPANION_PORT=$PORT" "$T/home/companion/.env" || bad "took the used port"
+t "port taken, host"; with $ALL; go -- --host --yes; rc 0; says "Port $PORT is in use"; didnt "port=$PORT "
+t "chosen port taken"; with $ALL; go -- --docker --yes --port "$PORT"; rc 1; says "already in use"
+[ ! -e "$T/home/companion/.env" ] || bad "wrote .env"
+kill "$LISTENER"; wait "$LISTENER" 2>/dev/null || true; LISTENER=""
+
+for m in docker host; do
+  t "dry run, $m"; with $ALL; go -- "--$m" --yes --dry-run; rc 0; says "would run"; nothing
+  didnt "git clone"; didnt "docker compose up"; didnt "port="
+done
+t "wrong option"; with $ALL; go -- --nope; rc 1; nothing
+t "wrong port"; go -- --docker --port 99999; rc 1; nothing
+t "no terminal and no choice"; go --; rc 1; says "--docker or --host"; nothing
+t "folder that is something else"; with $ALL; mkdir "$T/home/companion"; touch "$T/home/companion/x"; go -- --host --yes; rc 1; says "not a Companion checkout"
+t "help"; with $ALL; go -- --help; rc 0; says "--dry-run"; nothing
+
+t "a cut-off download does nothing"; with $ALL
+size="$(wc -c <"$ROOT/install.sh")"; last="$(tail -1 "$ROOT/install.sh" | wc -c)"; i=1; OUT=""
+while [ "$i" -le 40 ]; do
+  cut=$(((size - last) * i / 40)); i=$((i + 1))
+  (cd "$T/home" && head -c "$cut" "$ROOT/install.sh" | env -i HOME="$T/home" PATH="$T/path:$T/base" LOG="$LOG" STATE="$STATE" SRC="$SRC" "$BASH_BIN" -s -- --host --yes >/dev/null 2>&1) || true
+done
+nothing; [ ! -s "$LOG" ] || bad "ran something"
+
+[ "$FAILED" = 0 ] || { echo "$FAILED check(s) failed"; exit 1; }
+echo "install.sh: all checks passed ($("$BASH_BIN" --version | head -1))"

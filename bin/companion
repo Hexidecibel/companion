@@ -109,7 +109,8 @@ build_daemon() {
 
   if needs_npm_install "$DAEMON_DIR"; then
     echo "Installing daemon dependencies..."
-    (cd "$DAEMON_DIR" && npm install --include=dev) || { echo "ERROR: npm install failed in daemon/"; exit 1; }
+    # The postinstall is for the npm package: its config has no setup_complete, so the wizard would never open.
+    (cd "$DAEMON_DIR" && COMPANION_SKIP_POSTINSTALL=1 npm install --include=dev) || { echo "ERROR: npm install failed in daemon/"; exit 1; }
     did_work=true
   fi
 
