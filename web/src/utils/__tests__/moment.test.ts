@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decisionOpen, watchTouch, whenCalm } from '../moment';
+
+// Not through node:fs: in a page-like test that fails now and then when all tests run at once.
+const SOURCES = import.meta.glob<string>('../../components/{PromptGuard,TerminalChoiceOverlay,MessageBubble,herald/HeraldActionCard}.tsx', { query: '?raw', import: 'default', eager: true });
+const source = (file: string) => SOURCES[`../../components/${file}`];
 
 const put = (html: string) => { document.body.innerHTML = html; };
 beforeEach(() => vi.useFakeTimers());
@@ -18,14 +21,14 @@ describe('a moment to change something', () => {
   });
 
   it('the names are the ones the components use', () => {
-    const has = (file: string, text: string) => expect(readFileSync(`src/components/${file}`, 'utf8'), `${file}: ${text}`).toContain(text);
+    const has = (file: string, text: string) => expect(source(file), `${file}: ${text}`).toContain(text);
     has('PromptGuard.tsx', '`prompt-guard$');
     has('TerminalChoiceOverlay.tsx', 'data-decision');
     has('MessageBubble.tsx', 'className="plan-card"');
     has('MessageBubble.tsx', "'tool-status-pending'");
     has('herald/HeraldActionCard.tsx', '"herald-action herald-action--echo"');
     // Approval, question, trust and auto mode in the chat are all drawn inside one PromptGuard.
-    const bubble = readFileSync('src/components/MessageBubble.tsx', 'utf8');
+    const bubble = source('MessageBubble.tsx');
     const inside = bubble.slice(bubble.indexOf('<PromptGuard slot="chat"'), bubble.indexOf('</PromptGuard>'));
     for (const card of ['<AutoConfirmCard', '<TrustPromptCard', '<LiveAuqCard', '<PendingAuqCard', '<QuestionBlock', 'msg-approval-prompt']) expect(inside).toContain(card);
   });
