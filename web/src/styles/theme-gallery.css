@@ -102,6 +102,8 @@
   font-size: 18px;
   cursor: pointer;
 }
+/* Buttons do not take over the font by themselves: in the classic themes they had the browser's own. */
+.tg-action, .tg-chip, .tg-close, .tg-tools button, .tb-prev, .ts-daily .settings-toggle-btn { font-family: inherit; }
 .tg-action {
   min-height: 40px;
   padding: 0 14px;
@@ -266,7 +268,8 @@
 @media (max-height: 460px) {
   .tb-info { display: none; }
 }
-@media (pointer: coarse) {
+/* Only where the words have a row of their own: next to the buttons, hiding them moves the buttons away under the finger. */
+@media (pointer: coarse) and (max-width: 640px) {
   :root[data-theme-bar]:has(#app textarea:focus, #app input:focus) .tb-info { display: none; }
 }
 

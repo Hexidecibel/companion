@@ -24,6 +24,15 @@ export function isTauriMobile(): boolean {
   return p === 'android' || p === 'ios';
 }
 
+/**
+ * May the message box take the focus without being tapped? Only where that opens
+ * no on-screen keyboard. A wide iPad is not a desktop; Safari also gives a tapped
+ * button no focus, so taking it back there would follow every tap on any button.
+ */
+export function mayGrabFocus(): boolean {
+  return !isMobileViewport() && !isTauriMobile();
+}
+
 /** Tauri desktop (macOS, Linux, Windows). */
 export function isTauriDesktop(): boolean {
   return isTauri() && !isTauriMobile();

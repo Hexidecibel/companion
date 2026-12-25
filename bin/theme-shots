@@ -25,6 +25,8 @@ if [ "${1:-}" = --gallery ]; then shift; exec node "$ROOT/web/e2e/theme-shots/ga
 if [ "${1:-}" = --maker ]; then shift; exec node "$ROOT/web/e2e/theme-shots/maker-check.mjs" "$@"; fi
 # "--large-text [dir]": the theme screens on narrow phones and with the large system text of Android.
 if [ "${1:-}" = --large-text ]; then shift; exec node "$ROOT/web/e2e/theme-shots/large-text-check.mjs" "$@"; fi
+# "--tablet": the bar while a theme is tried next to an open chat on an iPad: every tap has to count.
+if [ "${1:-}" = --tablet ]; then shift; exec node "$ROOT/web/e2e/theme-shots/tablet-check.mjs" "$@"; fi
 # "--broken [dir]": a real build (in a temporary folder) with files missing, a full device, a crash, an old daemon.
 if [ "${1:-}" = --broken ]; then shift; exec node "$ROOT/web/e2e/theme-shots/broken-check.mjs" "$@"; fi
 # "--scenes check | measure | perf | hidden | strip | clip | raw ...": the living backgrounds, their limits and frame strips (scenes.mjs).

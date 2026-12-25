@@ -14,7 +14,7 @@ import { connectionManager } from '../services/ConnectionManager';
 import type { ChoiceData } from '../services/sendChoice';
 import { useAnswerChoice } from '../hooks/useAnswerChoice';
 import { RunAnywayBanner } from './RunAnywayBanner';
-import { isMobileViewport } from '../utils/platform';
+import { isMobileViewport, mayGrabFocus } from '../utils/platform';
 import { focusTrapActive } from '../utils/focusTrap';
 import { horizontalSwipe, type SwipePoint } from '../utils/headerSwipe';
 import { useSessionBell, isBellArmed } from '../hooks/useSessionBell';
@@ -332,7 +332,7 @@ export function SessionView({
     setShowWorkGroupPanel(false);
     setShowSkillBrowser(false);
     setViewingFile(null);
-    if (serverId && sessionId && !isMobileViewport()) {
+    if (serverId && sessionId && mayGrabFocus()) {
       requestAnimationFrame(() => {
         if (focusTrapActive()) return;
         const textarea = document.querySelector('.input-bar-textarea') as HTMLElement | null;
@@ -377,7 +377,8 @@ export function SessionView({
       });
     };
     // Focus on any view change (terminal toggle, etc.)
-    refocus();
+    const grab = mayGrabFocus();
+    if (grab) refocus();
     // When user starts typing and focus isn't on an interactive element, redirect to textarea
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key.length !== 1) return; // Ignore non-printable keys (arrows, function keys, etc.)
@@ -390,9 +391,12 @@ export function SessionView({
     };
 
     // Re-focus when clicks happen outside interactive elements
-    document.addEventListener('focusout', refocus);
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('mouseup', onMouseUp);
+    if (grab) {
+      document.addEventListener('focusout', refocus);
+      document.addEventListener('mousedown', onMouseDown);
+      document.addEventListener('mouseup', onMouseUp);
+    }
+    // Typing on a real keyboard still lands in the message box, on an iPad too.
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('focusout', refocus);
@@ -404,7 +408,7 @@ export function SessionView({
 
   // Click on conversation area focuses textarea (desktop only)
   const handleConversationClick = useCallback((e: React.MouseEvent) => {
-    if (isMobileViewport() || focusTrapActive()) return;
+    if (!mayGrabFocus() || focusTrapActive()) return;
     const target = e.target as HTMLElement;
     // Don't steal focus from interactive elements
     if (target.closest('button, a, input, textarea, [role="button"], .msg-option-btn, .tool-card, .question-block, .dispatch-panel, .dispatch-mobile-overlay')) return;
