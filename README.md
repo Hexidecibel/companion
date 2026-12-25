@@ -42,7 +42,7 @@ Single-choice prompts can also be answered straight from a tile in the Mission C
 - **Terminal, files and search.** A live terminal view, a file viewer and conversation search for each session ([docs/SESSION-CONTROLS.md](docs/SESSION-CONTROLS.md)).
 - **Cost and usage.** Cost and usage dashboards with daily totals and budget alerts.
 - **Herald**, an optional conversational layer with local voice (TTS, STT, wake word) that can brief you on all sessions and act through the same guarded input paths ([docs/herald.md](docs/herald.md)).
-- **Remote control for other agents.** `mcp/` exposes paired daemons to Claude Code as MCP tools (list sessions, read, send input, dispatch work, check a session's subagents with `remote_subagent_status`), and `concierge/` is a routing session built on it.
+- **Remote control for other agents.** `mcp/` exposes paired daemons to Claude Code as MCP tools (list sessions, read, send input, dispatch work, check a session's subagents with `remote_subagent_status`).
 
 | Projects tab | Agents | Themes |
 |---|---|---|
@@ -98,7 +98,6 @@ daemon/     Node.js daemon: WebSocket API, transcript parsing, tmux control, pai
 web/        React + Vite client, also the UI of every Tauri app
 desktop/    Tauri 2 shell for desktop and mobile builds
 mcp/        @companion/mcp-remote: paired daemons as MCP tools
-concierge/  a Claude session that routes requests to the right project over mcp-remote
 voice/      Herald's local voice service (Python: TTS, STT, wake word)
 triggers/   Herald remote triggers for macOS and Windows
 docker/     image entrypoint and helpers

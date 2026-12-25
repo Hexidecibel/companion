@@ -32,7 +32,7 @@ docs/           # detail docs (see Docs index below)
 | `docs/themes.md` | colours, themes, Flair, the theme gallery, Endless, moving backgrounds, themes from a description, contrast rules, `bin/theme-shots` |
 | `docs/docker.md` | user-facing Docker guide (compose, pairing, volumes) |
 | `docs/herald-real-device-checklist.md` | real-device voice testing |
-| `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT.md`, `docs/NOTIFICATIONS.md`, `docs/SESSION-CONTROLS.md`, `docs/orchestrator-design.md` | older architecture / dev / notification / session-control background |
+| `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT.md`, `docs/NOTIFICATIONS.md`, `docs/SESSION-CONTROLS.md` | older architecture / dev / notification / session-control background |
 
 ## Daemon
 

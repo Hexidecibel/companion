@@ -1,6 +1,6 @@
 /**
  * Answer a question / approval / start-up prompt in a session with the
- * daemon's send_choice request. Shared by SessionView, ConciergeView and the
+ * daemon's send_choice request. Shared by SessionView and the
  * Mission Control tiles so they all send the same payload.
  */
 import { connectionManager } from './ConnectionManager';

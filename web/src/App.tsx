@@ -19,13 +19,11 @@ import { eventBus } from './utils/eventBus';
 import { primaryModifier } from './utils/shortcutMatch';
 
 const SettingsScreen = lazy(() => import('./components/SettingsScreen').then(m => ({ default: m.SettingsScreen })));
-const ConciergeView = lazy(() => import('./components/ConciergeView').then(m => ({ default: m.ConciergeView })));
 
 type Screen =
   | { name: 'dashboard' }
   | { name: 'status' }
-  | { name: 'settings' }
-  | { name: 'concierge'; serverId: string; sessionId: string };
+  | { name: 'settings' };
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'dashboard' });
@@ -97,14 +95,6 @@ export function App() {
     window.addEventListener('popstate', handler);
     return () => window.removeEventListener('popstate', handler);
   }, [screen.name]);
-
-  // Listen for open-concierge events (emitted after concierge_open resolves)
-  useEffect(() => {
-    return eventBus.on('open-concierge', ({ serverId, sessionId }) => {
-      history.pushState({ screen: 'concierge' }, '');
-      setScreen({ name: 'concierge', serverId, sessionId });
-    });
-  }, []);
 
   useEffect(() => eventBus.on('go-dashboard', () => setScreen({ name: 'dashboard' })), []);
 
@@ -195,15 +185,6 @@ export function App() {
             {screen.name === 'settings' && (
               <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--panel-text-2)' }}>Loading...</div>}>
                 <SettingsScreen
-                  onBack={() => setScreen({ name: 'dashboard' })}
-                />
-              </Suspense>
-            )}
-            {screen.name === 'concierge' && (
-              <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--panel-text-2)' }}>Loading...</div>}>
-                <ConciergeView
-                  serverId={screen.serverId}
-                  sessionId={screen.sessionId}
                   onBack={() => setScreen({ name: 'dashboard' })}
                 />
               </Suspense>

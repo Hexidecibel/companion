@@ -33,7 +33,7 @@ RUN cd daemon && COMPANION_VERSION="$COMPANION_VERSION" npm run build \
  && npm prune --omit=dev --no-audit --no-fund \
  && rm -rf src __tests__ coverage
 
-# The companion-remote MCP server the concierge session uses for routing.
+# The companion-remote MCP server for sessions that work across servers.
 COPY mcp/ mcp/
 RUN cd mcp && npm run build && npm prune --omit=dev --no-audit --no-fund && rm -rf src
 
@@ -70,16 +70,11 @@ COPY --from=build /src/web/dist /app/web/dist
 COPY --from=build /src/mcp/dist /app/mcp/dist
 COPY --from=build /src/mcp/node_modules /app/mcp/node_modules
 COPY --from=build /src/mcp/package.json /app/mcp/package.json
-# Concierge: the template dir (start-daemon.sh seeds a writable copy into the
-# ~/.companion volume) and its launcher (`docker compose exec companion concierge`).
-COPY concierge/ /app/concierge/
-COPY bin/concierge /app/bin/concierge
 COPY docker/ /app/docker/
 COPY docker/tmux.conf /etc/tmux.conf
-RUN chmod 755 /app/docker/*.sh /app/docker/as-companion /app/docker/rootbin/* /app/bin/concierge \
+RUN chmod 755 /app/docker/*.sh /app/docker/as-companion /app/docker/rootbin/* \
  && printf '#!/bin/sh\nexec node /app/daemon/dist/index.js "$@"\n' > /usr/local/bin/companion \
- && printf '#!/bin/sh\nexec /app/bin/concierge "$@"\n' > /usr/local/bin/concierge \
- && chmod 755 /usr/local/bin/companion /usr/local/bin/concierge
+ && chmod 755 /usr/local/bin/companion
 
 # rootbin wrappers (claude, tmux, companion) hand `docker compose exec` (root)
 # over to the companion user; the daemon itself never has rootbin on PATH.
@@ -89,8 +84,6 @@ ENV PATH=/app/docker/rootbin:/home/companion/.local/bin:/usr/local/sbin:/usr/loc
     COMPANION_WEB_DIR=/app/web/dist \
     COMPANION_PROJECTS_DIR=/home/companion/projects \
     COMPANION_SETUP_CLAUDE=/app/docker/setup-claude.sh \
-    COMPANION_CONCIERGE_DIR=/home/companion/.companion/concierge \
-    COMPANION_MCP_ENTRY=/app/mcp/dist/index.js \
     CLAUDE_CONFIG_DIR=/home/companion/.claude \
     COMPANION_SKIP_POSTINSTALL=1 \
     NODE_ENV=production

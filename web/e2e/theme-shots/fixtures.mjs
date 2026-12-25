@@ -324,7 +324,7 @@ export function fixtures(screen, review) {
       get_muted_sessions: { sessionIds: [] },
       get_work_groups: { groups: [] },
       get_bypass_permissions: { enabled: false },
-      get_capabilities: { exec: { enabled: false }, dispatch: { enabled: true }, write: { enabled: false, roots: [] } },
+      get_capabilities: { daemonVersion: '1.0.0', protocolVersion: 1, remoteCapabilities: { enabled: true, exec: false, dispatch: true, write: { enabled: false, roots: [] } } },
       list_skills: { skills: [{ id: 'release-notes', name: 'release-notes', description: 'Write the release notes', installed: true }] },
       client_presence: {}, client_reconnect_reason: {}, switch_session: {}, set_auto_approve: {}, register_push: {},
     },

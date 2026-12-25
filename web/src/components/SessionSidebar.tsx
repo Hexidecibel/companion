@@ -44,7 +44,6 @@ interface SessionSidebarProps {
   onNotificationSettings?: () => void;
   onSettings?: () => void;
   onRemoteCapabilities?: (serverId: string) => void;
-  onConcierge?: (serverId: string) => void;
   mutedSessions?: Set<string>;
   onToggleMute?: (serverId: string, sessionId: string) => void;
   /** Session bells (off / on / auto); when set with onSetBell the menu offers Bell: Auto / On / Off. */
@@ -154,7 +153,6 @@ export function SessionSidebar({
   onNotificationSettings,
   onSettings,
   onRemoteCapabilities,
-  onConcierge,
   mutedSessions,
   onToggleMute,
   sessionBells,
@@ -385,14 +383,6 @@ export function SessionSidebar({
       });
     }
 
-    if (onConcierge) {
-      items.push({
-        label: 'Open Concierge',
-        onClick: () => onConcierge(serverId),
-        disabled: !isConnected,
-      });
-    }
-
     items.push(null);
 
     if (!isConnected) {
@@ -414,7 +404,7 @@ export function SessionSidebar({
     });
 
     return items;
-  }, [snapshots, getServer, toggleEnabled, onRemoteCapabilities, onConcierge]);
+  }, [snapshots, getServer, toggleEnabled, onRemoteCapabilities]);
 
   const buildSessionMenuItems = useCallback((serverId: string, sessionId: string, tmuxSessionName?: string): ContextMenuEntry[] => {
     const isMuted = mutedSessions?.has(sessionId) ?? false;
@@ -621,15 +611,6 @@ export function SessionSidebar({
                         title="Remote capabilities & audit log"
                       >
                         R
-                      </button>
-                    )}
-                    {onConcierge && (
-                      <button
-                        className="sidebar-tmux-btn"
-                        onClick={() => onConcierge(snap.serverId)}
-                        title="Concierge — fans work out across your servers"
-                      >
-                        C
                       </button>
                     )}
                   </>

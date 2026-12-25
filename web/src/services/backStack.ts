@@ -16,7 +16,7 @@ import { nativePlatform } from '../utils/platform';
 
 /** Where a layer sits. Equal levels: the one opened last is on top. */
 export const BACK_LEVEL = {
-  /** App screens in place of the dashboard: settings, concierge. */
+  /** App screens in place of the dashboard: settings. */
   screen: 0,
   /** Dialogs of the root list; hidden under any page opened over it. */
   rootDialogs: 5,

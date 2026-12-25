@@ -1,4 +1,4 @@
-# Only daemon/, web/, mcp/, concierge/, docker/ and bin/concierge go into the image build.
+# Only daemon/, web/, mcp/ and docker/ go into the image build.
 **/node_modules
 **/dist
 **/dist-desktop
@@ -13,7 +13,6 @@
 secrets.env
 app
 desktop
-concierge/.mcp.json
 triggers
 docs
 voice
@@ -21,7 +20,6 @@ data
 projects
 *.md
 !web/**/*.md
-!concierge/CLAUDE.md
 daemon/__tests__
 web/e2e
 # Imported by unit tests, which the web build type-checks.

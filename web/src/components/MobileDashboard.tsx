@@ -88,7 +88,6 @@ interface MobileDashboardProps {
   onSessionCreated?: (serverId: string, sessionName: string) => void;
   onSettings?: () => void;
   onRemoteCapabilities?: (serverId: string) => void;
-  onConcierge?: (serverId: string) => void;
   onOpenInSplit?: (serverId: string, sessionId: string) => void;
   onCloseSplit?: () => void;
   secondarySession?: ActiveSession | null;
@@ -106,7 +105,6 @@ export function MobileDashboard({
   onSessionCreated,
   onSettings,
   onRemoteCapabilities,
-  onConcierge,
   onOpenInSplit,
   onCloseSplit,
   secondarySession,
@@ -282,7 +280,6 @@ export function MobileDashboard({
                   )
                 }
                 onRemoteCapabilities={onRemoteCapabilities ? () => onRemoteCapabilities(snap.serverId) : undefined}
-                onConcierge={onConcierge ? () => onConcierge(snap.serverId) : undefined}
                 onOpenInSplit={onOpenInSplit}
                 onCloseSplit={onCloseSplit}
                 secondarySessionId={secondarySession?.serverId === snap.serverId ? secondarySession.sessionId : null}
@@ -545,7 +542,6 @@ interface ServerCardProps {
   onNewProject: () => void;
   onTmuxSessions: () => void;
   onRemoteCapabilities?: () => void;
-  onConcierge?: () => void;
   onOpenInSplit?: (serverId: string, sessionId: string) => void;
   onCloseSplit?: () => void;
   secondarySessionId?: string | null;
@@ -555,7 +551,7 @@ interface ServerCardProps {
 export { ServerCard };
 export type { ServerCardProps };
 
-function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete, onEdit, isEnabled, onNewSession, onNewProject, onTmuxSessions, onRemoteCapabilities, onConcierge, onOpenInSplit, onCloseSplit, secondarySessionId, newSessionOpen }: ServerCardProps) {
+function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete, onEdit, isEnabled, onNewSession, onNewProject, onTmuxSessions, onRemoteCapabilities, onOpenInSplit, onCloseSplit, secondarySessionId, newSessionOpen }: ServerCardProps) {
   // Displayed status: a reconnect that finishes within QUIET_RECONNECT_MS never flashes.
   const status = shownStatus(snap.state);
   const isConnected = status === 'connected';
@@ -636,15 +632,6 @@ function ServerCard({ snap, summary, onSelectSession, onToggleEnabled, onDelete,
               title="Remote capabilities & audit log"
             >
               R
-            </button>
-          )}
-          {onConcierge && (
-            <button
-              className="mobile-server-tmux-btn"
-              onClick={onConcierge}
-              title="Concierge — fans work out across your servers"
-            >
-              C
             </button>
           )}
         </div>

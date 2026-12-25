@@ -2,11 +2,9 @@
 /*
  * companion-sessions — list the Companion daemon's live watched sessions.
  *
- * Read-only helper used by the concierge orchestrator (see bin/concierge and
- * concierge/CLAUDE.md) to resolve a project's working directory to its live
- * JSONL sessionId, which it then feeds to companion-remote's remote_send_input
- * / remote_get_conversation. sessionIds change when a session restarts, so the
- * concierge re-runs this every turn.
+ * Read-only: finds the live sessionId of a project folder, for scripts and for
+ * companion-remote's remote_send_input / remote_get_conversation. sessionIds
+ * change when a session restarts, so look them up again each time.
  *
  * Usage:
  *   bin/companion-sessions                 # human-readable table

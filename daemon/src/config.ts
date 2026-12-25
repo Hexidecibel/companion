@@ -243,7 +243,6 @@ export function loadConfig(): DaemonConfig {
         autoApproveTools: parsed.auto_approve_tools,
         git: parsed.git,
         anthropicAdminApiKey: parsed.anthropic_admin_api_key,
-        concierge_dir: parsed.concierge_dir,
         herald: parseHeraldConfigBlock(parsed.herald),
         name: typeof parsed.name === 'string' ? parsed.name : undefined,
         pairing: typeof parsed.pairing === 'boolean' ? parsed.pairing : undefined,
@@ -386,9 +385,6 @@ export function saveConfig(config: DaemonConfig): void {
     fcm_credentials_path: config.fcmCredentialsPath,
     push_delay_ms: config.pushDelayMs,
   };
-  if (config.concierge_dir) {
-    fileConfig.concierge_dir = config.concierge_dir;
-  }
   // Preserve the herald block across rewrites (e.g. token rotation).
   if (config.herald) {
     fileConfig.herald = config.herald;

@@ -8,7 +8,6 @@ import { registerInputHandlers } from './input';
 import { registerSessionHandlers } from './session';
 import { registerMetricsHandlers } from './metrics';
 import { registerRemoteHandlers } from './remote';
-import { registerConciergeHandlers } from './concierge';
 import { registerHeraldHandlers } from './herald';
 import { registerReviewHandlers } from './review';
 import { registerStuckHandlers } from './stuck';
@@ -34,7 +33,6 @@ export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHan
     registerSessionHandlers(ctx),
     registerMetricsHandlers(ctx),
     registerRemoteHandlers(ctx),
-    registerConciergeHandlers(ctx),
     registerHeraldHandlers(ctx),
     registerReviewHandlers(ctx),
     registerStuckHandlers(ctx),

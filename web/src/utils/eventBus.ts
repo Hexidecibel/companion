@@ -3,7 +3,6 @@ type EventMap = {
   'open-add-server': void;
   'open-notification-settings': void;
   'open-new-project': void;
-  'open-concierge': { serverId: string; sessionId: string };
   'toggle-herald': void;
   /** Herald "show me": open this session (Dashboard navigates; MessageList focuses). */
   'herald-show-session': { serverId: string; sessionId: string; pending: boolean };
