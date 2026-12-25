@@ -6,7 +6,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { start } from './app.mjs';
-import { fixtures } from './fixtures.mjs';
 
 const MAX = 250_000;
 const out = resolve(process.argv[2]);
@@ -36,12 +35,10 @@ async function save(target, file, options = {}) {
 const app = await start();
 try {
   for (const s of SHOTS) {
-    const { get_server_summary: summary } = fixtures(s.screen, null).replies;
     const page = await app.open({
       size: s.size, screen: s.screen, dpr: s.dpr,
       extra: {
         herald_get_state: HERALD_OFF,
-        get_server_summary: { ...summary, sessions: summary.sessions.map(({ latestRecap: _, ...rest }) => rest) },
       },
       ...(s.width ? { context: { viewport: { width: s.width, height: s.height } } } : {}),
     });

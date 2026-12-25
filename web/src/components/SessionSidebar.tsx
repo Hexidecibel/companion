@@ -807,8 +807,8 @@ export function SessionSidebar({
                               {backgroundWorkLabel(session.backgroundWork) || session.currentActivity}
                             </span>
                           )}
+                          {!foremanGroup && <SessionRecap recap={session.latestRecap} />}
                         </div>
-                        {!foremanGroup && <SessionRecap recap={session.latestRecap} />}
                         {/* Outside the name so a long name cannot cut it off; it takes the sparkline's room. */}
                         <ApiKeyBadge auth={session.auth} />
                         <StuckBadge serverId={snap.serverId} sessionId={session.id} />

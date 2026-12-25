@@ -1,11 +1,11 @@
 # Privacy Policy
 
 **Companion**
-Last updated: February 2026
+Last updated: December 2026
 
 ## Overview
 
-Companion is a self-hosted application. Your data stays on your own server and devices. We do not collect, store, or transmit any user data to external services.
+Companion is a self-hosted application. Your data stays on your own server and devices. We do not collect any of it. Data reaches other companies only through the optional features described below: push notifications and Herald.
 
 ## How Companion Works
 
@@ -40,25 +40,28 @@ The daemon you run on your own server stores:
 
 All of this data lives on hardware you control.
 
-## Firebase Cloud Messaging
+## Push Notifications
 
-If you choose to enable push notifications, the app uses Firebase Cloud Messaging (FCM) to deliver notifications to your mobile device. This requires:
+Push notifications are optional. The app works fully without them. If you set them up, your own server sends them directly to:
 
-- A Firebase project that **you** create and control
-- FCM credentials stored on **your** server
-- A device token sent from your device to **your** daemon
+- **Google** (Firebase Cloud Messaging) for Android, using a Firebase project that you control
+- **Apple** (Apple Push Notification service) for iPhone and iPad, using an Apple push key
 
-Google processes the push message delivery through FCM infrastructure. The notification payload contains only a summary (e.g., "Session waiting for input") and no conversation content. See [Google's privacy policy](https://policies.google.com/privacy) for how FCM handles message delivery.
+The credentials are stored on **your** server, and each device sends its push token only to **your** server.
 
-Push notifications are entirely optional. The app works fully without them.
+A notification contains the session's name and a short text of up to about 200 characters. That text can come from the session itself, for example the question it is asking. It passes through Google or Apple on its way to your device. See [Google's privacy policy](https://policies.google.com/privacy) and [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+
+## Herald
+
+Herald, the optional assistant, is off until you turn it on. It then sends what it needs to answer you, including parts of your sessions, to the AI provider you choose: Anthropic, with your own API key, or a model server of your own. Describing a theme in words uses the same provider. Herald's voice service runs on your own server.
 
 ## Network Communication
 
-All network traffic between your devices and your daemon uses WebSocket connections. TLS encryption is supported and recommended for connections over the internet. No data is sent to any server other than the daemon you operate.
+All network traffic between your devices and your daemon uses WebSocket connections. TLS encryption is supported and recommended for connections over the internet. The setup wizard and the installed apps also ask the project's update feed for new versions, as any download does; no session data is part of that. In the Docker image, `COMPANION_APP_FEED_URL=` turns the wizard's lookup off.
 
 ## Third-Party Services
 
-Companion does not integrate with any third-party analytics, advertising, or tracking services. The only external service interaction is FCM for push notifications, which is optional and configured by you.
+Companion does not integrate with any third-party analytics, advertising, or tracking services. The external services it can use are the ones above: push notifications, Herald's AI provider and the update feed. Claude Code and Codex talk to their own providers, under your accounts and their terms.
 
 ## Children's Privacy
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import * as fs from 'fs';
 import * as path from 'path';
+import { launchdPlist } from './launchd';
 import * as os from 'os';
 import * as net from 'net';
 import { execSync } from 'child_process';
@@ -376,27 +377,13 @@ function cmdAutostartEnable(platform: string, noStart = false): void {
     const plistPath = path.join(plistDir, 'com.companion.daemon.plist');
     const logPath = path.join(HOME_DIR, 'Library', 'Logs', 'companion.log');
 
-    const plist = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>com.companion.daemon</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>${nodePath}</string>
-    <string>${daemonEntry}</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>StandardOutPath</key>
-  <string>${logPath}</string>
-  <key>StandardErrorPath</key>
-  <string>${logPath}</string>
-</dict>
-</plist>`;
+    const plist = launchdPlist({
+      nodePath,
+      daemonEntry,
+      logPath,
+      home: HOME_DIR,
+      env: process.env,
+    });
 
     fs.mkdirSync(plistDir, { recursive: true });
     fs.writeFileSync(plistPath, plist);

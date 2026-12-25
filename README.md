@@ -39,7 +39,7 @@ You need git, tmux, and Node.js 20, or 22 and newer. Sessions run as you, with e
 ```bash
 git clone https://github.com/Hexidecibel/companion.git && cd companion
 bin/companion setup               # builds it and writes ~/.companion/config.json
-bin/companion start               # or, on Linux: bin/companion autostart enable
+bin/companion start               # or, to start at every login: bin/companion autostart enable
 ```
 
 Open `http://localhost:9877/web/`. A browser on the same machine pairs without a code. On a Linux server without a screen, run `loginctl enable-linger` once, so that the autostart service keeps running after you log out.

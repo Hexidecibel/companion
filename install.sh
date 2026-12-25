@@ -331,8 +331,7 @@ install_host() {
   run env COMPANION_PORT="$PORT" COMPANION_SKIP_POSTINSTALL=1 "$DIR/bin/companion" setup ||
     die "The build failed (see above). Try again with: $DIR/bin/companion setup"
 
-  # macOS: a launchd service does not find a Homebrew tmux, so start it from here.
-  if [ "$OS" = Linux ] && systemctl --user show-environment >/dev/null 2>&1 </dev/null; then
+  if [ "$OS" = Darwin ] || systemctl --user show-environment >/dev/null 2>&1 </dev/null; then
     ask "Start Companion by itself when you log in? (y/n)" y
     case "$ANSWER" in [Yy]*) autostart=1 ;; esac
   fi
@@ -349,7 +348,9 @@ install_host() {
   addresses
   say ""
   say "  A browser on this machine pairs by itself. For other devices:  $DIR/bin/companion pair"
-  if [ "$autostart" = 1 ]; then
+  if [ "$autostart" = 1 ] && [ "$OS" = Darwin ]; then
+    say "  It starts by itself when you log in."
+  elif [ "$autostart" = 1 ]; then
     say "  A server without a screen: 'loginctl enable-linger' once keeps it running after you log out."
   else
     say "  After a restart of this machine:  $DIR/bin/companion start"

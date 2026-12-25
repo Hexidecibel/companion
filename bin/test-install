@@ -153,7 +153,7 @@ rc 0; did "companion setup port=$PORT skip=1"; did "companion autostart enable";
 t "second host run leaves a running Companion alone"; : >"$LOG"; go -- --host --yes; rc 0; says "already running"; didnt "port="
 t "second host run starts a stopped Companion"; rm "$T"/state/up-*; go -- --host --yes; rc 0; did "companion autostart"; says "Keeping your settings"
 t "host without systemd"; with git node npm tmux; go NO_SYSTEMD=1 -- --host --yes; rc 0; did "companion start"; didnt autostart
-t "macOS host"; with git node npm tmux; go FAKE_OS=Darwin -- --host --yes; rc 0; did "companion start"; didnt autostart
+t "macOS host"; with git node npm tmux; go FAKE_OS=Darwin -- --host --yes; rc 0; did "companion autostart enable"; says "when you log in"; didnt "loginctl"
 
 t "no Docker: suggests the host"; with git node npm tmux; go -- --yes; rc 0; did "companion setup"
 t "Docker asked for, not running"; with $ALL; go DOCKER_DOWN=1 -- --docker --yes; rc 1; says "does not answer"; nothing
