@@ -39,7 +39,6 @@ import { SkillBrowser } from './SkillBrowser';
 import { useBookmarks } from '../hooks/useBookmarks';
 import { BookmarkList } from './BookmarkList';
 import { FetchErrorBanner } from './FetchErrorBanner';
-import { StuckBanner } from './stuck/StuckBanner';
 import { BabysitBar } from './babysit/BabysitBar';
 import { BabysitBriefDialog } from './babysit/BabysitBriefDialog';
 import { BabysitHeaderButton } from './babysit/BabysitHeaderButton';
@@ -997,7 +996,6 @@ export function SessionView({
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
             {!mobile && statusBars}
 
-            {serverId && sessionId && <StuckBanner serverId={serverId} sessionId={sessionId} />}
             {serverId && sessionId && <BabysitBar serverId={serverId} sessionId={sessionId} onEdit={openBabysitDialog} />}
 
             <TaskList tasks={tasks} loading={tasksLoading} />

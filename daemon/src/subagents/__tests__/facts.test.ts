@@ -29,7 +29,7 @@ const label = (c: string) =>
 describe('subagent facts', () => {
   const now = T0 + 10 * MIN;
 
-  it('groups per conversation, active (stuck first) before finished, with deterministic lines', () => {
+  it('groups per conversation, active (newest first) before finished, with deterministic lines', () => {
     const f = buildFacts(
       [
         sum({
@@ -52,13 +52,6 @@ describe('subagent facts', () => {
           agentId: 's',
           name: 'Looper',
           lastEntryAt: now - MIN,
-          stuck: {
-            kind: 'loop',
-            severity: 'medium',
-            headline: 'same command 5 times',
-            summary: 'x',
-            since: now - MIN,
-          },
           checklist: { done: 2, total: 5, source: 'steps' },
         }),
         sum({
@@ -85,9 +78,9 @@ describe('subagent facts', () => {
       more: 0,
     });
     expect(out4.rollup).toMatch(/^1 of 3 done, 2 running\./);
-    expect(out4.agents.map((a) => a.agentId)).toEqual(['s', 'r', 'd']);
-    expect(out4.agents[0]).toMatchObject({ stuck: 'same command 5 times', checklist: '2/5' });
-    expect(out4.agents[1]).toMatchObject({
+    expect(out4.agents.map((a) => a.agentId)).toEqual(['r', 's', 'd']);
+    expect(out4.agents[1]).toMatchObject({ checklist: '2/5' });
+    expect(out4.agents[0]).toMatchObject({
       line: expect.stringMatching(/^Runner is running tests \(2 failing runs/),
       tests: { runs: 3, failed: 2, lastFailed: true },
       activity: 'npx jest',

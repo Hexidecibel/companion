@@ -409,7 +409,7 @@ export class HeraldSpeechController {
 // Inbox chime detection
 // ---------------------------------------------------------------------------
 
-export type ChimeKind = 'blocked' | 'finished' | 'risk' | 'stuck';
+export type ChimeKind = 'blocked' | 'finished' | 'risk';
 
 /**
  * Whether an inbox tone may play on this device: tones on, this device is the
@@ -435,9 +435,8 @@ interface Toned {
  * reconnect) only seed the seen-set; live `inbox` pushes with unseen, unheard
  * blocked/finished items tone once (blocked wins). A risky code change
  * (`item.review`) gets its own `risk` tone, beaten only by a blocked item; with
- * risk tones off (`riskTones = false`) review items make no sound at all. A session that looks
- * stuck (`item.stuck`) gets the subtle `stuck` tone, beaten by blocked and risk. Herald never speaks about
- * them on its own: the tone says "something is ready", the user asks for it.
+ * risk tones off (`riskTones = false`) review items make no sound at all.
+ * Herald never speaks about them on its own: the tone says "something is ready", the user asks for it.
  *
  * Blocked items that were toned and are still unheard are remembered, so
  * `dueReminder` can replay the tone after REMINDER_AFTER_MS (at most
@@ -479,8 +478,6 @@ export class InboxChimeTracker {
         this.toned.set(item.id, { lastToneAt: now, reminders: 0 });
       } else if (item.review) {
         if (this.riskTones && kind !== 'blocked') kind = 'risk';
-      } else if (item.stuck || item.subagents?.kind === 'stuck') {
-        if (kind === null || kind === 'finished') kind = 'stuck';
       } else if (item.priority === 'finished' && kind === null) kind = 'finished';
     }
     return kind;

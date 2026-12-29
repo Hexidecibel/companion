@@ -128,8 +128,7 @@
 .mission-tile--working { border-left-color: var(--accent-blue); }
 .mission-tile--idle { border-left-color: var(--panel-border); }
 .mission-tile--done { border-left-color: var(--status-running); }
-.mission-tile--error,
-.mission-tile--stuck { border-left-color: var(--accent-red); }
+.mission-tile--error { border-left-color: var(--accent-red); }
 .mission-tile--waiting {
   border-color: rgba(var(--status-waiting-rgb), 0.6);
   border-left-color: var(--accent-amber);
@@ -166,8 +165,7 @@
 @media (prefers-reduced-motion: reduce) {
   .mission-tile__dot--waiting { animation: none; }
 }
-.mission-tile__dot--error,
-.mission-tile__dot--stuck { background: var(--accent-red); }
+.mission-tile__dot--error { background: var(--accent-red); }
 .mission-tile__dot--done { background: var(--status-running); }
 .mission-tile__dot--idle { background: var(--panel-text-3); }
 

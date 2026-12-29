@@ -10,7 +10,6 @@ import { registerMetricsHandlers } from './metrics';
 import { registerRemoteHandlers } from './remote';
 import { registerHeraldHandlers } from './herald';
 import { registerReviewHandlers } from './review';
-import { registerStuckHandlers } from './stuck';
 import { registerSubagentHandlers } from './subagents';
 import { registerProfileHandlers } from './profiles';
 import { registerProjectDirHandlers } from './project-dirs';
@@ -35,7 +34,6 @@ export function registerAllHandlers(ctx: HandlerContext): Map<string, MessageHan
     registerRemoteHandlers(ctx),
     registerHeraldHandlers(ctx),
     registerReviewHandlers(ctx),
-    registerStuckHandlers(ctx),
     registerSubagentHandlers(ctx),
     registerProfileHandlers(ctx),
     registerProjectDirHandlers(ctx),

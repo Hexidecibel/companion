@@ -3,11 +3,11 @@ import type { SubAgent } from '../types';
 import type { SubagentSummary } from '../types/subagents';
 import { formatDuration, formatTokens, isActiveStatus, statusChip } from '../services/subagents';
 
-/** Status chip: running / waiting on child / done / finished (unconfirmed) / failed / stopped / lost / stuck. */
+/** Status chip: running / waiting on child / done / finished (unconfirmed) / failed / stopped / lost. */
 export function SubagentStatusChip({ agent }: { agent: SubAgent }) {
   const chip = statusChip(agent);
   return (
-    <span className={`subagent-chip subagent-chip-${chip.tone}`} title={agent.summary?.stuck?.summary || chip.label}>
+    <span className={`subagent-chip subagent-chip-${chip.tone}`} title={chip.label}>
       {chip.label}
     </span>
   );
@@ -41,7 +41,6 @@ export function SubagentStateBody({ summary: s }: { summary: SubagentSummary }) 
         {s.edits > 0 && <span>{s.edits} edits / {s.filesTouched} files</span>}
         {s.partial && <span title="Only the newest part of a long transcript was read">partial</span>}
       </div>
-      {s.stuck && active && <div className="subagent-stuck">{s.stuck.summary || s.stuck.headline}</div>}
       {s.activity && (
         <div className="subagent-activity" title={s.activity}>
           {active ? (s.pendingTool ? 'Running ' : 'Said: ') : 'Last: '}

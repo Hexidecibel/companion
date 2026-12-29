@@ -3,26 +3,16 @@
  * Fixed-size: counters, capped maps and rings; raw lines are never kept.
  */
 
-import type { ToolCall } from '../types';
-import type { StuckToolEvent } from '../stuck/signals';
-import { toEvent } from '../stuck/signals';
-import { analyzeFailure } from '../stuck/normalize';
 import { redactSecrets } from '../herald/knowledge/redact';
 import { clip, fnv1a, oneLine } from '../herald/text';
 import { JsonlTail } from '../review/jsonl-tail';
 import { notificationsInEntry, TaskNotification } from './notify';
-import type {
-  SubagentChecklist,
-  SubagentEvent,
-  SubagentStatus,
-  SubagentStuck,
-  SubagentTests,
-} from './protocol';
+import type { SubagentChecklist, SubagentEvent, SubagentStatus, SubagentTests } from './protocol';
 import { SUBAGENT_LIMITS } from './protocol';
 import { isSubagentTool } from '../agents/roles';
+import { toolDisplay, toolResultInfo } from './tool-result';
 
 export const MAX_PENDING = 64;
-export const MAX_STUCK_EVENTS = 120;
 export const MAX_TOOL_NAMES = 40;
 export const MAX_AGENT_CALLS = 100;
 /** Tool output analysed for failures: head + tail of this many chars each. */
@@ -103,9 +93,8 @@ function outputText(content: unknown): string {
 }
 
 /**
- * Bounded output for failure analysis / hashing: head + tail, and very long
- * unbroken tokens (base64, minified code) folded to a hash so the stuck
- * normaliser's path regex cannot go quadratic on them.
+ * Bounded output for failure analysis: head + tail, and very long unbroken
+ * tokens (base64, minified code) folded to a hash so the line patterns stay cheap.
  */
 function sliceOutput(s: string): string {
   const cut =
@@ -124,8 +113,6 @@ export class AgentRecord {
   lastEntryAt = 0;
   lastBytesAt = 0;
   lastAssistantAt = 0;
-  lastTextAt = 0;
-  lastEditAt = 0;
   lastStopReason: string | null = null;
   assistantEntries = 0;
   entries = 0;
@@ -142,7 +129,6 @@ export class AgentRecord {
   private curMsgId: string | null = null;
   private curUsage = { input: 0, output: 0, cacheRead: 0, cacheCreate: 0 };
   timeline: SubagentEvent[] = [];
-  stuckEvents: StuckToolEvent[] = [];
   checklist: SubagentChecklist | null = null;
   agentCalls = new Set<string>();
 
@@ -150,7 +136,6 @@ export class AgentRecord {
   notifyKeys: string[] = [];
   notifications = 0;
 
-  stuck: SubagentStuck | null = null;
   status: SubagentStatus = 'starting';
   endedAt?: number;
 
@@ -209,7 +194,6 @@ export class AgentRecord {
     this.curMsgId = null;
     this.curUsage = { input: 0, output: 0, cacheRead: 0, cacheCreate: 0 };
     this.timeline = [];
-    this.stuckEvents = [];
     this.checklist = null;
     this.assistantEntries = 0;
     this.entries = 0;
@@ -217,9 +201,8 @@ export class AgentRecord {
     this.lastText = undefined;
   }
 
-  /** Drop what only a running agent needs (stuck digest ring, pending inputs). */
+  /** Drop what only a running agent needs (pending inputs). */
   compact(): void {
-    this.stuckEvents = [];
     for (const p of this.pending.values()) p.input = {};
   }
 
@@ -251,12 +234,6 @@ export class AgentRecord {
     this.timeline.push(ev);
     if (this.timeline.length > SUBAGENT_LIMITS.timeline)
       this.timeline.splice(0, this.timeline.length - SUBAGENT_LIMITS.timeline);
-  }
-
-  private pushStuck(ev: StuckToolEvent): void {
-    this.stuckEvents.push(ev);
-    if (this.stuckEvents.length > MAX_STUCK_EVENTS)
-      this.stuckEvents.splice(0, this.stuckEvents.length - MAX_STUCK_EVENTS);
   }
 
   private countTool(name: string): void {
@@ -400,7 +377,6 @@ export class AgentRecord {
       if (!b) continue;
       if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
         this.lastText = safe(b.text, 160);
-        this.lastTextAt = at;
         this.checklistFromText(b.text);
         this.pushTimeline({
           id: `t:${this.entries}`,
@@ -429,14 +405,14 @@ export class AgentRecord {
       if (oldest !== undefined) this.pending.delete(oldest);
     }
     this.pending.set(id, { id, name, at, input });
-    const ev = toEvent({ id, name, input, status: 'pending', startedAt: at } as ToolCall, at);
+    const display = toolDisplay(name, input);
     this.pushTimeline({
       id,
       at,
       kind: 'tool',
       tool: name,
       display: safe(
-        name === 'Agent' || name === 'Task' ? String(input.description ?? ev.display) : ev.display,
+        name === 'Agent' || name === 'Task' ? String(input.description ?? display) : display,
         160
       ),
       pending: true,
@@ -448,46 +424,22 @@ export class AgentRecord {
     if (!p) return;
     this.pending.delete(id);
     const output = sliceOutput(outputText(content));
-    const tc: ToolCall = {
-      id,
-      name: p.name,
-      input: p.input,
-      output,
-      status: isError ? 'error' : 'completed',
-      startedAt: p.at,
-      completedAt: at,
-      isError,
-    };
-    const ev = toEvent(tc, p.at);
+    const ev = toolResultInfo({ name: p.name, input: p.input, output, isError });
     if (ev.isEdit) {
       this.edits++;
-      this.lastEditAt = at;
       if (ev.file) this.touchFile(ev.file);
     }
     if (p.name === 'Bash') {
       const cmd = String(p.input.command ?? '');
       if (TEST_CMD.test(cmd)) {
-        const f =
-          ev.failed ||
-          analyzeFailure('Bash', p.input, output, isError).keys.some((k) => k.type === 'test');
         const t = this.tests || { runs: 0, failed: 0, lastFailed: false, lastAt: 0 };
         t.runs++;
-        if (f) t.failed++;
-        t.lastFailed = f;
+        if (ev.failed) t.failed++;
+        t.lastFailed = ev.failed;
         t.lastAt = at;
         this.tests = t;
       }
     }
-    // Bounded digest event: identity hashed, display redacted, no raw output.
-    const slim: StuckToolEvent = {
-      ...ev,
-      inputKey: fnv1a(ev.inputKey),
-      display: safe(ev.display, 120),
-      ...(ev.cmdKey ? { cmdKey: fnv1a(ev.cmdKey) } : {}),
-      ...(ev.rawCommand ? { rawCommand: safe(ev.rawCommand, 120) } : {}),
-      ...(ev.excerpt ? { excerpt: clip(redactSecrets(ev.excerpt), 300) } : {}),
-    };
-    this.pushStuck(slim);
     for (let i = this.timeline.length - 1; i >= 0; i--) {
       const t = this.timeline[i];
       if (t.id !== id) continue;
@@ -499,19 +451,6 @@ export class AgentRecord {
       };
       break;
     }
-  }
-
-  /** Pending tools as digest events (stuck analysis). */
-  pendingEvents(): StuckToolEvent[] {
-    const out: StuckToolEvent[] = [];
-    for (const p of this.pending.values()) {
-      const ev = toEvent(
-        { id: p.id, name: p.name, input: p.input, status: 'pending', startedAt: p.at } as ToolCall,
-        p.at
-      );
-      out.push({ ...ev, inputKey: fnv1a(ev.inputKey), display: safe(ev.display, 160) });
-    }
-    return out.sort((a, b) => a.at - b.at);
   }
 
   /** "Bash: npm test" / last text. */
@@ -532,15 +471,6 @@ export class AgentRecord {
   approxBytes(): number {
     let n = 600;
     for (const t of this.timeline) n += 80 + t.display.length * 2 + (t.tool?.length ?? 0) * 2;
-    for (const e of this.stuckEvents)
-      n +=
-        200 +
-        (e.display.length +
-          (e.rawCommand?.length ?? 0) +
-          (e.excerpt?.length ?? 0) +
-          e.inputKey.length) *
-          2 +
-        e.failureKeys.reduce((s, k) => s + 60 + (k.key.length + k.label.length) * 2, 0);
     for (const [k] of this.files) n += 40 + k.length * 2;
     for (const [k] of this.toolCounts) n += 30 + k.length * 2;
     n += (this.prompt?.length ?? 0) * 2 + (this.lastText?.length ?? 0) * 2;

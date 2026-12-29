@@ -1,8 +1,7 @@
 /**
  * SubagentTracker: one incremental reader per subagent transcript, one needle
  * scan per parent transcript, a completion state machine driven by the parent's
- * task-notifications, nesting via .meta.json toolUseId, stuck signals from the
- * pure stuck/signals analysis (no pane, no subprocess).
+ * task-notifications, nesting via .meta.json toolUseId.
  *
  * Performance rules (see plan.md "Subagent visibility"):
  * - async fs only; each byte is read once (byte-offset tails), never a full re-read
@@ -19,9 +18,6 @@ import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as path from 'path';
 import { JsonlTail } from '../review/jsonl-tail';
-import { analyze, type StuckDigest, type PaneTrack } from '../stuck/signals';
-import type { StuckSettings } from '../stuck/protocol';
-import { STUCK_DEFAULTS } from '../stuck/protocol';
 import { clip } from '../herald/text';
 import { AgentRecord, parseMeta } from './state';
 import { NeedleScanner } from './parent-scan';
@@ -37,13 +33,11 @@ export const TAIL_START = 2 * 1024 * 1024;
 /** Parents larger than this are scanned from their last PARENT_BACK bytes. */
 export const PARENT_BACK = 32 * 1024 * 1024;
 export const SLICE_MS = 20;
-const STUCK_EVERY_MS = 30_000;
 const MAX_OWNERS = 5000;
 const MAX_ORPHANS = 500;
 
 export interface TrackerDeps {
   now?: () => number;
-  stuckSettings?: () => StuckSettings;
   /** Read/fold scheduling delay after a change (ms). */
   passDelayMs?: number;
   log?: (msg: string) => void;
@@ -101,7 +95,6 @@ export class SubagentTracker extends EventEmitter {
   private passTimer: NodeJS.Timeout | null = null;
   private passing: Promise<void> | null = null;
   private again = false;
-  private lastStuckAt = 0;
   private stopped = false;
   private readonly now: () => number;
   private readonly passDelayMs: number;
@@ -121,11 +114,6 @@ export class SubagentTracker extends EventEmitter {
     super();
     this.now = deps.now ?? Date.now;
     this.passDelayMs = deps.passDelayMs ?? 250;
-  }
-
-  /** Late-bound stuck settings (the StuckDetector is created after the tracker). */
-  setStuckSettings(fn: () => StuckSettings): void {
-    this.deps.stuckSettings = fn;
   }
 
   // ------------------------------------------------------------- registration
@@ -446,7 +434,6 @@ export class SubagentTracker extends EventEmitter {
         rec.notification && (next === 'done' || next === 'failed' || next === 'stopped')
           ? rec.notification.at
           : Math.max(rec.lastEntryAt, rec.startedAt);
-      rec.stuck = null;
       if (wasActive) rec.compact();
     } else {
       rec.endedAt = undefined;
@@ -497,63 +484,8 @@ export class SubagentTracker extends EventEmitter {
     }
     await Promise.all(checks);
     for (const rec of this.agents.values()) this.evaluate(rec, now);
-    if (now - this.lastStuckAt >= STUCK_EVERY_MS) {
-      this.lastStuckAt = now;
-      this.evaluateStuck(now);
-    }
     this.evict(now);
     this.flush();
-  }
-
-  evaluateStuck(now: number): void {
-    const settings = this.deps.stuckSettings?.() ?? STUCK_DEFAULTS;
-    for (const rec of this.agents.values()) {
-      let next: AgentRecord['stuck'] = null;
-      if (
-        settings.enabled &&
-        (rec.status === 'running' || rec.status === 'waiting_child') &&
-        rec.assistantEntries > 0
-      ) {
-        const pending = rec.pendingEvents();
-        const newest = pending[pending.length - 1];
-        const digest: StuckDigest = {
-          phase: 'working',
-          turnId: `${rec.agentId}#${rec.notifications}`,
-          turnStartedAt: rec.notification ? rec.notification.at : rec.startedAt,
-          lastTextAt: rec.lastTextAt,
-          lastEditAt: rec.lastEditAt,
-          lastMessageAt: rec.lastEntryAt,
-          events: rec.stuckEvents,
-          pending,
-        };
-        // A subagent has no pane: "screen unchanged" becomes "no bytes written".
-        const pane: PaneTrack = {
-          reading: { hash: '', prompt: false, alive: true },
-          stableSince: Math.max(rec.lastBytesAt, rec.lastEntryAt),
-          stableChecks: 2,
-          checkedAt: now,
-          pendingId: newest ? newest.id : null,
-        };
-        const c = analyze(digest, now, settings, pane)[0];
-        if (c)
-          next = {
-            kind: c.kind,
-            severity: c.severity,
-            headline: c.headline,
-            summary: c.summary.replace('with no screen change', 'with nothing written'),
-            since: c.firstSeen,
-          };
-      }
-      const prev = rec.stuck;
-      const same =
-        (!prev && !next) ||
-        (!!prev && !!next && prev.kind === next.kind && prev.headline === next.headline);
-      if (!same) {
-        rec.stuck = next;
-        rec.bump(now);
-        this.noteChange(rec);
-      }
-    }
   }
 
   // ------------------------------------------------------------- memory
@@ -649,7 +581,6 @@ export class SubagentTracker extends EventEmitter {
     } else if (rec.lastText) out.activity = rec.lastText;
     if (rec.tests) out.tests = { ...rec.tests };
     if (rec.checklist) out.checklist = { ...rec.checklist };
-    if (rec.stuck) out.stuck = { ...rec.stuck };
     if (rec.notification?.summary) out.notifySummary = rec.notification.summary;
     if (rec.partial) out.partial = true;
     if (rec.history) out.partial = true;

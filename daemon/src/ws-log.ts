@@ -17,7 +17,6 @@ const POLLED_REQUESTS = new Set([
   'herald_voice_status',
   'get_impact',
   'get_metrics',
-  'stuck_list',
   'review_summary',
   'subagent_list',
 ]);
@@ -32,7 +31,6 @@ const POLLED_RESPONSES = new Set([
   'herald_voice_status',
   'get_impact',
   'metrics',
-  'stuck_list',
   'review_summary',
   'subagent_list',
 ]);

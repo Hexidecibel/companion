@@ -3,7 +3,7 @@ import { InboxChimeTracker } from '../heraldSpeech';
 import { toneKindOf } from '../tonePolicy';
 import type { HeraldInboxItem } from '../../../types/herald';
 
-const item = (id: string, kind: 'group_done' | 'failed' | 'stuck'): HeraldInboxItem => ({
+const item = (id: string, kind: 'group_done' | 'failed'): HeraldInboxItem => ({
   id,
   serverId: 's',
   sessionId: 'out4',
@@ -16,17 +16,16 @@ const item = (id: string, kind: 'group_done' | 'failed' | 'stuck'): HeraldInboxI
 });
 
 describe('subagent inbox tones', () => {
-  it('group done = finished, failed = error, stuck = the stuck tone', () => {
+  it('group done = finished, failed = error', () => {
     expect(toneKindOf(item('g', 'group_done'))).toBe('finished');
     expect(toneKindOf(item('f', 'failed'))).toBe('error');
-    expect(toneKindOf(item('s', 'stuck'))).toBe('stuck');
   });
 
-  it('a stuck agent plays the stuck chime once per item', () => {
+  it('an agent item plays its chime once', () => {
     const t = new InboxChimeTracker();
     t.handleEvent({ kind: 'inbox', inbox: [] }, 'push');
-    expect(t.handleEvent({ kind: 'inbox', inbox: [item('s', 'stuck')] }, 'push')).toBe('stuck');
-    expect(t.handleEvent({ kind: 'inbox', inbox: [item('s', 'stuck')] }, 'push')).toBeNull();
+    expect(t.handleEvent({ kind: 'inbox', inbox: [item('f', 'failed')] }, 'push')).toBe('finished');
+    expect(t.handleEvent({ kind: 'inbox', inbox: [item('f', 'failed')] }, 'push')).toBeNull();
     expect(t.handleEvent({ kind: 'inbox', inbox: [item('g', 'group_done')] }, 'push')).toBe('finished');
   });
 });

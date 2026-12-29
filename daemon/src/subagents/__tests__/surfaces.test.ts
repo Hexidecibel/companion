@@ -96,24 +96,12 @@ describe('rollupText', () => {
     expect(
       rollupText(
         [
-          sum({
-            agentId: '1',
-            name: 'Loopy',
-            stuck: {
-              kind: 'loop',
-              severity: 'medium',
-              headline: 'repeating the same command 6 times',
-              summary: '',
-              since: T0,
-            },
-          }),
+          sum({ agentId: '1', name: 'Plain' }),
           sum({ agentId: '2', name: 'Fine', checklist: { done: 1, total: 4, source: 'steps' } }),
         ],
         now
       )
-    ).toBe(
-      '0 of 2 done, 2 running. Loopy looks stuck: repeating the same command 6 times (4 min). Fine is working (step 2/4, 4 min).'
-    );
+    ).toBe('0 of 2 done, 2 running. Plain is working (4 min). Fine is working (step 2/4, 4 min).');
   });
 });
 

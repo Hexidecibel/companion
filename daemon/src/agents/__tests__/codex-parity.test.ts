@@ -1,5 +1,5 @@
 /**
- * Codex parity bits outside review / stuck: error events -> turn errors,
+ * Codex parity bits outside review: error events -> turn errors,
  * compaction markers + events, task_complete's final message, Herald phrases.
  */
 import { CodexAccumulator, CODEX_ERROR_ID_PREFIX } from '../codex/parse';

@@ -67,8 +67,6 @@ function extras(a: SubagentSummary, now: number): string {
 export function agentLine(a: SubagentSummary, now: number): string {
   const name = nameOf(a);
   if (isActive(a.status)) {
-    if (a.stuck)
-      return `${name} looks stuck: ${a.stuck.headline} (${fmtDuration(now - a.startedAt)})`;
     return `${name} is ${doing(a, now)} (${extras(a, now)})`;
   }
   const took = a.endedAt ? ` after ${fmtDuration(a.endedAt - a.startedAt)}` : '';
@@ -108,10 +106,8 @@ export function rollupText(agents: SubagentSummary[], now: number): string {
   if (stopped) head.push(`${stopped} stopped`);
   if (lost) head.push(`${lost} went silent`);
   const parts = [`${head.join(', ')}.`];
-  // Stuck first, then the most recently active.
-  const named = [...active]
-    .sort((a, b) => Number(!!b.stuck) - Number(!!a.stuck) || b.lastEntryAt - a.lastEntryAt)
-    .slice(0, MAX_NAMED);
+  // The most recently active.
+  const named = [...active].sort((a, b) => b.lastEntryAt - a.lastEntryAt).slice(0, MAX_NAMED);
   for (const a of named) parts.push(`${agentLine(a, now)}.`);
   if (active.length > named.length) parts.push(`${active.length - named.length} more running.`);
   if (!active.length) {

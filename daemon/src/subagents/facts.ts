@@ -64,7 +64,6 @@ export function agentFacts(a: SubagentSummary, now: number): SubagentAgentFacts 
     out.idleMs = Math.max(0, now - Math.max(a.lastEntryAt, a.pendingSince ?? 0));
     const act = safe(a.activity, 120);
     if (act) out.activity = act;
-    if (a.stuck) out.stuck = safe(a.stuck.headline, 120);
   } else {
     const sum = safe(a.notifySummary, 160);
     if (sum) out.summary = sum;
@@ -75,12 +74,11 @@ export function agentFacts(a: SubagentSummary, now: number): SubagentAgentFacts 
   return out;
 }
 
-/** Active first (stuck first among them), then the newest finished. */
+/** Active first, then the newest finished. */
 function order(a: SubagentSummary, b: SubagentSummary): number {
   const aa = isActive(a.status);
   const ba = isActive(b.status);
   if (aa !== ba) return aa ? -1 : 1;
-  if (aa && !!a.stuck !== !!b.stuck) return a.stuck ? -1 : 1;
   return (b.endedAt ?? b.lastEntryAt) - (a.endedAt ?? a.lastEntryAt);
 }
 

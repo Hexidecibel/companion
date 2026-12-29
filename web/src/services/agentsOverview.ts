@@ -2,7 +2,7 @@
  * All-sessions "Agents" page model (pure): which sessions get a card, in what
  * order, which rows show, what folds away. "Where's it at?" in ~2 seconds:
  * only sessions with a running agent or one that finished in the last 2 h,
- * attention (stuck / failed) pinned on top, at most MAX_ROWS agent rows per
+ * attention (failed) pinned on top, at most MAX_ROWS agent rows per
  * card, finished agents folded into "N done", finished-only sessions folded
  * into one bottom line. No transcript text: names, states, counters and a
  * short deterministic activity phrase.
@@ -18,7 +18,7 @@ export const MAX_ACTIVITY_WORDS = 6;
 const MAX_INDENT = 3;
 const QUIET_MS = 3 * 60 * 1000;
 
-export type AgentTone = 'running' | 'waiting' | 'stuck' | 'done' | 'unconfirmed' | 'failed' | 'stopped' | 'lost';
+export type AgentTone = 'running' | 'waiting' | 'done' | 'unconfirmed' | 'failed' | 'stopped' | 'lost';
 
 export interface AgentRow {
   agentId: string;
@@ -26,7 +26,7 @@ export interface AgentRow {
   name: string;
   indent: number;
   tone: AgentTone;
-  /** Upper-case chip for the exceptional states ("STUCK 6m", "FAILED"); none for plain running/done. */
+  /** Upper-case chip for the exceptional states ("FAILED"); none for plain running/done. */
   chip?: string;
   /** "12m" (active: since start; finished: how long it took). */
   elapsed: string;
@@ -66,9 +66,9 @@ export interface AttentionItem {
   sessionTitle: string;
   openSessionId?: string;
   name: string;
-  kind: 'stuck' | 'failed';
+  kind: 'failed';
   chip: string;
-  /** Short why ("same test failing 4x"). */
+  /** Short why (the notification summary, else how long it ran). */
   detail: string;
   at: number;
 }
@@ -83,7 +83,6 @@ export interface ServerGroup {
 
 export interface AgentsOverview {
   running: number;
-  stuck: number;
   failed: number;
   attention: AttentionItem[];
   groups: ServerGroup[];
@@ -164,7 +163,6 @@ export function shortActivity(s: SubagentSummary, now: number): string {
         return '';
     }
   }
-  if (s.stuck) return clipWords(s.stuck.headline);
   if (s.status === 'starting') return 'starting';
   if (s.status === 'waiting_child') return 'waiting on subagents';
   const tool = s.pendingTool;
@@ -200,10 +198,7 @@ export function shortActivity(s: SubagentSummary, now: number): string {
 }
 
 function toneOf(s: SubagentSummary): AgentTone {
-  if (isActiveStatus(s.status)) {
-    if (s.stuck) return 'stuck';
-    return s.status === 'waiting_child' ? 'waiting' : 'running';
-  }
+  if (isActiveStatus(s.status)) return s.status === 'waiting_child' ? 'waiting' : 'running';
   switch (s.status as SubagentStatus) {
     case 'done':
       return 'done';
@@ -244,8 +239,7 @@ function rowOf(s: SubagentSummary, serverId: string, indent: number, now: number
     active,
     summary: s,
   };
-  if (tone === 'stuck') row.chip = `STUCK ${shortDuration(now - (s.stuck?.since ?? s.startedAt))}`;
-  else if (tone === 'failed') row.chip = 'FAILED';
+  if (tone === 'failed') row.chip = 'FAILED';
   return row;
 }
 
@@ -262,8 +256,7 @@ function activeTree(active: SubagentSummary[]): Array<{ s: SubagentSummary; inde
       kids.set(p, l);
     } else roots.push(a);
   }
-  const cmp = (a: SubagentSummary, b: SubagentSummary) =>
-    Number(!!b.stuck) - Number(!!a.stuck) || activityAt(b) - activityAt(a);
+  const cmp = (a: SubagentSummary, b: SubagentSummary) => activityAt(b) - activityAt(a);
   const out: Array<{ s: SubagentSummary; indent: number }> = [];
   const seen = new Set<string>();
   const walk = (list: SubagentSummary[], indent: number) => {
@@ -320,7 +313,6 @@ export function buildAgentsOverview(servers: OverviewServerInput[], now: number)
   const attention: AttentionItem[] = [];
   const groups: ServerGroup[] = [];
   let running = 0;
-  let stuck = 0;
   let failed = 0;
   let lastFinished: { at: number; title: string } | null = null;
 
@@ -344,24 +336,9 @@ export function buildAgentsOverview(servers: OverviewServerInput[], now: number)
         .sort((a, b) => endOf(b) - endOf(a));
       const tree = activeTree(active).map(({ s, indent }) => rowOf(s, srv.serverId, indent, now));
       const finished = fin.map((s) => rowOf(s, srv.serverId, 0, now));
-      const cardStuck = active.filter((a) => a.stuck);
       const cardFailed = fin.filter((a) => a.status === 'failed');
       running += active.length;
-      stuck += cardStuck.length;
       failed += cardFailed.length;
-      for (const a of cardStuck)
-        attention.push({
-          key: `${srv.serverId}:${a.agentId}`,
-          serverId: srv.serverId,
-          agentId: a.agentId,
-          sessionTitle: title,
-          openSessionId,
-          name: a.name || a.agentId.slice(0, 8),
-          kind: 'stuck',
-          chip: `STUCK ${shortDuration(now - (a.stuck!.since || a.startedAt))}`,
-          detail: clipWords(a.stuck!.headline, 8),
-          at: a.stuck!.since || a.startedAt,
-        });
       for (const a of cardFailed)
         attention.push({
           key: `${srv.serverId}:${a.agentId}`,
@@ -388,7 +365,7 @@ export function buildAgentsOverview(servers: OverviewServerInput[], now: number)
         done,
         total: list.length,
         running: active.length,
-        attention: cardStuck.length + cardFailed.length > 0,
+        attention: cardFailed.length > 0,
         lastActivity: Math.max(...list.map(activityAt)),
         rows: tree.slice(0, MAX_ROWS),
         moreRows: tree.slice(MAX_ROWS),
@@ -403,12 +380,10 @@ export function buildAgentsOverview(servers: OverviewServerInput[], now: number)
       groups.push({ serverId: srv.serverId, serverName: srv.serverName, cards: shown, finishedOnly });
   }
 
-  // Stuck before failed, then newest first.
-  attention.sort((a, b) => Number(a.kind === 'failed') - Number(b.kind === 'failed') || b.at - a.at);
+  attention.sort((a, b) => b.at - a.at);
 
   const out: AgentsOverview = {
     running,
-    stuck,
     failed,
     attention,
     groups,
@@ -425,9 +400,9 @@ export function buildAgentsOverview(servers: OverviewServerInput[], now: number)
   return out;
 }
 
-/** Nav badge: running count, red when anything is stuck or failed; null = hide. */
-export function agentsBadge(o: Pick<AgentsOverview, 'running' | 'stuck' | 'failed'>): { count: number; alert: boolean } | null {
-  const alert = o.stuck + o.failed > 0;
+/** Nav badge: running count, red when anything failed; null = hide. */
+export function agentsBadge(o: Pick<AgentsOverview, 'running' | 'failed'>): { count: number; alert: boolean } | null {
+  const alert = o.failed > 0;
   if (!o.running && !alert) return null;
   return { count: o.running, alert };
 }

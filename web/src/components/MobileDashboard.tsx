@@ -22,7 +22,6 @@ import { connectionManager } from '../services/ConnectionManager';
 import { HeraldLauncher } from './herald/HeraldLauncher';
 import { AgentsNavButton } from './agents/AgentsNavButton';
 import { SkeletonSessionCard } from './Skeleton';
-import { StuckBadge } from './stuck/StuckBadge';
 import { BabysitBadge } from './babysit/BabysitBadge';
 import { ApiKeyBadge, ProfileBadge } from './ProfilePicker';
 import { MissionControl } from './mission/MissionControl';
@@ -500,7 +499,6 @@ function MobileSessionItem({ session, serverId, onSelect, onOpenInSplit, onClose
       </div>
       {/* Outside the name so a long name cannot cut it off; it takes the sparkline's room. */}
       <ApiKeyBadge auth={session.auth} />
-      <StuckBadge serverId={serverId} sessionId={session.id} />
       <BabysitBadge serverId={serverId} sessionId={session.id} />
       {!session.auth?.overridesLogin && session.recentTimestamps && session.recentTimestamps.length > 0 && (
         <Sparkline timestamps={session.recentTimestamps} />

@@ -95,8 +95,8 @@ const TOOLS = [
     description:
       "Where a remote daemon's dispatched subagents are at (read-only, from its subagent tracker): " +
       'a deterministic rollup ("3 of 5 done, 2 running. Bob is running tests ...") plus per session ' +
-      'and per agent status, current activity, elapsed / idle time, checklist step, tests, files touched ' +
-      'and stuck headline. No transcript text. Omit session for every session with running or recently ' +
+      'and per agent status, current activity, elapsed / idle time, checklist step, tests and files ' +
+      'touched. No transcript text. Omit session for every session with running or recently ' +
       'finished agents.',
     inputSchema: {
       type: 'object',

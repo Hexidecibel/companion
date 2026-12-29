@@ -13,8 +13,6 @@ vi.mock('../../services/ConnectionManager', () => ({
   connectionManager: { getConnection: () => conn },
 }));
 vi.mock('../babysit/BabysitBadge', () => ({ BabysitBadge: () => null }));
-vi.mock('../stuck/StuckBadge', () => ({ StuckBadge: () => null }));
-vi.mock('../../hooks/useStuck', () => ({ useStuckFindings: () => [] }));
 class Observer {
   observe() {}
   disconnect() {}

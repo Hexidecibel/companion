@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { BRIEFING_SPOKEN_LIMIT, HeraldSpeechController, InboxChimeTracker, MAX_REMINDERS, MORE_TAIL, REMINDER_AFTER_MS, countWords } from '../heraldSpeech';
+import { BRIEFING_SPOKEN_LIMIT, HeraldSpeechController, InboxChimeTracker, MAX_REMINDERS, MORE_TAIL, REMINDER_AFTER_MS, countWords, inboxToneAllowed } from '../heraldSpeech';
 import type { TtsEngine, TtsEvent, TtsSpeakOptions, TtsVoice } from '../types';
 import type { HeraldEvent, HeraldInboxItem, HeraldMessage, HeraldState } from '../../../types/herald';
 
@@ -393,6 +393,14 @@ describe('InboxChimeTracker reminders', () => {
     t.handleEvent({ kind: 'inbox', inbox: [item('old', 'blocked'), item('f', 'finished')] }, 'push', 0);
     expect(t.dueReminder(REMINDER_AFTER_MS * 2)).toBeNull();
   });
+});
+
+it('inbox tones play on the active device only; Gaming plays them even when the page is hidden', () => {
+  expect(inboxToneAllowed({ chimeOn: true, announcer: true, visible: true, gaming: false })).toBe(true);
+  expect(inboxToneAllowed({ chimeOn: true, announcer: false, visible: true, gaming: true })).toBe(false);
+  expect(inboxToneAllowed({ chimeOn: true, announcer: true, visible: false, gaming: false })).toBe(false);
+  expect(inboxToneAllowed({ chimeOn: true, announcer: true, visible: false, gaming: true })).toBe(true);
+  expect(inboxToneAllowed({ chimeOn: false, announcer: true, visible: true, gaming: true })).toBe(false);
 });
 
 describe('quiet announcements', () => {

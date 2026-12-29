@@ -83,8 +83,6 @@ import type {
   HeraldShowVia,
 } from './protocol';
 import type { LlmUsage } from './llm/provider';
-import type { StuckFinding, StuckKind } from '../stuck/protocol';
-import { classifyInterrupt } from './danger';
 import type { HeraldBabysit } from './protocol';
 import type { BabysitStartOutcome, BabysitStartRequest } from './actions';
 import {
@@ -114,12 +112,8 @@ const SNAPSHOT_MAX_SESSIONS = 20;
 const MAX_PREFETCH_SESSIONS = 2;
 const SNAPSHOT_MAX_UNHEARD = 6;
 
-function subagentTag(kind: 'group_done' | 'failed' | 'stuck'): string {
-  return kind === 'group_done'
-    ? 'agents finished'
-    : kind === 'failed'
-      ? 'agent failed'
-      : 'agent looks stuck';
+function subagentTag(kind: 'group_done' | 'failed'): string {
+  return kind === 'group_done' ? 'agents finished' : 'agent failed';
 }
 const INBOX_RANK = { blocked: 0, finished: 1, progress: 2 } as const;
 /** Words the user says that Whisper tends to get wrong (tmux -> "T-MUX", daemon -> "demon"). */
@@ -196,29 +190,10 @@ export interface HeraldReviewLink {
   digest(sessionId: string, scope: 'since_last_look' | 'last_turn' | 'all'): Promise<object | null>;
 }
 
-/** What Herald needs from stuck detection (late-bound: the detector is built after Herald). */
-export interface HeraldStuckLink {
-  list(sessionId?: string): StuckFinding[];
-  snooze(sessionId: string, kind: StuckKind | undefined, minutes: number): number;
-}
-
 /** What Herald needs from the subagent tracker (late-bound, in-memory only). */
 export interface HeraldSubagentLink {
   /** "Where's it at" facts: one app session (tmux id), or every recent one. Null = tracking off. */
   facts(sessionId?: string): SubagentFacts | null;
-}
-
-/** One stuck session for the inbox (from StuckDetector.alerts()). */
-export interface HeraldStuckAlert {
-  key: string;
-  sessionId: string;
-  sessionName: string;
-  headline: string;
-  summary: string;
-  kind: StuckKind;
-  kinds: StuckKind[];
-  findingId: string;
-  count: number;
 }
 
 /** One turn to polish (Code Review review_polish_summaries). */
@@ -412,9 +387,6 @@ export class HeraldService {
   private lastVoiceAt = 0;
   private speakingSuppressesFn: ((clientId: string) => boolean) | undefined;
   private review: HeraldReviewLink | null = null;
-  private stuck: HeraldStuckLink | null = null;
-  /** Latest stuck list from the detector (re-applied when the inbox is rebuilt at start). */
-  private stuckAlerts: HeraldStuckAlert[] = [];
   private subagents: HeraldSubagentLink | null = null;
   /** Latest subagent alert list (re-applied when the inbox is rebuilt at start). */
   private subagentAlerts: SubagentAlert[] = [];
@@ -645,11 +617,6 @@ export class HeraldService {
     this.asks.load(persisted.asks ?? []);
     this.inbox.restoreAnswers(persisted.answers ?? [], this.now());
     this.inbox.restoreReviewAlerts(persisted.reviews ?? [], this.now());
-    if (this.stuckAlerts.length)
-      this.inbox.setStuckAlerts(
-        this.stuckAlerts.map((a) => ({ ...a, serverId: 'local' })),
-        this.now()
-      );
     if (this.pairingRequests.length)
       this.inbox.setPairingRequests(this.pairingRequests, this.now());
     if (this.subagentAlerts.length)
@@ -1508,7 +1475,6 @@ export class HeraldService {
       },
       showSession: (s, deviceId) => this.showResolved(s, deviceId),
       ...(this.review ? { review: this.review } : {}),
-      ...(this.stuck ? { stuck: this.stuck } : {}),
       ...(this.subagents ? { subagents: this.subagents } : {}),
       babysit: {
         list: () => this.babysit.list(),
@@ -1671,16 +1637,14 @@ export class HeraldService {
           (i) =>
             i.answer ||
             !!i.review ||
-            !!i.stuck ||
             !!i.subagents ||
             !(i.priority === 'finished' && live.get(`${i.serverId}:${i.sessionId}`) === 'working')
         )
-        // Answers to the user's own questions first, then blocked, stuck, finished.
+        // Answers to the user's own questions first, then blocked, finished.
         .sort(
           (a, b) =>
             Number(!!b.answer) - Number(!!a.answer) ||
             INBOX_RANK[a.priority] - INBOX_RANK[b.priority] ||
-            Number(!!b.stuck) - Number(!!a.stuck) ||
             Number(!!b.error) - Number(!!a.error) ||
             b.createdAt - a.createdAt
         )
@@ -1691,7 +1655,7 @@ export class HeraldService {
     const now = this.now();
     return items.map(
       (i) =>
-        `[${i.babysit ? 'babysitting' : i.answer ? 'answer' : i.review ? 'risky change' : i.stuck ? 'looks stuck' : i.subagents ? subagentTag(i.subagents.kind) : i.error ? 'ended with an error' : i.pairing ? 'pairing request' : i.priority}] ${clip(oneLine(brainHeadline(i)), i.answer ? 320 : 200)} (${i.sessionName}, ${formatAgo(now - i.createdAt)} ago)`
+        `[${i.babysit ? 'babysitting' : i.answer ? 'answer' : i.review ? 'risky change' : i.subagents ? subagentTag(i.subagents.kind) : i.error ? 'ended with an error' : i.pairing ? 'pairing request' : i.priority}] ${clip(oneLine(brainHeadline(i)), i.answer ? 320 : 200)} (${i.sessionName}, ${formatAgo(now - i.createdAt)} ago)`
     );
   }
 
@@ -2102,12 +2066,6 @@ export class HeraldService {
       this.emit({ kind: 'inbox', inbox: this.inbox.list() });
   }
 
-  // ---------------------------------------------------------------- stuck sessions
-
-  setStuck(link: HeraldStuckLink | null): void {
-    this.stuck = link;
-  }
-
   // ---------------------------------------------------------------- subagents
 
   setSubagents(link: HeraldSubagentLink | null): void {
@@ -2116,8 +2074,8 @@ export class HeraldService {
 
   /**
    * The subagent alert list (subagents/alerts.ts: quiet hours already applied):
-   * a group that finished, each failed agent, each stuck one. Finished-toned
-   * news (stuck: its own tone), never spoken unasked.
+   * a group that finished, each failed agent. Finished-toned news, never
+   * spoken unasked.
    */
   syncSubagentAlerts(alerts: SubagentAlert[]): void {
     this.subagentAlerts = alerts.map((a) => ({ ...a }));
@@ -2140,7 +2098,6 @@ export class HeraldService {
         names: a.names,
         total: a.total,
         failed: a.failed,
-        ...(a.stuckKind ? { stuckKind: a.stuckKind } : {}),
       },
     }));
   }
@@ -2163,59 +2120,6 @@ export class HeraldService {
           `${s.session} ${s.running} running of ${s.total}${s.failed ? `, ${s.failed} failed` : ''}`
       );
     return `Subagents running: ${bits.join('; ')}${running.length > 4 ? ` (+${running.length - 4} more)` : ''}. subagent_status has the detail.`;
-  }
-
-  /**
-   * The detector's current stuck list (quiet hours / snoozes already applied):
-   * one inbox item per session, toned like news (its own `stuck` tone on the
-   * active device), never spoken unasked.
-   */
-  syncStuckAlerts(alerts: HeraldStuckAlert[]): void {
-    this.stuckAlerts = alerts.map((a) => ({ ...a, kinds: [...a.kinds] }));
-    if (!this.started || this.disposed) return;
-    if (
-      this.inbox.setStuckAlerts(
-        this.stuckAlerts.map((a) => ({ ...a, serverId: 'local' })),
-        this.now()
-      )
-    )
-      this.emit({ kind: 'inbox', inbox: this.inbox.list() });
-  }
-
-  /**
-   * "Interrupt it" from a stuck banner: the same echo-tier interrupt card the
-   * brain's propose_interrupt makes (short countdown, cancellable; Ctrl+C is
-   * re-checked against the session's state at send).
-   */
-  proposeInterrupt(r: { sessionId: string; sessionName: string; clientId?: string }): {
-    actionId: string;
-    autoSendAt: number | null;
-  } {
-    if (!this.cfg.featureEnabled || this.disposed || !this.started)
-      throw new HeraldRelayError('herald_unavailable', 'Herald is not running');
-    for (const a of this.actions.list()) {
-      // A second pending interrupt would be a double Ctrl+C (exits Claude).
-      if (
-        a.status === 'pending' &&
-        a.kind === 'interrupt' &&
-        a.serverId === 'local' &&
-        a.sessionId === r.sessionId
-      )
-        return { actionId: a.id, autoSendAt: a.autoSendAt ?? null };
-    }
-    const verdict = classifyInterrupt({});
-    const action = this.actions.create({
-      tier: verdict.tier,
-      reasons: verdict.reasons,
-      kind: 'interrupt',
-      serverId: 'local',
-      sessionId: r.sessionId,
-      sessionName: r.sessionName,
-      payload: 'Ctrl+C',
-      readback: `Interrupting ${r.sessionName}`,
-      meta: { userText: `Interrupt ${r.sessionName} (looks stuck)`, ruleIds: verdict.ruleIds },
-    });
-    return { actionId: action.id, autoSendAt: action.autoSendAt ?? null };
   }
 
   /** The user marked the session reviewed: its risk alerts are resolved. */

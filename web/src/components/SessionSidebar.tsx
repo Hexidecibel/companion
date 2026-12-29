@@ -13,7 +13,6 @@ import { NewSessionPanel } from './NewSessionPanel';
 import { TmuxModal } from './TmuxModal';
 
 import { ReviewSidebarPill } from './review/ReviewSidebarPill';
-import { StuckBadge } from './stuck/StuckBadge';
 import { BabysitBadge } from './babysit/BabysitBadge';
 
 const NewProjectModal = lazy(() => import('./NewProjectModal').then(m => ({ default: m.NewProjectModal })));
@@ -811,7 +810,6 @@ export function SessionSidebar({
                         </div>
                         {/* Outside the name so a long name cannot cut it off; it takes the sparkline's room. */}
                         <ApiKeyBadge auth={session.auth} />
-                        <StuckBadge serverId={snap.serverId} sessionId={session.id} />
                         <BabysitBadge serverId={snap.serverId} sessionId={session.id} />
                         <ReviewSidebarPill serverId={snap.serverId} sessionId={session.id} />
                         {!session.auth?.overridesLogin && session.recentTimestamps && session.recentTimestamps.length > 0 && (
@@ -909,7 +907,6 @@ export function SessionSidebar({
                                     </span>
                                   ) : null}
                                 </div>
-                                <StuckBadge serverId={snap.serverId} sessionId={child.id} />
                                 <span className="sidebar-session-time">
                                   {formatRelativeTime(child.lastActivity)}
                                 </span>

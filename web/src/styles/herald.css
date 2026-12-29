@@ -2189,3 +2189,18 @@
   cursor: pointer;
 }
 .herald-device__dismiss:hover { color: var(--h-text); background: rgba(var(--panel-border-rgb), 0.6); }
+
+/* Herald inbox chips: a turn that ended on an error, a device that wants to pair */
+.herald-chip.herald-chip--error { --chip: var(--status-error); --chip-rgb: var(--status-error-rgb); }
+.herald-chip.herald-chip--pairing { --chip: var(--panel-accent); --chip-rgb: var(--panel-accent-rgb); }
+.herald-chip__error,
+.herald-chip__pairing {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.herald-chip__error { background: rgba(var(--status-error-rgb), 0.16); color: var(--status-error-text); }
+.herald-chip__pairing { background: rgba(var(--panel-accent-rgb), 0.16); color: var(--panel-accent-text); }

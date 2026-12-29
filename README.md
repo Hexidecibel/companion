@@ -2,7 +2,7 @@
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Watch and drive your Claude Code and Codex CLI sessions from a phone, a browser or a desktop app. A small daemon runs next to your coding agents in tmux, reads their transcripts as they are written, and tells you when one needs you: a question, a permission prompt, a failed turn, a session that looks stuck. You answer from wherever you are, and the answer is typed into the real terminal.
+Watch and drive your Claude Code and Codex CLI sessions from a phone, a browser or a desktop app. A small daemon runs next to your coding agents in tmux, reads their transcripts as they are written, and tells you when one needs you: a question, a permission prompt, a failed turn. You answer from wherever you are, and the answer is typed into the real terminal.
 
 ![Companion in a browser: eight sessions in the sidebar, and the orchard session asking which harbours to include, with three options, a field for another answer, and Back and Next](docs/screenshots/web-desk.jpg)
 
@@ -65,13 +65,12 @@ More: [docs/herald.md](docs/herald.md).
 
 | Sessions | Mission Control | A question |
 |---|---|---|
-| <img src="docs/screenshots/web-phone.jpg" alt="Session list on a phone: three sessions waiting, two working, one of them marked Stuck?, one with an error and two idle" width="240"> | <img src="docs/screenshots/mission-control-phone.jpg" alt="Mission Control on a phone: the lighthouse tile asks which storage to use, with the buttons SQLite and Postgres" width="240"> | <img src="docs/screenshots/auq-card.jpg" alt="The question card: question 2 of 3, three options with descriptions, one of them picked, and a field for another answer" width="300"> |
+| <img src="docs/screenshots/web-phone.jpg" alt="Session list on a phone: three sessions waiting, two working, one with an error and two idle" width="240"> | <img src="docs/screenshots/mission-control-phone.jpg" alt="Mission Control on a phone: the lighthouse tile asks which storage to use, with the buttons SQLite and Postgres" width="240"> | <img src="docs/screenshots/auq-card.jpg" alt="The question card: question 2 of 3, three options with descriptions, one of them picked, and a field for another answer" width="300"> |
 
 - **One list for all sessions.** Every Claude Code and Codex session that Companion started or adopted, on every paired server, with its state (waiting, working, idle, error) and what it is doing now. Running subagents count as working.
 - **Answer from anywhere.** Questions, plan approvals, tool permissions and start-up prompts show as cards or buttons. Claude Code's multiple-choice questions work with single and multiple choice, several questions and your own text. A prompt that changed in the meantime is refused, not answered wrongly.
 - **Mission Control.** On a phone, a tile per session and a strip that says which ones need you. Simple prompts can be answered from the tile.
 - **Notifications.** In the app or browser at once, then as a push if you have not looked, with a bell per session and quiet hours ([docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md)). Push needs some setup, see [Apps and updates](#apps-and-updates).
-- **Stuck detection, without an LLM.** The same test failing again and again, repeated tool calls, edits undone and redone, no progress, a hung command ([docs/stuck-detection.md](docs/stuck-detection.md)).
 - **Code review per turn.** Edits grouped by the turn that made them, with risk flags, mark as reviewed, and revert ([docs/code-review-2.md](docs/code-review-2.md)).
 - **Subagents.** An Agents page shows what each one is doing, across all sessions.
 - **Start sessions.** Claude Code or Codex, from a favorite or recent folder, with any of your accounts ([docs/profiles.md](docs/profiles.md)).

@@ -4,11 +4,9 @@ import { normalizeOptions } from '../QuestionBlock';
 import { AutoConfirmTime, OPEN_TERMINAL_TEXT } from '../AutoConfirmCard';
 import { ApprovalDetails } from '../ApprovalDetails';
 import { PromptGuard } from '../PromptGuard';
-import { StuckBadge } from '../stuck/StuckBadge';
 import { BabysitBadge } from '../babysit/BabysitBadge';
 import { ApiKeyBadge, ProfileBadge } from '../ProfilePicker';
 import { ContextMenu, type ContextMenuEntry } from '../ContextMenu';
-import { useStuckFindings } from '../../hooks/useStuck';
 import { backgroundWorkLabel } from '../../utils/backgroundWork';
 import { sendChoice } from '../../services/sendChoice';
 import { missionState, type MissionState } from '../../services/missionState';
@@ -78,7 +76,6 @@ type AnswerState =
 export const SessionTile = memo(function SessionTile({
   serverId, session, serverLabel, unseen, state: stateProp, now = Date.now(), highlighted, onOpen, onMoveUp, onMoveDown, onMarkDone,
 }: SessionTileProps) {
-  const stuck = useStuckFindings(serverId, session.id).length > 0;
   const state = stateProp ?? missionState(session, !!unseen);
   // Only a session that needs the user shows a prompt; a "done" one shows its report.
   const needs = state === 'needs_you';
@@ -129,7 +126,7 @@ export const SessionTile = memo(function SessionTile({
     { label: 'Open', onClick: open },
   ];
 
-  const tone = stuck ? 'stuck' : TONE[state];
+  const tone = TONE[state];
   const live = state === 'done'
     ? session.lastMessage || session.currentActivity
     : backgroundWorkLabel(session.backgroundWork) || session.currentActivity || session.lastMessage;
@@ -210,7 +207,6 @@ export const SessionTile = memo(function SessionTile({
         {session.agent === 'codex' && <span className="session-agent-label">Codex</span>}
         {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
         <ApiKeyBadge auth={session.auth} />
-        <StuckBadge serverId={serverId} sessionId={session.id} />
         <BabysitBadge serverId={serverId} sessionId={session.id} />
         {unseen && <span className="mission-tile__unseen" title="New activity" aria-label="New activity" />}
         <span className={`mission-tile__time${needs ? ' mission-tile__time--waiting' : ''}`}>{time}</span>

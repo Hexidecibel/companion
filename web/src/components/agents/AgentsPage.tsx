@@ -1,8 +1,8 @@
 /**
  * All-sessions Agents page: "where's it at?" in ~2 seconds.
  *
- *   Agents            5 running · 1 stuck
- *   ! NEEDS ATTENTION   (stuck / failed, pinned)
+ *   Agents            5 running · 1 failed
+ *   ! NEEDS ATTENTION   (failed, pinned)
  *   [session cards]     attention > running (newest first); <= 5 rows, "+N more", "N done" folded
  *   Finished in last 2h: dox (3) ›
  *
@@ -28,7 +28,6 @@ export interface AgentsPageProps {
 const DOT: Record<AgentRow['tone'], string> = {
   running: '●',
   waiting: '◐',
-  stuck: '!',
   done: '✓',
   unconfirmed: '✓',
   failed: '✗',
@@ -161,7 +160,6 @@ function Attention({
 
 function headline(o: AgentsOverview): string {
   const bits = [`${o.running} running`];
-  if (o.stuck) bits.push(`${o.stuck} stuck`);
   if (o.failed) bits.push(`${o.failed} failed`);
   return bits.join(' · ');
 }
@@ -206,7 +204,7 @@ export function AgentsPage({ summaries, onOpenSession, onClose, overviewOverride
           </button>
         )}
         <h1 className="agents-page__title">Agents</h1>
-        <span className={`agents-page__summary${overview.stuck + overview.failed ? ' agents-page__summary--alert' : ''}`}>
+        <span className={`agents-page__summary${overview.failed ? ' agents-page__summary--alert' : ''}`}>
           {headline(overview)}
         </span>
       </header>

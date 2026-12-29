@@ -125,12 +125,11 @@ export function indentOf(a: SubAgent, all: SubAgent[]): number {
 
 export interface StatusChip {
   label: string;
-  tone: 'running' | 'waiting' | 'done' | 'unconfirmed' | 'failed' | 'stopped' | 'lost' | 'stuck';
+  tone: 'running' | 'waiting' | 'done' | 'unconfirmed' | 'failed' | 'stopped' | 'lost';
 }
 
 export function statusChip(a: SubAgent): StatusChip {
   const s = a.summary;
-  if (s?.stuck && isActiveStatus(s.status)) return { label: 'stuck', tone: 'stuck' };
   const st: SubagentStatus | undefined = a.state ?? s?.status;
   switch (st) {
     case 'starting':

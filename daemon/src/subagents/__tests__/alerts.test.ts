@@ -172,49 +172,15 @@ describe('subagent inbox alerts', () => {
     expect(h.alerts.list()).toEqual([]);
   });
 
-  it('stuck: one item per running agent, updated in place, gone when it recovers or ends', () => {
-    const h = harness();
-    const stuck = {
-      kind: 'repeated_failure' as const,
-      severity: 'medium' as const,
-      headline: 'same test failing 6 times',
-      summary: 's',
-      since: T0 + 1000,
-    };
-    h.set({ agentId: 'a1', name: 'Fix tests', stuck });
-    expect(h.last()).toEqual([
-      expect.objectContaining({
-        kind: 'stuck',
-        headline: 'An agent in Out4 looks stuck: Fix tests, same test failing 6 times',
-        stuckKind: 'repeated_failure',
-      }),
-    ]);
-    const first = h.last()[0];
-    h.set({ agentId: 'a1', stuck: { ...stuck, headline: 'same test failing 7 times' } });
-    // Same kind + since: the same item (no re-publish).
-    expect(h.last()[0].key).toBe(first.key);
-    h.set({ agentId: 'a1', stuck: undefined });
-    expect(h.last()).toEqual([]);
-    h.set({ agentId: 'a1', stuck });
-    h.set({ agentId: 'a1', status: 'done', endedAt: T0 + 5000, stuck: undefined });
-    expect(h.alerts.list().filter((a) => a.kind === 'stuck')).toEqual([]);
-  });
-
-  it('quiet hours: no news is made and stuck items are withheld', () => {
+  it('quiet hours: no news is made, then or later', () => {
     jest.useFakeTimers();
     const h = harness({ settleMs: 0 });
     h.setQuiet(true);
-    h.set(
-      { agentId: 'a1' },
-      {
-        agentId: 'a2',
-        stuck: { kind: 'loop', severity: 'medium', headline: 'looping', summary: 's', since: 1 },
-      }
-    );
+    h.set({ agentId: 'a1' }, { agentId: 'a2' });
     expect(h.alerts.list()).toEqual([]);
     h.set(
       { agentId: 'a1', status: 'failed', endedAt: T0 + 1 },
-      { agentId: 'a2', status: 'done', endedAt: T0 + 2, stuck: undefined }
+      { agentId: 'a2', status: 'done', endedAt: T0 + 2 }
     );
     expect(h.alerts.list()).toEqual([]);
     // Over: the same facts are not replayed later.

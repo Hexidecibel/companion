@@ -6,8 +6,6 @@ vi.mock('../../services/ConnectionManager', () => ({
   connectionManager: { getConnection: () => null },
 }));
 vi.mock('../babysit/BabysitBadge', () => ({ BabysitBadge: () => null }));
-vi.mock('../../hooks/useStuck', () => ({ useStuckFindings: () => [] }));
-vi.mock('../stuck/StuckBadge', () => ({ StuckBadge: () => null }));
 
 import { MissionControl } from '../mission/MissionControl';
 import { NeedsYouChip } from '../mission/NeedsYouChip';

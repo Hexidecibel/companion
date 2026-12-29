@@ -52,8 +52,7 @@ import { HeraldVoiceService } from './herald/voice/service';
 import { VoiceServiceClient } from './herald/voice/client';
 import { HeraldTriggerService } from './herald/trigger';
 import { ReviewService } from './review/service';
-import { StuckDetector } from './stuck/detector';
-import { inQuietHours } from './stuck/store';
+import { inQuietHours } from './quiet-hours';
 import { SubagentAlerts } from './subagents/alerts';
 import { factsFor, sessionOf, type SubagentLinkDeps } from './subagents/links';
 import { DeviceRegistry, isDeviceToken, normalizePlatform } from './pairing/registry';
@@ -155,7 +154,6 @@ export class WebSocketHandler {
   private heraldVoice: HeraldVoiceService | null = null;
   private heraldTrigger: HeraldTriggerService;
   private review: ReviewService | null = null;
-  private stuck: StuckDetector | null = null;
   private model: ModelService | null = null;
   private permissionMode: PermissionModeService | null = null;
   private subagentAlerts: SubagentAlerts | null = null;
@@ -287,21 +285,8 @@ export class WebSocketHandler {
 
     this.model = this.createModelService();
     this.permissionMode = this.createPermissionModeService();
-    this.stuck = this.createStuck();
-    if (this.stuck && this.subAgentWatcher?.tracker) {
-      const stuck = this.stuck;
-      this.subAgentWatcher.tracker.setStuckSettings(() => stuck.getSettings());
-    }
-    if (this.stuck && this.herald) {
-      const stuck = this.stuck;
-      stuck.setHerald(this.herald);
-      this.herald.setStuck({
-        list: (id) => stuck.list(id),
-        snooze: (id, kind, minutes) => stuck.snooze(id, kind, minutes),
-      });
-    }
 
-    // Subagents -> Herald: subagent_status facts + inbox alerts (group done, failed, stuck),
+    // Subagents -> Herald: subagent_status facts + inbox alerts (group done, failed),
     // fed by the tracker's coalesced 'changed' events (in-memory only).
     if (this.herald && this.subAgentWatcher?.tracker) {
       const tracker = this.subAgentWatcher.tracker;
@@ -613,7 +598,6 @@ export class WebSocketHandler {
       heraldVoice: this.heraldVoice,
       heraldTrigger: this.heraldTrigger,
       review: this.review,
-      stuck: this.stuck,
       model: this.model,
       permissionMode: this.permissionMode,
 
@@ -822,31 +806,6 @@ export class WebSocketHandler {
       return review;
     } catch (err) {
       console.error('Review: failed to initialize:', err);
-      return null;
-    }
-  }
-
-  // --- Stuck-session detection ---
-
-  private createStuck(): StuckDetector | null {
-    try {
-      const source = this.makeLocalSource();
-      const stuck = new StuckDetector({
-        watcher: this.watcher,
-        sessionName: (id) => this.sessionNameStore.get(id) || id,
-        agentOf: (id) => this.watcher.agentFor(id).id,
-        // GLOBAL: every client keeps the whole list (sidebar badges).
-        broadcast: (type, payload) => this.broadcast(type, payload),
-        // Guarded inside the detector: dedupe, liveness, per-tick cap, timeout.
-        capturePane: (id) => defaultCapturePane(id),
-        quietHours: () => this.push.getStore().getEscalation().quietHours,
-        sendDirect: (id, text) => source.sendText(id, text, `stuck-${Date.now()}`),
-        audit: (entry) => this.auditLog.append(entry),
-      });
-      stuck.attach(this.watcher);
-      return stuck;
-    } catch (err) {
-      console.error('Stuck: failed to initialize:', err);
       return null;
     }
   }
@@ -2071,7 +2030,6 @@ export class WebSocketHandler {
     this.herald?.shutdown();
     this.heraldVoice?.shutdown();
     this.review?.shutdown();
-    this.stuck?.shutdown();
     this.subagentAlerts?.dispose();
     this.model?.dispose();
   }

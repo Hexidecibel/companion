@@ -15,7 +15,6 @@ import type { HeraldService } from './herald/service';
 import type { HeraldVoiceService } from './herald/voice/service';
 import type { HeraldTriggerService } from './herald/trigger';
 import type { ReviewService } from './review/service';
-import type { StuckDetector } from './stuck/detector';
 import type { ModelService } from './model/service';
 import type { PermissionModeService } from './permission-mode/service';
 import type { PermissionMode } from './permission-mode/protocol';
@@ -103,7 +102,6 @@ export interface HandlerContext {
   heraldVoice: HeraldVoiceService | null;
   heraldTrigger: HeraldTriggerService | null;
   review: ReviewService | null;
-  stuck: StuckDetector | null;
   /** Per-session model / effort (model/service.ts); absent in tests. */
   model?: ModelService | null;
   /** Per-session permission mode (permission-mode/service.ts); absent in tests. */

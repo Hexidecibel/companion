@@ -7,9 +7,6 @@ vi.mock('../../services/ConnectionManager', () => ({
   connectionManager: { getConnection: () => ({ isConnected: () => true, sendRequest }) },
 }));
 vi.mock('../babysit/BabysitBadge', () => ({ BabysitBadge: () => null }));
-let stuckFindings: unknown[] = [];
-vi.mock('../../hooks/useStuck', () => ({ useStuckFindings: () => stuckFindings }));
-vi.mock('../stuck/StuckBadge', () => ({ StuckBadge: () => null }));
 
 import { SessionTile, inlineAnswerable } from '../mission/SessionTile';
 import { forgetShownPrompts } from '../PromptGuard';
@@ -35,7 +32,6 @@ describe('SessionTile', () => {
   beforeEach(() => {
     sendRequest.mockReset();
     forgetShownPrompts();
-    stuckFindings = [];
   });
 
   it('an approval says what is approved', () => {
@@ -93,12 +89,6 @@ describe('SessionTile', () => {
     const { container } = tile(sess({ status: 'waiting', attention: 'needs_you' }));
     expect(container.querySelector('.mission-tile--waiting')).toBeTruthy();
     expect(screen.getByText('Waiting for you, open to answer')).toBeTruthy();
-  });
-
-  it('stuck sessions get the stuck tone', () => {
-    stuckFindings = [{ severity: 'high', summary: 'loop' }];
-    const { container } = tile(sess({ status: 'working' }));
-    expect(container.querySelector('.mission-tile--stuck')).toBeTruthy();
   });
 
   it('waiting without pendingPrompt (older daemon): "Waiting for you, open to answer"', () => {

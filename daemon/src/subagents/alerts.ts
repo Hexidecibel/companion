@@ -7,16 +7,13 @@
  *                smaller than `minGroup` (default 2) make no item: one agent
  *                finishing is noise (the session's own "finished" covers it).
  *   failed     - one item per failed agent (status failed), immediately.
- *   stuck      - one item per running agent that looks stuck; current truth (gone
- *                when it recovers or ends), updated in place.
  *
  * Fed ONLY by the tracker's coalesced 'changed' events (ids) plus in-memory
  * summaries: no fs, no subprocess, no LLM. Only agents this process saw running
  * and that ended after it started make news, so a restart that re-reads finished
- * transcripts never replays old notifications. Dedupe keys (agent + end time /
- * stuck kind + since, group id) make a resumed agent's second notification a new
- * fact, and a repeated event the same one. Quiet hours: nothing new is made, and
- * stuck items are withheld while they last.
+ * transcripts never replays old notifications. Dedupe keys (agent + end time,
+ * group id) make a resumed agent's second notification a new fact, and a repeated
+ * event the same one. Quiet hours: nothing new is made.
  */
 
 import type { SubagentSummary } from './protocol';
@@ -24,7 +21,7 @@ import { isActive } from './completion';
 import { clip, oneLine } from '../herald/text';
 import { redactSecrets } from '../herald/knowledge/redact';
 
-export type SubagentAlertKind = 'group_done' | 'failed' | 'stuck';
+export type SubagentAlertKind = 'group_done' | 'failed';
 
 export interface SubagentAlert {
   /** Dedupe / identity key (stable for the same fact). */
@@ -40,8 +37,6 @@ export interface SubagentAlert {
   names: string[];
   total: number;
   failed: number;
-  /** Stuck kind (stuck items). */
-  stuckKind?: string;
   at: number;
 }
 
@@ -51,7 +46,7 @@ export interface SubagentAlertsDeps {
   label: (conversationId: string) => { sessionId: string; sessionName: string } | null;
   /** Escalation quiet hours. */
   quiet?: () => boolean;
-  /** The whole current alert list (news + stuck), on every change. */
+  /** The whole current alert list, on every change. */
   publish: (alerts: SubagentAlert[]) => void;
   now?: () => number;
   settleMs?: number;
@@ -64,7 +59,6 @@ export const SUBAGENT_ALERT_DEFAULTS = {
   minGroup: 2,
   newsTtlMs: 12 * 60 * 60 * 1000,
   maxNews: 20,
-  maxStuck: 10,
   /** Tolerance for an end time a little before this process started. */
   startSlackMs: 5_000,
 } as const;
@@ -112,7 +106,6 @@ export class SubagentAlerts {
   private groups = new Map<string, Group>();
   private groupOf = new Map<string, Group>();
   private news: SubagentAlert[] = [];
-  private stuck = new Map<string, SubagentAlert>();
   private lastKey = '[]';
   private disposed = false;
 
@@ -137,7 +130,6 @@ export class SubagentAlerts {
       if (g) touched.add(g);
     }
     for (const id of removed) {
-      this.stuck.delete(id);
       const g = this.groupOf.get(id);
       if (g) touched.add(g);
     }
@@ -145,13 +137,11 @@ export class SubagentAlerts {
     this.publish();
   }
 
-  /** Current alerts (news newest first, then stuck). */
+  /** Current alerts (newest first). */
   list(): SubagentAlert[] {
     const now = this.now();
     this.news = this.news.filter((a) => now - a.at <= this.ttl);
-    const quiet = this.deps.quiet?.() ?? false;
-    const stuck = quiet ? [] : [...this.stuck.values()].slice(0, SUBAGENT_ALERT_DEFAULTS.maxStuck);
-    return [...this.news, ...stuck].map((a) => ({
+    return this.news.map((a) => ({
       ...a,
       agentIds: [...a.agentIds],
       names: [...a.names],
@@ -194,35 +184,6 @@ export class SubagentAlerts {
       clearTimeout(g.timer);
       g.timer = null;
     }
-    if (s.stuck) {
-      const label = this.deps.label(s.sessionId);
-      if (!label) return;
-      const key = `s|${s.agentId}|${s.stuck.kind}|${s.stuck.since}`;
-      const prev = this.stuck.get(s.agentId);
-      const quiet = this.deps.quiet?.() ?? false;
-      if (prev?.key === key) return;
-      if (quiet && !prev) return;
-      const n = name(s, s.agentId);
-      this.stuck.set(s.agentId, {
-        key,
-        kind: 'stuck',
-        sessionId: label.sessionId,
-        sessionName: label.sessionName,
-        conversationId: s.sessionId,
-        headline: clip(
-          `An agent in ${label.sessionName} looks stuck: ${n}, ${oneLine(redactSecrets(s.stuck.headline))}`,
-          200
-        ),
-        agentIds: [s.agentId],
-        names: [n],
-        total: 1,
-        failed: 0,
-        stuckKind: s.stuck.kind,
-        at: prev?.at ?? this.now(),
-      });
-    } else {
-      this.stuck.delete(s.agentId);
-    }
   }
 
   /** Ended after this process started, and seen running by it. */
@@ -233,7 +194,6 @@ export class SubagentAlerts {
   }
 
   private onFinished(s: SubagentSummary): void {
-    this.stuck.delete(s.agentId);
     if (s.status !== 'failed' || !this.fresh(s)) return;
     const key = `f|${s.agentId}|${s.endedAt ?? s.lastEntryAt}`;
     if (this.emitted.has(key)) return;

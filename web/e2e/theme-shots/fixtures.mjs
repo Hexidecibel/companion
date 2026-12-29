@@ -243,11 +243,6 @@ const TASKS = [
   { id: '3', subject: 'Tell the crew about the new plan', description: '', status: 'pending', blockedBy: ['2'], createdAt: NOW - 50 * MIN, updatedAt: NOW - 50 * MIN },
 ];
 
-const STUCK_SETTINGS = {
-  enabled: true, failureRepeats: 5, failureWindowMin: 30, loopRepeats: 5, loopWindowMin: 15, oscillationFlips: 4,
-  oscillationWindowMin: 30, noProgressMin: 30, longCommandCapMin: 90, stalledBashMin: 20, stalledToolMin: 10,
-};
-
 const agent = (agentId, name, status, over = {}) => ({
   agentId, sessionId: 'orchard', depth: 1, name, type: 'general-purpose', model: 'opus', status,
   startedAt: NOW - 11 * MIN, lastEntryAt: NOW - 20_000, toolCalls: 14, edits: 3, filesTouched: 2, tokens: 48_200, version: 4,
@@ -262,7 +257,6 @@ const AGENTS = [
   agent('g1', 'Write the weekly report', 'running', { activity: 'Edit src/planner/crew.ts', tests: { runs: 3, failed: 1, lastFailed: false, lastAt: NOW - 50_000 }, checklist: { done: 2, total: 5, current: 'Totals per row', source: 'todo' } }),
   agent('g2', 'Check the crew list', 'running', {
     parentAgentId: 'g1', depth: 2,
-    stuck: { kind: 'repeated_failure', severity: 'high', headline: 'The same test keeps failing', summary: 'npm test failed 5 times', since: NOW - 6 * MIN },
   }),
   agent('g3', 'Read the old notes', 'done', { endedAt: NOW - 2 * MIN, notifySummary: 'Notes read, nothing missing' }),
   agent('g4', 'Fetch the harbour data', 'failed', { sessionId: 'lighthouse', endedAt: NOW - 3 * MIN }),
@@ -303,14 +297,6 @@ export function fixtures(screen, review) {
         sessions: { orchard: { session: 'orchard', sessionId: 'orchard' }, lighthouse: { session: 'lighthouse', sessionId: 'lighthouse' } },
       },
       subagent_watch: {}, pair_pending_list: { pending: [] },
-      stuck_list: {
-        settings: STUCK_SETTINGS,
-        findings: screen === 'chat' || screen === 'list' ? [{
-          id: 'st1', sessionId: screen === 'chat' ? 'orchard' : 'tidepool', sessionName: 'orchard', kind: 'repeated_failure', severity: 'high', signature: 'npm test',
-          summary: 'npm test failed 5 times in a row', headline: 'The same test keeps failing', evidence: ['expected stale to be true'],
-          firstSeen: NOW - 25 * MIN, lastSeen: NOW - MIN, count: 5, turnId: null,
-        }] : [],
-      },
       profiles_list: { profiles: [
         { id: 'default', label: 'Personal', agent: 'claude', home: '~/.claude', isDefault: true, loginState: 'logged_in' },
         { id: 'work', label: 'Work', agent: 'codex', home: '~/.codex-work', isDefault: false, loginState: 'logged_out' },

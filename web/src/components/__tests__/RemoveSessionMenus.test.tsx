@@ -30,7 +30,6 @@ vi.mock('../herald/HeraldLauncher', () => ({ HeraldLauncher: () => null }));
 vi.mock('../../context/HeraldContext', () => ({ useHeraldUi: () => ({ off: false }) }));
 vi.mock('../agents/AgentsNavButton', () => ({ AgentsNavButton: () => null }));
 vi.mock('../review/ReviewSidebarPill', () => ({ ReviewSidebarPill: () => null }));
-vi.mock('../stuck/StuckBadge', () => ({ StuckBadge: () => null }));
 vi.mock('../babysit/BabysitBadge', () => ({ BabysitBadge: () => null }));
 vi.mock('../ServerFreshness', () => ({ ServerFreshness: () => null }));
 vi.mock('../NewSessionPanel', () => ({ NewSessionPanel: () => null }));

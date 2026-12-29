@@ -21,23 +21,6 @@ export type SubagentStatus =
   | 'stopped'
   | 'lost';
 
-export type SubagentStuckKind =
-  | 'repeated_failure'
-  | 'loop'
-  | 'oscillation'
-  | 'no_progress'
-  | 'stalled_tool';
-
-export interface SubagentStuck {
-  kind: SubagentStuckKind;
-  severity: 'medium' | 'high';
-  /** Short: "same test failing 6 times". */
-  headline: string;
-  /** Full sentence: "Same test failing 6 times in 18 min: api.test.ts". */
-  summary: string;
-  since: number;
-}
-
 /** One line of an agent's timeline (bounded ring, newest last). */
 export interface SubagentEvent {
   /** tool_use id for tools; a synthetic id otherwise. */
@@ -117,7 +100,6 @@ export interface SubagentSummary {
   /** Context size in tokens (newest message's input + cache + output, or the notification's subagent_tokens). */
   tokens: number;
   checklist?: SubagentChecklist;
-  stuck?: SubagentStuck;
   /** The task-notification summary ("Agent \"x\" finished"). */
   notifySummary?: string;
   /** The newest timeline events (at most 3). */
@@ -222,8 +204,6 @@ export interface SubagentAgentFacts {
   checklist?: string;
   tests?: { runs: number; failed: number; lastFailed: boolean };
   filesTouched: number;
-  /** Stuck headline (active agents). */
-  stuck?: string;
   /** Task-notification summary (finished agents). */
   summary?: string;
   parentAgentId?: string;

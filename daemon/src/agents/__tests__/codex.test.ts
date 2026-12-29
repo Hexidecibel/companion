@@ -45,7 +45,6 @@ import {
   type RolloutCandidate,
 } from '../codex/discovery';
 import { TranscriptCache } from '../../transcript-cache';
-import { readPane } from '../../stuck/normalize';
 
 const FIX = path.join(__dirname, 'fixtures', 'codex');
 const fixture = (name: string) => path.join(FIX, name);
@@ -357,8 +356,6 @@ describe('Codex approval box', () => {
     expect(codexAdapter.terminal.detectActiveChoicePrompt(pane)).toEqual(c);
     expect(codexAdapter.terminal.parsePermissionPrompt(pane)?.options).toHaveLength(3);
     expect(codexAdapter.terminal.approvalPromptRe.test(pane)).toBe(true);
-    // the stuck detector treats it as "blocked on the user"
-    expect(readPane(pane).prompt).toBe(true);
   });
 
   it('ignores a numbered list in the conversation and a box scrolled away', () => {
@@ -523,7 +520,6 @@ describe('Codex approval box layouts (codex-cli 0.166, synthetic captures)', () 
     expect(asCard(pane)!.options.map((o) => o.label)).toContain(DENY);
     expect(readCodexPromptBox(pane).found).toBe(false);
     expect(detectCodexOverlay(pane)).toBe(false);
-    expect(readPane(pane).prompt).toBe(true);
   });
 
   it('160 wide: all three options, wrapped option 2 ends with its hotkey', () => {

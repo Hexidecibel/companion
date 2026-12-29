@@ -23,11 +23,11 @@ describe('Claude tool roles', () => {
   });
 
   it('keeps the membership of the name sets it replaced', () => {
-    // review/ledger.ts + stuck/signals.ts EDIT_TOOLS
+    // review/ledger.ts EDIT_TOOLS
     expect(membersOf('edit')).toEqual(['Edit', 'MultiEdit', 'NotebookEdit', 'Write']);
-    // stuck SUBAGENT_TOOLS, subagents AGENT_TOOLS
+    // subagents AGENT_TOOLS
     expect(membersOf('subagent')).toEqual(['Agent', 'Task']);
-    // watcher / stuck WAITING_TOOLS / background-work INTERACTIVE
+    // watcher / background-work INTERACTIVE
     const interactive = Object.keys(CLAUDE_TOOL_TABLE.roles).filter((n) => isInteractiveTool(n));
     expect(interactive.sort()).toEqual(['AskUserQuestion', 'ExitPlanMode']);
     // background-work APPROVAL_LIKE
@@ -35,12 +35,12 @@ describe('Claude tool roles', () => {
       hasRole(n, ['shell', 'edit'])
     );
     expect(approvalLike.sort()).toEqual(['Bash', 'Edit', 'MultiEdit', 'NotebookEdit', 'Write']);
-    // stuck LOOP_TOOLS minus WebFetch (kept by name)
+    // looking around: shell, read, search
     const loop = Object.keys(CLAUDE_TOOL_TABLE.roles).filter((n) =>
       hasRole(n, ['shell', 'read', 'search'])
     );
     expect(loop.sort()).toEqual(['Bash', 'Glob', 'Grep', 'LS', 'NotebookRead', 'Read']);
-    // stuck POLL_TOOLS minus TodoWrite (kept by name)
+    // background polling
     expect(membersOf('poll')).toEqual(['BashOutput', 'KillShell', 'Monitor', 'TaskOutput']);
     expect(membersOf('shell')).toEqual(['Bash']);
   });

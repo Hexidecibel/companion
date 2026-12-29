@@ -199,20 +199,19 @@ function InboxStrip({ items, unheardCount, canAsk, onAsk, onChip }: {
           key={item.id}
           type="button"
           role="listitem"
-          className={`herald-chip herald-chip--${item.priority}${item.review ? ` herald-chip--review herald-chip--review-${item.review.level}` : ''}${item.stuck || item.subagents?.kind === 'stuck' ? ' herald-chip--stuck' : ''}{item.subagents?.kind === 'failed' ? ' herald-chip--error' : ''}${item.error ? ' herald-chip--error' : ''}${item.pairing ? ' herald-chip--pairing' : ''}${item.babysit ? ' herald-chip--babysit' : ''}${item.heard ? '' : ' herald-chip--unheard'}`}
+          className={`herald-chip herald-chip--${item.priority}${item.review ? ` herald-chip--review herald-chip--review-${item.review.level}` : ''}${item.subagents?.kind === 'failed' ? ' herald-chip--error' : ''}${item.error ? ' herald-chip--error' : ''}${item.pairing ? ' herald-chip--pairing' : ''}${item.babysit ? ' herald-chip--babysit' : ''}${item.heard ? '' : ' herald-chip--unheard'}`}
           onClick={() => onChip(item)}
-          title={item.review ? `Risky change, open review: ${item.headline}` : item.stuck ? `Looks stuck, open it: ${item.stuck.summary}` : item.pairing ? `New device, approve or deny it on screen: ${item.headline}` : item.error ? `Ended with an error, open it: ${item.headline}` : item.babysit ? babysitChipTitle(item) : `${PRIORITY_LABEL[item.priority]}: ${item.headline}`}
+          title={item.review ? `Risky change, open review: ${item.headline}` : item.pairing ? `New device, approve or deny it on screen: ${item.headline}` : item.error ? `Ended with an error, open it: ${item.headline}` : item.babysit ? babysitChipTitle(item) : `${PRIORITY_LABEL[item.priority]}: ${item.headline}`}
         >
           <span className="herald-chip__dot" aria-hidden="true" />
           <span className="herald-chip__name">{item.sessionName}</span>
           {item.review && <span className="herald-chip__review">Review</span>}
-          {item.stuck && <span className="herald-chip__stuck">Stuck?</span>}
           {item.error && <span className="herald-chip__error">Error</span>}
           {item.pairing && <span className="herald-chip__pairing">Pair</span>}
           {item.babysit && <span className="herald-chip__babysit">Babysit</span>}
           <span className="herald-chip__headline">{item.headline}</span>
           <span className="herald-chip__age">{formatAgo(item.createdAt, now)}</span>
-          <span className="sr-only">{item.review ? 'Risky change' : item.stuck ? 'Looks stuck' : item.error ? 'Ended with an error' : item.pairing ? 'Pairing request' : item.babysit ? 'Babysitting' : PRIORITY_LABEL[item.priority]}{item.heard ? '' : ', new'}</span>
+          <span className="sr-only">{item.review ? 'Risky change' : item.error ? 'Ended with an error' : item.pairing ? 'Pairing request' : item.babysit ? 'Babysitting' : PRIORITY_LABEL[item.priority]}{item.heard ? '' : ', new'}</span>
         </button>
       ))}
     </div>
@@ -742,9 +741,9 @@ export function HeraldPanel({ variant, onOpenSession, onClose }: HeraldPanelProp
       onOpenSession(item.serverId, item.sessionId);
       return;
     }
-    if (item.stuck || item.error || item.babysit || item.subagents) {
-      // A stuck session / a turn that ended on an error / a babysat session:
-      // open it (the evidence, or the babysitter's log, is there).
+    if (item.error || item.babysit || item.subagents) {
+      // A turn that ended on an error / a babysat session / subagent news:
+      // open it (the error, or the babysitter's log, is there).
       onOpenSession(item.serverId, item.sessionId);
       return;
     }

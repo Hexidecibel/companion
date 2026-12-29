@@ -179,7 +179,6 @@
   border-radius: var(--radius-xs);
   white-space: nowrap;
 }
-.agents-chip--stuck { background: rgba(var(--status-waiting-rgb), 0.2); color: var(--status-waiting); }
 .agents-chip--failed { background: rgba(var(--status-error-rgb), 0.18); color: var(--status-error-bright); }
 .agents-dot {
   flex: 0 0 14px;
@@ -190,7 +189,6 @@
 }
 .agents-dot--running { color: var(--panel-accent-ink); }
 .agents-dot--waiting { color: var(--panel-accent-light); }
-.agents-dot--stuck { color: var(--status-waiting); font-weight: 800; }
 .agents-dot--done { color: var(--status-running); }
 .agents-dot--unconfirmed { color: var(--panel-text-2); }
 .agents-dot--failed { color: var(--status-error); }

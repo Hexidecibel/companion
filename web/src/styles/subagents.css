@@ -15,7 +15,6 @@
 .subagent-chip-failed { background-color: rgba(var(--status-error-rgb), 0.15); color: var(--accent-red); }
 .subagent-chip-stopped { background-color: rgba(var(--panel-text-2-rgb), 0.15); color: var(--text-secondary); }
 .subagent-chip-lost { background-color: rgba(var(--status-waiting-rgb), 0.15); color: var(--status-waiting); }
-.subagent-chip-stuck { background-color: rgba(var(--status-waiting-rgb), 0.2); color: var(--status-waiting); }
 
 .subagent-tile-name {
   font-size: 11px;
@@ -55,7 +54,6 @@
   color: var(--text-secondary);
 }
 .subagent-idle { color: var(--status-waiting); }
-.subagent-stuck { color: var(--status-waiting); font-weight: 600; }
 .subagent-activity, .subagent-notify {
   overflow: hidden;
   text-overflow: ellipsis;

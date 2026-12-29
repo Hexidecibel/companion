@@ -190,7 +190,7 @@ describe('subagent inbox items', () => {
     sessionName: a.sessionName,
     headline: a.headline,
     at: a.at,
-    subagents: { kind: a.kind, agentIds: a.agentIds, names: a.names, total: a.total, failed: a.failed, ...(a.stuckKind ? { stuckKind: a.stuckKind } : {}) },
+    subagents: { kind: a.kind, agentIds: a.agentIds, names: a.names, total: a.total, failed: a.failed },
   });
 
   it('one item per fact, survives the session working, replaced wholesale', () => {
@@ -264,8 +264,8 @@ describe('Herald service: subagent alerts and snapshot', () => {
     await svc.start();
     await svc.poll();
     expect(svc.getState().inbox.filter((i) => i.subagents)).toHaveLength(1);
-    svc.syncSubagentAlerts([alert(), alert({ key: 's|a1|loop|1', kind: 'stuck', headline: 'An agent in Out4 looks stuck: Bob, looping', stuckKind: 'loop' })]);
-    expect(events.some((e) => e.kind === 'inbox' && e.inbox.some((i) => i.subagents?.kind === 'stuck'))).toBe(true);
+    svc.syncSubagentAlerts([alert(), alert({ key: 'f|a1|9', kind: 'failed', headline: 'An agent failed in Out4: Bob', agentIds: ['a1'], names: ['Bob'], total: 1, failed: 1 })]);
+    expect(events.some((e) => e.kind === 'inbox' && e.inbox.some((i) => i.subagents?.kind === 'failed'))).toBe(true);
     svc.send('Where are the agents at?', { mode: 'text' });
     await waitFor(() => !svc.getState().busy);
     const text = JSON.stringify(p.calls[0].messages[p.calls[0].messages.length - 1]);

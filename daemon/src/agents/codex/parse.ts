@@ -234,7 +234,7 @@ export function customToolStart(name: string, input: string): ToolStart {
   if (s.escalated) extra.sandbox_permissions = 'require_escalated';
   if (s.patch !== undefined || (s.tools.length > 0 && s.tools.every((t) => t === 'apply_patch'))) {
     const patch = s.patch ?? '';
-    // A snippet that patches AND runs commands keeps them (stuck / Herald read them).
+    // A snippet that patches AND runs commands keeps them (Herald reads them).
     const cmds =
       s.commands.length > 0 ? { command: s.commands.join('\n'), commands: s.commands } : {};
     return { name: 'apply_patch', input: { patch, files: patchFiles(patch), ...cmds, ...extra } };

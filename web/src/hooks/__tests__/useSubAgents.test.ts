@@ -69,7 +69,9 @@ describe('subagent helpers', () => {
   it('status chips', () => {
     expect(statusChip(summaryToSubAgent(sum({ status: 'waiting_child' }))).label).toBe('waiting on child');
     expect(statusChip(summaryToSubAgent(sum({ status: 'done_unconfirmed' }))).label).toBe('finished (unconfirmed)');
-    expect(statusChip(summaryToSubAgent(sum({ stuck: { kind: 'loop', severity: 'medium', headline: 'x', summary: 'y', since: 0 } }))).label).toBe('stuck');
+    // An older daemon still sends a `stuck` finding on running agents: ignored.
+    const old = { ...sum({}), stuck: { kind: 'loop', severity: 'medium', headline: 'x', summary: 'y', since: 0 } };
+    expect(statusChip(summaryToSubAgent(old)).label).toBe('running');
     expect(summaryToSubAgent(sum({ status: 'failed', endedAt: 5 })).status).toBe('error');
   });
 });

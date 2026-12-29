@@ -5,7 +5,7 @@
  * (every one unit-tested, see __tests__/tonePolicy.test.ts):
  *
  *  1. Kinds. Only "needs you" chimes by default (a question or approval
- *     waiting, a device that wants to pair). Finished, risky changes, stuck and
+ *     waiting, a device that wants to pair). Finished, risky changes and
  *     errors still show in the inbox, silently, unless turned on per kind.
  *  2. You are already there. No tone for a session you are viewing on this
  *     device, and none at all within INTERACTION_QUIET_MS of using the app
@@ -23,14 +23,13 @@
 import type { HeraldInboxItem } from '../../types/herald';
 import type { ChimeKind } from './heraldSpeech';
 
-export type ToneKind = 'needs_you' | 'finished' | 'risk' | 'stuck' | 'error';
-export const TONE_KINDS: readonly ToneKind[] = ['needs_you', 'finished', 'risk', 'stuck', 'error'];
+export type ToneKind = 'needs_you' | 'finished' | 'risk' | 'error';
+export const TONE_KINDS: readonly ToneKind[] = ['needs_you', 'finished', 'risk', 'error'];
 
 export const TONE_KIND_LABEL: Record<ToneKind, string> = {
   needs_you: 'Needs you',
   finished: 'Finished',
   risk: 'Risky changes',
-  stuck: 'Stuck',
   error: 'Errors',
 };
 
@@ -58,7 +57,6 @@ export const DEFAULT_TONE_KINDS: Readonly<Record<ToneKind, boolean>> = {
   needs_you: true,
   finished: false,
   risk: false,
-  stuck: false,
   error: false,
 };
 
@@ -76,7 +74,6 @@ export function toneKindOf(item: HeraldInboxItem): ToneKind | null {
   if (item.babysit) return null;
   if (item.pairing || item.priority === 'blocked') return 'needs_you';
   if (item.review) return 'risk';
-  if (item.stuck || item.subagents?.kind === 'stuck') return 'stuck';
   if (item.error || item.subagents?.kind === 'failed') return 'error';
   if (item.priority === 'finished') return 'finished';
   return null;
@@ -86,7 +83,6 @@ export function toneKindOf(item: HeraldInboxItem): ToneKind | null {
 export function chimeFor(kinds: readonly ToneKind[]): ChimeKind | null {
   if (kinds.includes('needs_you')) return 'blocked';
   if (kinds.includes('risk')) return 'risk';
-  if (kinds.includes('stuck')) return 'stuck';
   if (kinds.includes('error') || kinds.includes('finished')) return 'finished';
   return null;
 }

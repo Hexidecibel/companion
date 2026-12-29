@@ -594,4 +594,3 @@ export interface AuditLogResponse {
 
 // Code Review 2.0 protocol (mirror of daemon/src/review/protocol.ts).
 export * from './review';
-export * from './stuck';

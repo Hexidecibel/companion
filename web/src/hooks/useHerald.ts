@@ -7,6 +7,7 @@ import {
 } from '../services/heraldReducer';
 import {
   createConnectionTransport,
+  dropStuckItems,
   HERALD_DEMO_SERVER_ID,
   type HeraldTransport,
 } from '../services/heraldTransport';
@@ -119,7 +120,7 @@ export function useHerald(serverId: string | null): UseHeraldReturn {
       if (seq !== fetchSeq.current || transportRef.current !== t) return;
       if (res.success && res.payload) {
         setSupported(true);
-        const event: HeraldEvent = { kind: 'state', state: res.payload as HeraldState };
+        const event = dropStuckItems({ kind: 'state', state: res.payload as HeraldState });
         dispatch({ type: 'event', event, receivedAt: Date.now() });
         notify(event, 'fetch');
       } else if (isUnsupportedError(res.error)) {
@@ -289,7 +290,7 @@ export function useHerald(serverId: string | null): UseHeraldReturn {
       const res = await t.request('herald_reset', {});
       if (res.success && res.payload) {
         dispatch({ type: 'reset_local' });
-        const event: HeraldEvent = { kind: 'state', state: res.payload as HeraldState };
+        const event = dropStuckItems({ kind: 'state', state: res.payload as HeraldState });
         dispatch({ type: 'event', event, receivedAt: Date.now() });
         notify(event, 'fetch');
         return true;

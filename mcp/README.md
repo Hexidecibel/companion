@@ -59,7 +59,7 @@ claude mcp add companion-remote -- node /absolute/path/to/mcp/dist/index.js
   running tests (2 failing runs, 4 min).") plus `sessions[]`, each with its
   own rollup, running / total / failed counts and up to 8 agents (status,
   one-line description, elapsed / idle ms, activity, checklist step, tests,
-  files touched, stuck headline, notification summary). Structured facts
+  files touched, notification summary). Structured facts
   only, redacted daemon-side; no transcript text. `session` = a tmux session
   name or a conversation id; omit it for every session with running or
   recently finished (2 h) agents. Older daemons answer with the rollup line

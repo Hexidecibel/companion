@@ -76,9 +76,7 @@
 .theme-custom .herald-action--hard { background: linear-gradient(180deg, rgb(var(--herald-hard-from-rgb)), rgb(var(--herald-hard-to-rgb))); }
 
 /* Amber in a light theme: text has to be dark, but a dot or a badge must still be amber. */
-.theme-custom .stuck-banner__dot { background: var(--dot-waiting); }
-.theme-custom .herald-chip--blocked,
-.theme-custom .herald-chip--stuck { --chip: var(--dot-waiting); }
+.theme-custom .herald-chip--blocked { --chip: var(--dot-waiting); }
 .theme-custom .herald-chip--finished { --chip: var(--dot-done); }
 .theme-custom .herald-ref--blocked { --ref: var(--dot-waiting); }
 .theme-custom .herald-ref--finished { --ref: var(--dot-done); }
@@ -114,7 +112,6 @@
 /* ... and an error is always a square, for whoever does not see the difference between the colours. */
 .theme-custom .status-dot-red,
 .theme-custom .mission-tile__dot--error,
-.theme-custom .mission-tile__dot--stuck,
 .theme-custom .task-pill-dot-error,
 .theme-custom .system-dot-error,
 .theme-custom .dispatch-tile-status-dot.error { border-radius: 0; }
@@ -123,8 +120,7 @@
 .theme-custom .status-dot-waiting,
 .theme-custom .mission-tile__dot--waiting { outline: var(--mark-waiting); outline-offset: 2px; }
 .theme-custom .status-dot-red,
-.theme-custom .mission-tile__dot--error,
-.theme-custom .mission-tile__dot--stuck { outline: var(--mark-error); outline-offset: 2px; }
+.theme-custom .mission-tile__dot--error { outline: var(--mark-error); outline-offset: 2px; }
 .theme-custom .status-dot-green,
 .theme-custom .mission-tile__dot--done { outline: var(--mark-running); outline-offset: 2px; }
 .theme-custom .msg-option-btn.reject { border-left: var(--edge-error); }

@@ -1,6 +1,6 @@
 /**
  * "Agents" entry next to the session list. Badge = running agents on every
- * server, red when any is stuck or failed (in the last 2 h); hidden at zero.
+ * server, red when any failed (in the last 2 h); hidden at zero.
  */
 import { useAgentsOverview } from '../../hooks/useAgentsOverview';
 import { agentsBadge } from '../../services/agentsOverview';
@@ -15,7 +15,7 @@ export function AgentsNavButton({ onClick, active, className }: AgentsNavButtonP
   const { overview } = useAgentsOverview();
   const badge = agentsBadge(overview);
   const label = badge
-    ? `Agents: ${badge.count} running${badge.alert ? `, ${overview.stuck} stuck, ${overview.failed} failed` : ''}`
+    ? `Agents: ${badge.count} running${badge.alert ? `, ${overview.failed} failed` : ''}`
     : 'Agents';
   return (
     <button

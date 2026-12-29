@@ -80,10 +80,7 @@ describe('shortActivity', () => {
     ).toBe('vitest (2 failing)');
     expect(shortActivity(ag({ agentId: 'a', pendingTool: 'Bash', activity: 'npx tsc --noEmit' }), NOW)).toBe('typecheck');
   });
-  it('stuck headline, waiting, checklist, quiet, finished states', () => {
-    expect(
-      shortActivity(ag({ agentId: 'a', stuck: { kind: 'repeated_failure', severity: 'high', headline: 'same test failing 4 times in a row again', summary: '', since: NOW } }), NOW),
-    ).toBe('same test failing 4 times in…');
+  it('waiting, checklist, quiet, finished states', () => {
     expect(shortActivity(ag({ agentId: 'a', status: 'waiting_child' }), NOW)).toBe('waiting on subagents');
     expect(shortActivity(ag({ agentId: 'a', checklist: { done: 2, total: 5, source: 'todo' } }), NOW)).toBe('step 3/5');
     expect(shortActivity(ag({ agentId: 'a', lastEntryAt: NOW - 7 * MIN }), NOW)).toBe('quiet 7m');
@@ -153,11 +150,10 @@ describe('buildAgentsOverview', () => {
           ag({ agentId: 'r-old', sessionId: 'conv-a', lastEntryAt: NOW - 5 * MIN }),
           ag({ agentId: 'r-new', sessionId: 'conv-x', lastEntryAt: NOW - 10_000 }),
           ag({
-            agentId: 'stuck1',
+            agentId: 'r-older',
             sessionId: 'conv-b',
             name: 'test-runner',
             lastEntryAt: NOW - 20 * MIN,
-            stuck: { kind: 'repeated_failure', severity: 'high', headline: 'same test failing 4x', summary: 'x', since: NOW - 6 * MIN },
           }),
           ag({ agentId: 'f1', sessionId: 'conv-c', status: 'failed', endedAt: NOW - 3 * MIN, notifySummary: 'Agent "x" failed' }),
           ag({ agentId: 'f1-done', sessionId: 'conv-c', status: 'done', endedAt: NOW - 4 * MIN }),
@@ -166,16 +162,13 @@ describe('buildAgentsOverview', () => {
       NOW,
     );
     const titles = o.groups[0].cards.map((c) => c.title);
-    // Attention cards (newest first: failed dox 3 min ago, then the stuck out4) before running ones.
-    expect(titles.slice(0, 2).sort()).toEqual(['dox', 'out4']);
-    expect(titles.slice(2)).toEqual(['scratch', 'companion']);
+    // The attention card (failed dox) before the running ones (newest activity first).
+    expect(titles).toEqual(['dox', 'scratch', 'companion', 'out4']);
     expect(o.attention.map((a) => [a.kind, a.sessionTitle, a.name, a.chip, a.detail])).toEqual([
-      ['stuck', 'out4', 'test-runner', 'STUCK 6m', 'same test failing 4x'],
       ['failed', 'dox', 'f1', 'FAILED', 'Agent "x" failed'],
     ]);
-    expect(o.attention[0].openSessionId).toBe('out4');
+    expect(o.attention[0].openSessionId).toBe('dox');
     expect(o.running).toBe(3);
-    expect(o.stuck).toBe(1);
     expect(o.failed).toBe(1);
     expect(o.idle).toBe(false);
     expect(o.emptyLine).toBeUndefined();
@@ -229,22 +222,6 @@ describe('buildAgentsOverview', () => {
     expect(card.rows).toHaveLength(MAX_ROWS);
     expect(card.moreRows.map((r) => r.agentId)).toEqual(['a5', 'a6', 'a7']);
     expect(card.rows[0].agentId).toBe('a0');
-  });
-
-  it('stuck agents sort first inside a card', () => {
-    const card = buildAgentsOverview(
-      [
-        srv([
-          ag({ agentId: 'fresh', lastEntryAt: NOW }),
-          ag({ agentId: 'stk', lastEntryAt: NOW - 30 * MIN, stuck: { kind: 'loop', severity: 'medium', headline: 'loop', summary: '', since: NOW - MIN } }),
-        ]),
-      ],
-      NOW,
-    ).groups[0].cards[0];
-    expect(card.rows.map((r) => [r.agentId, r.chip])).toEqual([
-      ['stk', 'STUCK 1m'],
-      ['fresh', undefined],
-    ]);
   });
 
   it('links cards to the app session list and uses its activity as the one-line rollup', () => {

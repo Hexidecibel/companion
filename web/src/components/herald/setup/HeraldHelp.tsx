@@ -126,7 +126,7 @@ export function HeraldHelp({ onClose }: { onClose: () => void }) {
         <Section title="Tones">
           <p className="hh-p">
             By default only things that need you make a sound: a question or approval waiting, or a new device that wants to
-            pair. Finished turns, risky changes, stuck sessions and turns that ended with an error still appear in the inbox,
+            pair. Finished turns, risky changes and turns that ended with an error still appear in the inbox,
             silently; turn tones on for each under <strong>Tones for</strong> in the menu.
           </p>
           <p className="hh-p">

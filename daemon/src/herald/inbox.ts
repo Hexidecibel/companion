@@ -15,10 +15,6 @@
  *   review   — (a finished item with `review`) a risky code change (Code Review).
  *              Survives the session working again; removed when the user marks
  *              the session reviewed, or by TTL.
- *   stuck    — (a finished item with `stuck`) a WORKING session that looks stuck
- *              (stuck detection). Survives the session working (that is the
- *              point); replaced wholesale by the detector's current list, so it
- *              disappears as soon as the session recovers, is snoozed or idle.
  *   error    — (a finished item with `error`) the session's turn ended on an
  *              unresolved tool error (turn-error.ts). Replaces the plain
  *              "finished" note for that turn; same lifetime as one.
@@ -30,8 +26,8 @@
  *              "finished" item is held back (`deferBlock`): answered = never
  *              shown, escalated = shown at once.
  *   subagents — (a finished item with `subagents`) dispatched agents: a group
- *              that finished, a failed agent, a stuck one. Replaced wholesale
- *              by the subagent alert list; survives the session working again.
+ *              that finished, a failed agent. Replaced wholesale by the
+ *              subagent alert list; survives the session working again.
  *   pairing  — (a blocked item with `pairing`) a new device wants to pair with
  *              this daemon. Not a session: replaced wholesale by the pairing
  *              manager's pending list, so it goes on approve, deny or expiry.
@@ -223,7 +219,6 @@ export class InboxTracker {
           if (
             `${item.serverId}:${item.sessionId}` !== sk ||
             item.review ||
-            item.stuck ||
             item.subagents ||
             item.babysit
           )
@@ -250,7 +245,6 @@ export class InboxTracker {
               item.priority === 'finished' &&
               !item.answer &&
               !item.review &&
-              !item.stuck &&
               !item.subagents &&
               !item.babysit &&
               `${item.serverId}:${item.sessionId}` === sk
@@ -396,61 +390,9 @@ export class InboxTracker {
   }
 
   /**
-   * Stuck sessions (stuck detection): the detector's whole current list. One
-   * item per session, keyed by session + turn, so an update (a higher count, a
-   * different signal) changes it in place and tones at most once per turn.
-   * Returns true when the visible inbox changed.
-   */
-  setStuckAlerts(
-    alerts: Array<{
-      key: string;
-      serverId: string;
-      sessionId: string;
-      sessionName: string;
-      headline: string;
-      summary: string;
-      kind: string;
-      kinds: string[];
-      findingId: string;
-      count: number;
-    }>,
-    now: number
-  ): boolean {
-    const before = JSON.stringify(this.list().filter((i) => i.stuck));
-    const keep = new Set<string>();
-    for (const a of alerts.slice(0, 20)) {
-      const id = `${a.serverId}:${a.sessionId}:st${fnv1a(a.key)}`;
-      keep.add(id);
-      const prev = this.items.get(id);
-      this.seenKeys.add(id);
-      this.items.set(id, {
-        id,
-        serverId: a.serverId,
-        sessionId: a.sessionId,
-        sessionName: a.sessionName,
-        priority: 'finished',
-        headline: clip(oneLine(a.headline), 200),
-        createdAt: prev?.createdAt ?? now,
-        heard: prev?.heard ?? this.heard.has(id),
-        stuck: {
-          kind: clip(a.kind, 40),
-          kinds: a.kinds.slice(0, 5).map((k) => clip(k, 40)),
-          findingId: clip(a.findingId, 600),
-          summary: clip(oneLine(a.summary), 240),
-          count: Math.max(0, Math.round(a.count) || 0),
-        },
-      });
-    }
-    for (const [id, item] of this.items) if (item.stuck && !keep.has(id)) this.items.delete(id);
-    this.prune(now);
-    return JSON.stringify(this.list().filter((i) => i.stuck)) !== before;
-  }
-
-  /**
    * Subagent alerts (subagents/alerts.ts): the whole current list. News items
    * (group done, failed) are keyed by their fact, so a repeat is the same item
-   * (one tone); stuck items update in place. Returns true when the visible
-   * inbox changed.
+   * (one tone). Returns true when the visible inbox changed.
    */
   setSubagentAlerts(
     alerts: Array<{
@@ -486,7 +428,6 @@ export class InboxTracker {
           names: a.subagents.names.slice(0, 8).map((x) => clip(oneLine(x), 60)),
           total: Math.max(0, Math.round(a.subagents.total) || 0),
           failed: Math.max(0, Math.round(a.subagents.failed) || 0),
-          ...(a.subagents.stuckKind ? { stuckKind: clip(a.subagents.stuckKind, 40) } : {}),
         },
       });
     }

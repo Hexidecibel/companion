@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_TONE_KINDS,
   DEFAULT_MIN_GAP_MS,
   INTERACTION_QUIET_MS,
   QUIET_HOUR_MS,
@@ -26,8 +27,6 @@ const item = (id: string, over: Partial<HeraldInboxItem> = {}): HeraldInboxItem 
 });
 const finished = (id: string) => item(id, { priority: 'finished' });
 const errorItem = (id: string) => item(id, { priority: 'finished', error: { tool: 'Bash', line: 'FAIL' } });
-const stuckItem = (id: string) =>
-  item(id, { priority: 'finished', stuck: { kind: 'k', kinds: ['k'], findingId: 'f', summary: 's', count: 3 } });
 const riskItem = (id: string) => item(id, { priority: 'finished', review: { level: 'high', kinds: ['ci'], paths: [] } });
 const pairItem = (id: string) =>
   item(id, { sessionId: `pair:${id}`, pairing: { pairingId: id, deviceName: 'iPad', platform: 'ios', code: '123456', expiresAt: 9e15 } });
@@ -57,7 +56,6 @@ describe('1. defaults: only "needs you" chimes', () => {
     expect(toneKindOf(pairItem('p'))).toBe('needs_you');
     expect(toneKindOf(finished('f'))).toBe('finished');
     expect(toneKindOf(riskItem('r'))).toBe('risk');
-    expect(toneKindOf(stuckItem('s'))).toBe('stuck');
     expect(toneKindOf(errorItem('e'))).toBe('error');
     expect(toneKindOf(item('x', { priority: 'progress' }))).toBeNull();
   });
@@ -67,12 +65,12 @@ describe('1. defaults: only "needs you" chimes', () => {
     expect(toneKindOf(item('t', { priority: 'progress', babysit }))).toBeNull();
     expect(toneKindOf(item('t', { priority: 'blocked', babysit }))).toBeNull();
     expect(toneKindOf(item('t', { priority: 'finished', babysit: { ...babysit, status: 'ended', endReason: 'done' } }))).toBeNull();
-    const all = prefs({ kinds: { needs_you: true, finished: true, risk: true, stuck: true, error: true } });
+    const all = prefs({ kinds: { needs_you: true, finished: true, risk: true, error: true } });
     expect(new ToneGate().offer([item('t', { priority: 'progress', babysit })], ctx({ prefs: all })).play).toBeNull();
   });
 
-  it('blocked and pairing chime; finished, risk, stuck and errors are silent by default', () => {
-    for (const quiet of [finished('f'), riskItem('r'), stuckItem('s'), errorItem('e')]) {
+  it('blocked and pairing chime; finished, risk and errors are silent by default', () => {
+    for (const quiet of [finished('f'), riskItem('r'), errorItem('e')]) {
       expect(new ToneGate().offer([quiet], ctx())).toEqual({ play: null, why: 'nothing' });
     }
     expect(new ToneGate().offer([item('b')], ctx())).toEqual({ play: 'blocked' });
@@ -80,10 +78,9 @@ describe('1. defaults: only "needs you" chimes', () => {
   });
 
   it('each kind can be turned on; the strongest sound wins', () => {
-    const all = prefs({ kinds: { needs_you: true, finished: true, risk: true, stuck: true, error: true } });
+    const all = prefs({ kinds: { needs_you: true, finished: true, risk: true, error: true } });
     expect(new ToneGate().offer([errorItem('e')], ctx({ prefs: all }))).toEqual({ play: 'finished' });
-    expect(new ToneGate().offer([stuckItem('s'), finished('f')], ctx({ prefs: all }))).toEqual({ play: 'stuck' });
-    expect(new ToneGate().offer([riskItem('r'), stuckItem('s')], ctx({ prefs: all }))).toEqual({ play: 'risk' });
+    expect(new ToneGate().offer([riskItem('r'), finished('f')], ctx({ prefs: all }))).toEqual({ play: 'risk' });
     expect(new ToneGate().offer([riskItem('r'), item('b')], ctx({ prefs: all }))).toEqual({ play: 'blocked' });
     expect(chimeFor([])).toBeNull();
   });
@@ -159,7 +156,7 @@ describe('4. reminders', () => {
     expect(g.remind(ctx({ now: T0 + 1000 }))).toEqual({ play: null, why: 'rate_limited' });
     expect(g.remind(ctx({ now: T0 + DEFAULT_MIN_GAP_MS, prefs: prefs({ quietUntil: T0 + QUIET_HOUR_MS }) })).play).toBeNull();
     expect(g.remind(ctx({ now: T0 + DEFAULT_MIN_GAP_MS, lastInteractionAt: T0 + DEFAULT_MIN_GAP_MS - 5 })).play).toBeNull();
-    expect(g.remind(ctx({ now: T0 + DEFAULT_MIN_GAP_MS, prefs: prefs({ kinds: { needs_you: false, finished: false, risk: false, stuck: false, error: false } }) })).play).toBeNull();
+    expect(g.remind(ctx({ now: T0 + DEFAULT_MIN_GAP_MS, prefs: prefs({ kinds: { needs_you: false, finished: false, risk: false, error: false } }) })).play).toBeNull();
   });
 });
 
@@ -218,16 +215,19 @@ describe('6. profiles and existing users', () => {
     for (const id of PROFILE_IDS) {
       const s = profileSettings(id, { echo: null });
       expect(s.voice.remind).toBe(false);
-      expect(s.voice.toneKinds).toEqual({ needs_you: true, finished: false, risk: false, stuck: false, error: false });
+      expect(s.voice.toneKinds).toEqual({ needs_you: true, finished: false, risk: false, error: false });
     }
   });
 
   it('saved settings without a deliberate choice get the new defaults; a customised choice is kept', () => {
     expect(normalizeTonePrefs({ kinds: { finished: true } }).kinds.finished).toBe(false);
     expect(normalizeTonePrefs({ kinds: { finished: true }, customized: true }).kinds.finished).toBe(true);
+    // A `stuck` choice saved by an older app is dropped, the others stay.
+    const old = normalizeTonePrefs({ kinds: { ...DEFAULT_TONE_KINDS, risk: true, stuck: true }, customized: true });
+    expect(old.kinds).toEqual({ ...DEFAULT_TONE_KINDS, risk: true });
     toneStore.setKind('error', true);
     expect(JSON.parse(localStorage.getItem(TONE_PREFS_KEY)!).customized).toBe(true);
-    toneStore.applyProfileKinds({ needs_you: true, finished: false, risk: false, stuck: false, error: false });
+    toneStore.applyProfileKinds({ needs_you: true, finished: false, risk: false, error: false });
     expect(toneStore.get().kinds.error).toBe(true);
   });
 });

@@ -25,7 +25,6 @@ docs/           # detail docs (see Docs index below)
 | `docs/profiles.md` | account profiles (several Claude/Codex logins), one-tap login flow, profile probes |
 | `docs/cc-contract-tests.md` | AskUserQuestion answering from the chat (pane parser, key driver, live card), its fixture tests and the live Claude Code canary (`bin/test-cc-contract`) |
 | `docs/permission-modes.md` | Claude permission modes (Shift+Tab switch, input hold), auto mode's countdown confirmations, "Blocked by auto mode" rows |
-| `docs/stuck-detection.md` | stuck-session detection (signals, pane captures, Herald stuck items) |
 | `docs/code-review-2.md` | Code Review 2.0 operational rules (GitRunner, ledger, events, reverts); design plan is `docs/code-review-2-plan.md` |
 | `docs/desktop-mobile.md` | Tauri desktop/Android/iOS: key files, build commands, native Herald shortcuts/passthrough, signing, auto-update, Android sideload updates, iOS TestFlight banner, APK signing |
 | `docs/implementation-patterns.md` | adding a daemon endpoint, adding shared types, web hooks pattern |
@@ -165,7 +164,7 @@ Full setup and tool reference: `mcp/README.md`. Daemon-side capability enablemen
 
 ## WebSocket Protocol
 
-Port 9877 (default); auth = token in the `authenticate` message. Core types: `authenticate`, `subscribe`, `get_highlights` / `get_full`, `send_input`, `send_image`, `register_push`. Feature protocols (`review`, `stuck`, `herald`, `profiles`, `setup`) live in `daemon/src/<area>/protocol.ts` and are mirrored byte for byte in `web/src/types/` (mirror tests): change both or neither, only add optional fields. Quick manual check: `wscat -c ws://localhost:9877`.
+Port 9877 (default); auth = token in the `authenticate` message. Core types: `authenticate`, `subscribe`, `get_highlights` / `get_full`, `send_input`, `send_image`, `register_push`. Feature protocols (`review`, `herald`, `profiles`, `setup`) live in `daemon/src/<area>/protocol.ts` and are mirrored byte for byte in `web/src/types/` (mirror tests): change both or neither, only add optional fields. Quick manual check: `wscat -c ws://localhost:9877`.
 
 ## Code Style
 

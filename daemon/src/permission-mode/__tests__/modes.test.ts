@@ -2,7 +2,6 @@ import { claudeCommand, classifyStartupPane } from '../../agents/claude/terminal
 import { parsePaneFooter } from '../../background-work';
 import { ClaudePermissionModeTracker } from '../../model/transcript-state';
 import { ConversationAccumulator, detectActiveChoicePrompt, parseJsonlLines } from '../../parser';
-import { readPane } from '../../stuck/normalize';
 import {
   footerMode,
   paneShowsWork,
@@ -34,7 +33,6 @@ describe('footer modes', () => {
     expect(footerMode(footer)).toBe(mode);
     expect(parsePaneFooter(box(footer))?.mode).toBe(mode);
     expect(classifyStartupPane(footer)).toBe('ready');
-    expect(readPane(box(footer, '❯\u00a0typed text')).alive).toBe(true);
   });
 
   it('knows no mode it was not taught, and ignores conversation text', () => {

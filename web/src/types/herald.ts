@@ -19,12 +19,6 @@ export interface HeraldInboxItem {
   /** A risky code change (Code Review): toned like news, never spoken unasked. */
   review?: { level: 'high' | 'medium'; kinds: string[]; paths: string[] };
   /**
-   * A session that looks stuck (stuck detection): toned with its own subtle
-   * "attention" tone on the active device, never spoken unasked. Updates in
-   * place while the session's turn lasts; gone when it recovers.
-   */
-  stuck?: { kind: string; kinds: string[]; findingId: string; summary: string; count: number };
-  /**
    * The session's turn ended on an unresolved tool error: the tool and its
    * first error line (redacted). A finished-toned item, never spoken unasked;
    * it replaces the plain "finished" note for that turn.
@@ -32,18 +26,15 @@ export interface HeraldInboxItem {
   error?: { tool: string; line: string };
   /**
    * Dispatched subagents (subagent tracker): `group_done` = every agent of one
-   * dispatch has ended (one item per group), `failed` = one agent failed,
-   * `stuck` = a running agent looks stuck (current truth, gone when it recovers).
-   * A finished-toned item (stuck: the `stuck` tone, failed: the error tone),
-   * never spoken unasked; it survives the session working again.
+   * dispatch has ended (one item per group), `failed` = one agent failed.
+   * A finished-toned item (failed: the error tone), never spoken unasked; it survives the session working again.
    */
   subagents?: {
-    kind: 'group_done' | 'failed' | 'stuck';
+    kind: 'group_done' | 'failed';
     agentIds: string[];
     names: string[];
     total: number;
     failed: number;
-    stuckKind?: string;
   };
   /**
    * A new device wants to pair with this daemon: a blocked-toned item on the

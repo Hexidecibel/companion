@@ -9,9 +9,6 @@
  *            apply_patch (update + add) and runs `sed -i`: review_get shows the
  *            patched files attributed to the turn with exact hunks, the sed
  *            change as unattributed; review_mark_reviewed empties since_checkpoint
- *   stuck    failureRepeats lowered to 3 on the probe: three failing `cat` runs
- *            then a `sleep` keep the turn working; stuck_list reports a finding
- *            for the session while it sleeps
  *   herald   (only when the probe was started with HERALD_SPAWN_ROOTS covering
  *            the probe's folder) herald_send "start a new Codex session ..." ->
  *            a hard_confirm propose_spawn_session card with agent codex ->
@@ -408,29 +405,7 @@ async function run(report) {
   const ap = after.payload || {};
   record('review: mark reviewed empties since_checkpoint', mark.success === true && (ap.files || []).length === 0 && (ap.unattributed || []).length === 0, mark.error || JSON.stringify({ f: (ap.files || []).length, u: (ap.unattributed || []).length }));
 
-  let seenFindings = [];
-  // 3. Stuck: three failing runs, then a sleep keeps the turn working.
-  const set = await request('stuck_set_settings', { settings: { failureRepeats: 3, loopRepeats: 3 } });
-  record('stuck: thresholds lowered on the probe', set.success === true, set.error || '');
-  lastStatus = null;
-  // The repeated-failure signal wants the failures spread over 2+ minutes.
-  await sendInput("Run these shell commands one at a time, as separate tool calls, in this order (the cat ones fail, that is expected): `cat ./no-such-file.txt`, then `sleep 65`, then `cat ./no-such-file.txt`, then `sleep 65`, then `cat ./no-such-file.txt`, then `sleep 90`. Then reply with just the word STUCKDONE.");
-  const finding = await until('stuck: a finding for the session while it sleeps', async () => {
-    const r = await request('stuck_list', {});
-    const all = (r.payload && r.payload.findings) || [];
-    if (all.length) seenFindings = all.map((x) => `${x.sessionId}:${x.kind}`);
-    const f = all.find((x) => x.sessionId === SESSION);
-    return f || null;
-  }, 330_000);
-  record('stuck: stuck_list reports the repeated failure while Codex works', !!finding && /repeated_failure|loop/.test(finding.kind), finding ? `${finding.kind}: ${finding.summary}` : `seen: ${JSON.stringify(seenFindings)} (session ${SESSION})`);
-  await until('stuck turn done', async () => (/STUCKDONE/.test(await lastAssistantText()) && (await status()) !== 'working' ? true : null), 200_000);
-  const cleared = await until('stuck: finding clears once the turn ended', async () => {
-    const r = await request('stuck_list', {});
-    return !((r.payload && r.payload.findings) || []).some((x) => x.sessionId === SESSION) ? true : null;
-  }, 30_000);
-  record('stuck: the finding clears when the turn ends', !!cleared, '');
-
-  // 4. Herald spawns Codex (needs HERALD_SPAWN_ROOTS on the probe).
+  // 3. Herald spawns Codex (needs HERALD_SPAWN_ROOTS on the probe).
   const roots = (daemonEnv().env.HERALD_SPAWN_ROOTS || '').split(':').filter(Boolean).map((r) => path.resolve(r));
   if (!roots.some((r) => PLAIN === r || PLAIN.startsWith(r + path.sep))) {
     record('herald: spawn skipped (start the probe with HERALD_SPAWN_ROOTS covering ' + WORK + ')', false, '');
@@ -459,7 +434,7 @@ async function run(report) {
     }
   }
 
-  // 5. The user's Codex config is untouched (the trust override was never saved).
+  // 4. The user's Codex config is untouched (the trust override was never saved).
   record('config: ~/.codex/config.toml unchanged', readConfig() === configBefore, '');
 }
 

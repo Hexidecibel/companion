@@ -2,7 +2,7 @@
  * Tool roles: what an agent's tool DOES, independent of what the agent calls it.
  *
  * Pure and dependency-light on purpose (no parser, no tmux): analysis modules
- * (stuck signals, background work, subagents, review ledger, Herald text) ask
+ * (background work, subagents, review ledger, Herald text) ask
  * "is this an edit?" here instead of matching Claude tool names themselves.
  *
  * Claude Code (the default) has its table in `claude/tools.ts`, Codex in
@@ -61,7 +61,7 @@ export function isInteractiveTool(name: string, table: ToolRoleTable = CLAUDE_TO
   return hasRole(name, ['ask_user', 'plan_approval'], table);
 }
 
-/** A tool that writes files the review ledger / stuck detector track. */
+/** A tool that writes files the review ledger tracks. */
 export function isEditTool(name: string, table: ToolRoleTable = CLAUDE_TOOL_TABLE): boolean {
   return toolRole(name, table) === 'edit';
 }
@@ -83,10 +83,4 @@ export function requiresApproval(name: string, table: ToolRoleTable = CLAUDE_TOO
  */
 export function isShellToolName(name: string): boolean {
   return toolRole(name) === 'shell' || toolRole(name, CODEX_TOOL_TABLE) === 'shell';
-}
-
-/** A tool's role in whichever registered agent's table knows the name (Claude first). */
-export function anyAgentRole(name: string): ToolRole {
-  const r = toolRole(name);
-  return r !== 'other' ? r : toolRole(name, CODEX_TOOL_TABLE);
 }

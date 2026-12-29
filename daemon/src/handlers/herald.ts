@@ -150,7 +150,7 @@ export function registerHeraldHandlers(ctx: HandlerContext): Record<string, Mess
   /**
    * Babysit requests: failures carry `payload.code` (HeraldBabysitErrorCode).
    * A brief makes Herald type into a session, so narrowed credentials need the
-   * dispatch capability (like stuck_ask / stuck_interrupt).
+   * dispatch capability.
    */
   const babysitReply = (
     client: AuthenticatedClient,

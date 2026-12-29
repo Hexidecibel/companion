@@ -36,16 +36,16 @@ describe('AgentsPage', () => {
       ag({ agentId: 'p', name: 'perf-batch', pendingTool: 'Edit', activity: 'src/watcher.ts' }),
       ag({ agentId: 'c', name: 'tests', parentAgentId: 'p', startedAt: NOW - 3 * MIN }),
       ...['d1', 'd2', 'd3'].map((id) => ag({ agentId: id, status: 'done', endedAt: NOW - 5 * MIN })),
-      ag({ agentId: 'st', sessionId: 'conv-b', name: 'test-runner', stuck: { kind: 'repeated_failure', severity: 'high', headline: 'same test failing 4x', summary: '', since: NOW - 6 * MIN } }),
+      ag({ agentId: 'bad', sessionId: 'conv-b', name: 'test-runner', status: 'failed', endedAt: NOW - 6 * MIN }),
       ag({ agentId: 'x1', sessionId: 'conv-c', status: 'done', endedAt: NOW - 20 * MIN }),
       ag({ agentId: 'x2', sessionId: 'conv-c', status: 'done', endedAt: NOW - 25 * MIN }),
     ]);
     const onOpen = vi.fn();
     render(<AgentsPage onOpenSession={onOpen} />);
-    expect(screen.getByText('3 running · 1 stuck')).toBeTruthy();
+    expect(screen.getByText('2 running · 1 failed')).toBeTruthy();
     const attention = screen.getByLabelText('Needs attention');
     expect(within(attention).getByText('out4 › test-runner')).toBeTruthy();
-    expect(within(attention).getByText('STUCK 6m')).toBeTruthy();
+    expect(within(attention).getByText('FAILED')).toBeTruthy();
     fireEvent.click(within(attention).getByText('Open'));
     expect(onOpen).toHaveBeenCalledWith('s1', 'out4');
 
@@ -97,7 +97,7 @@ describe('AgentsPage', () => {
 });
 
 describe('AgentsNavButton', () => {
-  it('hides the badge at zero, shows count, red on stuck/failed', () => {
+  it('hides the badge at zero, shows count, red on failed', () => {
     live = model([]);
     const { unmount } = render(<AgentsNavButton onClick={() => undefined} />);
     expect(screen.queryByTestId('agents-badge')).toBeNull();

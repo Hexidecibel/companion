@@ -118,7 +118,7 @@
   --muted-rgb: 100, 116, 139;
   --search-hit-rgb: 250, 204, 21;
 
-  /* Panels: Herald, Review, setup, stuck, agents, overview. The classic themes do not change them. */
+  /* Panels: Herald, Review, setup, agents, overview. The classic themes do not change them. */
   --panel-bg-deep: #0b1220;
   --panel-bg-deep-rgb: 11, 18, 32;
   --panel-bg: #111827;

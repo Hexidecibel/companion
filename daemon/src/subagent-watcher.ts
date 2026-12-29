@@ -18,14 +18,12 @@ import { SubagentHub } from './subagents/hub';
 import { isActive, legacyStatus } from './subagents/completion';
 import { rollupText } from './subagents/rollup';
 import type { AgentRecord } from './subagents/state';
-import type { StuckSettings } from './stuck/protocol';
 import type { SubagentSummary, SubagentUpdateEvent } from './subagents/protocol';
 
 export type SubagentMode = 'watch' | 'legacy' | 'off';
 
 export interface SubAgentWatcherOptions {
   mode?: SubagentMode;
-  stuckSettings?: () => StuckSettings;
   /** Backstop tick (ms). */
   tickMs?: number;
 }
@@ -66,8 +64,7 @@ export class SubAgentWatcher extends EventEmitter {
     super();
     this.mode = opts.mode ?? resolveSubagentMode();
     if (this.mode === 'legacy') this.legacy = new LegacySubAgentWatcher(codeHome);
-    else if (this.mode === 'watch')
-      this.tracker = new SubagentTracker({ stuckSettings: opts.stuckSettings });
+    else if (this.mode === 'watch') this.tracker = new SubagentTracker();
   }
 
   start(): void {

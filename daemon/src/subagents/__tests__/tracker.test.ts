@@ -3,7 +3,6 @@ import { SubagentTracker, FILE_BUDGET, LARGE_FILE, TAIL_START } from '../tracker
 import { deriveStatus } from '../completion';
 import { parseNotifications, notificationsInEntry } from '../notify';
 import { SUBAGENT_LIMITS } from '../protocol';
-import { MAX_STUCK_EVENTS } from '../state';
 import {
   T0,
   tmpProjects,
@@ -430,51 +429,6 @@ describe('SubagentTracker', () => {
     expect(st.pendingTool).toBe('TodoWrite');
   });
 
-  it('flags a repeated failure as stuck (no pane, no subprocess)', async () => {
-    const s = setup();
-    const id = 'ad000000000000001';
-    const f = agentFile(s.subDir, id);
-    let body = prompt(id, T0);
-    for (let i = 0; i < 6; i++) {
-      const at = T0 + i * 2 * MIN;
-      body += toolUse(id, at, `m${i}`, `b${i}`, 'Bash', { command: 'npx jest api' });
-      body += result(
-        id,
-        at + 5000,
-        `b${i}`,
-        'FAIL src/api.test.ts\n  ● api › retries\nTests: 1 failed',
-        true
-      );
-      body += text(id, at + 6000, `n${i}`, 'Trying another fix');
-    }
-    fs.writeFileSync(f, body);
-    s.tracker.register(f, { mtimeMs: T0 + 11 * MIN });
-    await s.settle();
-    s.setNow(T0 + 11 * MIN);
-    s.tracker.evaluateStuck(T0 + 11 * MIN);
-    const st = s.tracker.summary(s.tracker.get(id)!);
-    expect(st.stuck?.kind).toBe('repeated_failure');
-    expect(st.stuck?.headline).toMatch(/failing 6 times/);
-  });
-
-  it('a stalled pending tool with nothing written becomes stalled_tool', async () => {
-    const s = setup();
-    const id = 'ad000000000000002';
-    const f = agentFile(s.subDir, id);
-    fs.writeFileSync(
-      f,
-      prompt(id, T0) +
-        text(id, T0 + 500, 'm0', 'go') +
-        toolUse(id, T0 + 1000, 'm1', 'g1', 'Grep', { pattern: 'x' })
-    );
-    fs.utimesSync(f, (T0 + 1000) / 1000, (T0 + 1000) / 1000);
-    s.tracker.register(f, { mtimeMs: T0 + 1000 });
-    await s.settle();
-    s.tracker.evaluateStuck(T0 + 15 * MIN);
-    expect(s.tracker.get(id)!.stuck?.kind).toBe('stalled_tool');
-    expect(s.tracker.get(id)!.stuck?.summary).not.toMatch(/screen/);
-  });
-
   it('large never-seen file: only the newest TAIL_START bytes are read (partial)', async () => {
     const s = setup();
     const id = 'ae000000000000001';
@@ -520,7 +474,6 @@ describe('SubagentTracker', () => {
     expect(s.tracker.stats.maxSliceMs).toBeLessThan(50);
     const rec = s.tracker.get(id)!;
     expect(rec.timeline.length).toBeLessThanOrEqual(SUBAGENT_LIMITS.timeline);
-    expect(rec.stuckEvents.length).toBeLessThanOrEqual(MAX_STUCK_EVENTS);
   });
 
   it('memory per agent stays bounded and shrinks when it finishes', async () => {

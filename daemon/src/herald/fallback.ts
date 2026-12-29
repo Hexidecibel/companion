@@ -171,10 +171,9 @@ export function briefSummary(items: HeraldInboxItem[]): string {
   return listOut(items.map(briefLine));
 }
 
-/** One briefing line; review alerts get a templated lead-in, stuck items say so as they are. */
+/** One briefing line; review alerts get a templated lead-in. */
 export function briefLine(i: HeraldInboxItem): string {
   if (i.pairing) return oneLine(brainHeadline(i));
-  if (i.stuck) return oneLine(i.headline);
   const head = firstSentence(i.headline, 160) || i.headline;
   return i.review ? `Heads up: ${head}` : head;
 }

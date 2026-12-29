@@ -1,5 +1,5 @@
 import type { WebSocketResponse } from '../types';
-import type { HeraldEvent, HeraldVoiceEvent } from '../types/herald';
+import type { HeraldEvent, HeraldInboxItem, HeraldVoiceEvent } from '../types/herald';
 import { connectionManager } from './ConnectionManager';
 
 /**
@@ -27,6 +27,20 @@ export interface HeraldTransport {
 
 export const HERALD_EVENT_TYPE = 'herald_event';
 export const HERALD_VOICE_EVENT_TYPE = 'herald_voice_event';
+/**
+ * Daemons from before stuck detection was removed (2026-12-28) still send "looks stuck" inbox items.
+ * Without their own field they would show and chime as "finished", so they are dropped here.
+ */
+export function dropStuckItems(event: HeraldEvent): HeraldEvent {
+  const keep = (i: HeraldInboxItem) => {
+    const old = i as { stuck?: unknown; subagents?: { kind?: string } };
+    return !old.stuck && old.subagents?.kind !== 'stuck';
+  };
+  if (event.kind === 'inbox') return { ...event, inbox: (event.inbox ?? []).filter(keep) };
+  if (event.kind === 'state') return { ...event, state: { ...event.state, inbox: (event.state.inbox ?? []).filter(keep) } };
+  return event;
+}
+
 export const HERALD_DEMO_SERVER_ID = '__herald_demo__';
 
 export function createConnectionTransport(serverId: string): HeraldTransport | null {
@@ -38,7 +52,7 @@ export function createConnectionTransport(serverId: string): HeraldTransport | n
     onEvent: (handler) =>
       conn.onMessage((msg) => {
         if (msg.type === HERALD_EVENT_TYPE && msg.payload && typeof msg.payload === 'object') {
-          handler(msg.payload as HeraldEvent);
+          handler(dropStuckItems(msg.payload as HeraldEvent));
         }
       }),
     fire: (type, payload) => {
