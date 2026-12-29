@@ -1,6 +1,6 @@
 /**
- * The four Codex-app thread tools (list_projects, list_threads,
- * create_thread, set_thread_title) over the local daemon's threads_*
+ * The Codex-app thread tools (list_projects, list_threads,
+ * create_thread, set_thread_title, send_message_to_thread) over the local daemon's
  * requests. Inputs are lenient: the Codex desktop app's own schemas are not
  * published, so common spellings are accepted (docs/codex-app-compat.md).
  */
@@ -12,6 +12,7 @@ export type DaemonRequest = (type: string, payload: unknown, timeoutMs: number) 
 }>;
 
 export interface CallerHint {
+  threadId?: string;
   pid?: number;
   tmuxPane?: string;
   sessionName?: string;
@@ -42,6 +43,14 @@ export const CODEX_APP_TOOLS = [
         includeArchived: { type: 'boolean', description: 'Default true.' },
         includeAllAgents: { type: 'boolean', description: 'Also list Claude Code sessions. Default false.' },
       },
+    },
+  },
+  {
+    name: 'send_message_to_thread',
+    description: 'Send one authorized message to an idle or waiting local Codex thread by exact ID. A successful send does not imply a reply.',
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['threadId', 'message'],
+      properties: { threadId: { type: 'string' }, message: { type: 'string' } },
     },
   },
   {
@@ -260,6 +269,25 @@ export async function callCodexAppTool(
         threads: p.threads.map(presentThread),
         pendingCreations: p.pendingCreations.map(presentThread),
       });
+    }
+    case 'send_message_to_thread': {
+      const threadId = pickString(args, ['threadId']);
+      const message = pickString(args, ['message']);
+      if (!threadId || !message) return text({ error: 'invalid_arguments' }, true);
+      const list = await request('threads_list', { caller, includeArchived: false }, LIST_TIMEOUT_MS);
+      if (!list.success) return fail(name, list);
+      const { threads } = list.payload as { threads: ThreadLike[] };
+      const matches = threads.filter((t) => t.threadId === threadId);
+      const target = matches[0];
+      if (matches.length !== 1 || !target.sessionName || target.archived || target.pending ||
+          target.isCaller || caller.threadId === threadId || target.agent !== 'codex' ||
+          !['idle', 'waiting'].includes(target.status)) {
+        return text({ error: 'thread_unavailable' }, true);
+      }
+      const sent = await request('send_input', {
+        tmuxSessionName: target.sessionName, expectedThreadId: threadId, input: message,
+      }, LIST_TIMEOUT_MS);
+      return sent.success ? text({ sent: true, threadId }) : fail(name, sent);
     }
     case 'create_thread': {
       const n = normalizeCreate(args, caller);

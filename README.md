@@ -110,6 +110,10 @@ The web app at `http://<host>:9877/web/` needs no installation. The same app is 
 
 With `tls` off, traffic is not encrypted. For access from outside your network, use Tailscale or an HTTPS proxy.
 
+## Codex workspace recovery
+
+Use [Companion workspace groups](docs/codex-app-compat.md#messaging-and-workspace-recovery) to save live Codex sessions, check which are detached or missing, and preview recovery before restoring original conversations.
+
 ## Service management
 
 ```bash

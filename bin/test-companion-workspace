@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Real, isolated tmux. No connection to a Companion daemon or a Codex account.
+set -euo pipefail
+root=$(mktemp -d)
+unset TMUX TMUX_PANE
+export TMUX_TMPDIR="$root" CODEX_HOME="$root/profile" PATH="$root/bin:$PATH"
+trap 'tmux kill-server 2>/dev/null || true; rm -rf "$root"' EXIT
+mkdir -p "$root/bin" "$root/skills/example/scripts" "$CODEX_HOME/sessions" "$root/work tree"
+tool="$root/skills/example/scripts/workspace.py"
+cp "$(dirname "$0")/companion-workspace" "$tool"
+id=00000000-1111-2222-3333-444444444444
+touch "$CODEX_HOME/sessions/rollout-$id.jsonl"
+cat > "$root/bin/companion-sessions" <<EOF
+#!/bin/sh
+echo '[{"name":"example","projectPath":"$root/work tree","conversationPath":"$CODEX_HOME/sessions/rollout-$id.jsonl"}]'
+EOF
+cp /bin/bash "$root/bin/codex"
+cat > "$root/work tree/resume" <<'EOF'
+#!/bin/bash
+echo "$COMPANION_APP $COMPANION_THREAD_SESSION $PWD $0 $*" >> "$CODEX_HOME/log"
+read -r
+EOF
+chmod +x "$root/bin/"*
+tmux new-session -d -s example -c "$root/work tree" "$root/bin/codex" resume "$id"
+sleep 0.3
+"$tool" save example --root "$root"
+tmux rename-session -t example other
+if "$tool" restore example --apply > "$root/result"; then exit 1; fi
+grep 'other-name-or-duplicate' "$root/result"
+tmux kill-session -t other
+sleep 0.2
+if "$tool" restore example > "$root/result"; then exit 1; fi
+grep missing "$root/result"
+"$tool" restore example --apply
+"$tool" restore example --apply
+test "$(wc -l < "$CODEX_HOME/log")" -eq 2
+grep -Fx "1 example $root/work tree resume $id" "$CODEX_HOME/log"
+tmux new-window -d -t example 'sleep 10'
+if "$tool" restore example --apply > "$root/result"; then exit 1; fi
+grep occupied-or-unverified "$root/result"

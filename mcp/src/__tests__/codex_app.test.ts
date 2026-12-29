@@ -32,10 +32,10 @@ const thread = {
   isCaller: false,
 };
 
-test('exposes exactly the four Codex-app tool names', () => {
+test('exposes the Codex-app tool names', () => {
   assert.deepEqual(
     CODEX_APP_TOOLS.map((t) => t.name).sort(),
-    ['create_thread', 'list_projects', 'list_threads', 'set_thread_title']
+    ['create_thread', 'list_projects', 'list_threads', 'send_message_to_thread', 'set_thread_title']
   );
 });
 
@@ -128,4 +128,19 @@ test('resolveLocalDaemon reads the config and honours env overrides', () => {
   assert.equal(o.port, 9888);
   assert.equal(o.token, 't');
   assert.throws(() => resolveLocalDaemon({ COMPANION_CONFIG: '/x.json' }, () => '{}'), /token/);
+});
+
+test('message requires a single available thread and pins delivery to its rollout', async () => {
+  const ready = { ...thread, status: 'waiting' };
+  for (const threads of [[], [ready, ready], [{ ...ready, isCaller: true }], [{ ...ready, status: 'working' }], [ready]]) {
+    const f = fake(() => ({ success: true, payload: { threads } }));
+    const result = await callCodexAppTool('send_message_to_thread',
+      { threadId: ready.id, message: 'hello' }, { request: f.request, caller });
+    if (threads.length === 1 && threads[0] === ready) {
+      assert.deepEqual(f.calls[1].payload, { tmuxSessionName: ready.sessionName, expectedThreadId: ready.id, input: 'hello' });
+    } else {
+      assert.equal(result.isError, true);
+      assert.equal(f.calls.length, 1);
+    }
+  }
 });

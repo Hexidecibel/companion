@@ -150,7 +150,7 @@ function outer() {
     } else {
       if (r.error) console.log('driver error:', r.error);
       const step = (i) => r.steps[i] || { body: {} };
-      record('four tools listed', JSON.stringify((r.tools || []).sort()) === JSON.stringify(['create_thread', 'list_projects', 'list_threads', 'set_thread_title']), (r.tools || []).join(','));
+      record('five tools listed', JSON.stringify((r.tools || []).sort()) === JSON.stringify(['create_thread', 'list_projects', 'list_threads', 'send_message_to_thread', 'set_thread_title']), (r.tools || []).join(','));
       const lp = step(0).body;
       record('list_projects: caller resolved by pid to the parent', lp.caller && lp.caller.sessionName === PARENT, JSON.stringify(lp.caller));
       record('list_projects: caller project is current', !!lp.currentProjectId && (lp.projects || []).some((p) => p.id === lp.currentProjectId && p.isCurrent), lp.currentProjectId);

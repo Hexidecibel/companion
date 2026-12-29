@@ -134,7 +134,19 @@ export class ThreadService {
     hint: ThreadCallerHint | undefined,
     live: LiveSession[]
   ): Promise<{ info: ThreadCallerInfo; project: ProjectRef | null }> {
-    const res = await this.deps.resolveCaller(hint);
+    const fallback = await this.deps.resolveCaller(hint);
+    // Shared app servers can pass a sibling's TMUX_PANE. Only trust a unique
+    // current rollout, never a historical conversation associated with a pane.
+    const matches =
+      typeof hint?.threadId === 'string' && hint.threadId
+        ? live.filter((s) => this.deps.conversationIdFor(s.name) === hint.threadId)
+        : [];
+    const res: Pick<ThreadCallerInfo, 'sessionName' | 'via'> =
+      fallback.via === 'explicit' || fallback.via === 'pid' || !hint?.threadId
+        ? fallback
+        : matches.length === 1
+          ? { sessionName: matches[0].name, via: 'thread' }
+          : { sessionName: null, via: 'none' };
     const name = res.sessionName;
     const liveRow = name ? live.find((s) => s.name === name) : undefined;
     const rec = name ? this.store.get(name) : undefined;

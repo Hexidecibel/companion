@@ -257,3 +257,11 @@ describe('ThreadService', () => {
     expect(r.ignoredSettings).toEqual(['model']);
   });
 });
+
+it('prefers a verified rollout over an inherited pane and rejects stale hints', async () => {
+  const { svc } = setup({ resolveCaller: async () => ({ sessionName: 'claudey', via: 'pane' }) });
+  expect((await svc.listThreads({ caller: { threadId: 'conv-main' } })).caller.sessionName).toBe(
+    'main'
+  );
+  expect((await svc.listThreads({ caller: { threadId: 'old' } })).caller.sessionName).toBeNull();
+});

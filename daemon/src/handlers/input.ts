@@ -113,6 +113,7 @@ export function registerInputHandlers(ctx: HandlerContext): Record<string, Messa
       const inputPayload = payload as
         | {
             input: string;
+            expectedThreadId?: string;
             sessionId?: string;
             tmuxSessionName?: string;
             clientMessageId?: string;
@@ -158,6 +159,20 @@ export function registerInputHandlers(ctx: HandlerContext): Record<string, Messa
                 }
               : undefined,
           },
+          requestId,
+        });
+        return;
+      }
+
+      if (
+        inputPayload.expectedThreadId !== undefined &&
+        ctx.watcher.getConversationIdsForSession(sessionToUse).slice(-1)[0] !==
+          inputPayload.expectedThreadId
+      ) {
+        ctx.send(client.ws, {
+          type: 'input_sent',
+          success: false,
+          error: 'thread_changed',
           requestId,
         });
         return;

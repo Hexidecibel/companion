@@ -350,3 +350,15 @@ it('send_feedback: its digit is not pressed while a box is up', async () => {
   await handlers.send_feedback(client, { key: '1', sessionId: 's' }, 'f2');
   expect(sendKeypress).toHaveBeenCalledWith('1', 's');
 });
+
+it('refuses to deliver to a reused tmux session', async () => {
+  const { ctx, handlers, client, sent } = makeCtx();
+  Object.assign(ctx.watcher, { getConversationIdsForSession: () => ['old', 'new'] });
+  await handlers.send_input(
+    client,
+    { input: 'hello', tmuxSessionName: 'target', expectedThreadId: 'old' },
+    'r'
+  );
+  expect(sent[0].error).toBe('thread_changed');
+  expect(ctx.injector.sendInputDetailed).not.toHaveBeenCalled();
+});

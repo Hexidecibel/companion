@@ -22,6 +22,8 @@ export interface SessionThreadInfo {
 export interface ThreadCallerHint {
   /** The MCP server's own pid: the daemon walks its ancestors to a tmux pane. */
   pid?: number;
+  /** Current Codex rollout when supplied by the MCP host. */
+  threadId?: string;
   /** TMUX_PANE when the agent passes it to the MCP server. */
   tmuxPane?: string;
   /** Explicit tmux session name (COMPANION_THREAD_SESSION). */
@@ -34,7 +36,7 @@ export interface ThreadCallerInfo {
   /** tmux session name, or null when the caller is not a Companion session. */
   sessionName: string | null;
   threadId: string | null;
-  via: 'explicit' | 'pid' | 'pane' | 'none';
+  via: 'explicit' | 'pid' | 'pane' | 'thread' | 'none';
   cwd?: string;
   projectId?: string;
   profileId?: string;
