@@ -7,7 +7,7 @@ export function ApprovalDetails({ approval, title = true }: { approval: Approval
     <div className="approval-details" data-testid="approval-details">
       {title && approval.title && <div className="approval-details-title">{approval.title}</div>}
       {approval.detail && <div className="approval-details-text">{approval.detail}</div>}
-      {approval.command && <pre className="auto-confirm-command">{approval.command}</pre>}
+      {approval.command && <pre className="auto-confirm-command" data-copy-label="Copy command">{approval.command}</pre>}
       {approval.clipped && (
         <div className="approval-details-text">Not all of it is shown. Open the terminal to read the rest.</div>
       )}

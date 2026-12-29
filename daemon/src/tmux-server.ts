@@ -24,6 +24,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { SESSION_COLUMNS, SESSION_ROWS } from './constants';
 import { trySub } from './impact/sub';
 import { containerInfo } from './container';
 import {
@@ -216,7 +217,7 @@ async function defaultSessionExists(name: string): Promise<boolean> {
 }
 
 /**
- * `tmux new-session <args>` for session `name`; throws (like execFile) when the
+ * `tmux new-session <args>` for session `name`, SESSION_COLUMNS x SESSION_ROWS; throws (like execFile) when the
  * session could not be created.
  */
 export async function startTmuxSession(
@@ -227,7 +228,9 @@ export async function startTmuxSession(
   const env = deps.env || defaultTmuxServerEnv();
   const run = deps.run || defaultRun;
   const log = deps.log || ((l: string) => console.log(l));
-  const tmuxArgs = ['new-session', ...newSessionArgs];
+  // Before the caller's arguments: a shell command may come last.
+  const size = ['-x', String(SESSION_COLUMNS), '-y', String(SESSION_ROWS)];
+  const tmuxArgs = ['new-session', ...size, ...newSessionArgs];
   const running = scopeUsable(env) ? await (deps.serverRunning || tmuxServerRunning)() : true; // no scope possible: may or may not run
   if (running) {
     const scrub = deps.scrub || (deps.run ? null : (e: NodeJS.ProcessEnv) => scrubTmuxGlobalEnv(e));

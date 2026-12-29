@@ -90,6 +90,8 @@ function session(messages: ConversationMessage[] = []) {
       return { status: 0, stdout: '', stderr: '', timedOut: false };
     },
   });
+  // Not the real tmux: its sessions would take the place of this one.
+  jest.spyOn(SessionWatcher.prototype, 'refreshTmuxPaths').mockResolvedValue(undefined);
   const w = new SessionWatcher('/nonexistent', inj);
   const events: string[] = [];
   w.on('pane-choice', () => events.push('pane-choice'));

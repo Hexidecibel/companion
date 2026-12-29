@@ -1,5 +1,5 @@
 import { useMemo, useCallback, useState, Fragment } from 'react';
-import { TRAILING_PUNCT_RE, ensureProtocol, formatLinkDomain as formatLinkDomainShared } from '../utils/urls';
+import { NOT_FILE_LINE, TRAILING_PUNCT_RE, ensureProtocol, formatLinkDomain as formatLinkDomainShared } from '../utils/urls';
 import { copyToClipboard } from '../utils/clipboard';
 
 // Re-export shared formatLinkDomain
@@ -91,7 +91,7 @@ export function extractFilePaths(content: string): string[] {
 // Inline URL pattern — same as shared URL_PATTERN_SOURCE but with \]) added to the
 // negative character classes so URLs don't eat into markdown link syntax.
 // This is a CAPTURING group so it becomes match[7] in the combined regex.
-const INLINE_URL_RE_SRC = '(https?:\\/\\/[^\\s<>\\])]+|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}(?::\\d{1,5})?(?:\\/[^\\s<>\\])]*)?|localhost:\\d{1,5}(?:\\/[^\\s<>\\])]*)?|[\\w.-]+\\.\\w+:\\d{1,5}(?:\\/[^\\s<>\\])]*)?)'
+const INLINE_URL_RE_SRC = '(https?:\\/\\/[^\\s<>\\])]+|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}(?::\\d{1,5})?(?:\\/[^\\s<>\\])]*)?|localhost:\\d{1,5}(?:\\/[^\\s<>\\])]*)?|' + NOT_FILE_LINE + '[\\w.-]+\\.\\w+:\\d{1,5}(?:\\/[^\\s<>\\])]*)?)'
 
 // Pre-compiled regex for checking if a code span is a URL (anchored version of the URL pattern)
 const CODE_URL_RE = new RegExp('^(?:' + INLINE_URL_RE_SRC.slice(1, -1) + ')$');
@@ -304,6 +304,7 @@ function renderNodes(nodes: InlineNode[], keyPrefix: string, onFileClick?: (path
             <span
               key={key}
               className="md-file-link"
+              data-path={node.path}
               role="button"
               onClick={() => onFileClick(node.path)}
             >
@@ -513,9 +514,11 @@ function CodeBlock({ lang, lines, keyProp }: { lang: string; lines: string[]; ke
         <button
           className="md-code-copy-btn"
           onClick={() => {
-            copyToClipboard(code);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
+            void copyToClipboard(code).then((ok) => {
+              if (!ok) return;
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            });
           }}
         >
           {copied ? 'Copied!' : 'Copy'}

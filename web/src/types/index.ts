@@ -145,6 +145,13 @@ export interface AutoConfirmState {
   openTerminal?: boolean;
   /** An unreadable box that is not auto mode's: a question, or an ordinary approval. */
   source?: 'question' | 'approval';
+  /**
+   * With openTerminal, in get_highlights only: the plain text of the box as on screen.
+   * To read, never to answer from.
+   */
+  visibleText?: string;
+  /** The beginning of the box may not be in `visibleText`. */
+  topMayBeMissing?: boolean;
 }
 
 /** The live AskUserQuestion picker, for the chat card (get_highlights). */

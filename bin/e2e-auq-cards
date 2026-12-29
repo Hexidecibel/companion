@@ -1,0 +1,18 @@
+#!/bin/bash
+# e2e-auq-cards: the answered question card and the Next / Skip row of a live question, in the
+# real app with made-up data, at phone and at desktop size. Own Vite server on a free
+# port and a fake daemon: never touches a real one, writes no build.
+#
+# Usage: bin/e2e-auq-cards [dir for pictures]
+# Env: PLAYWRIGHT_CORE (path to playwright-core), CHROME (browser binary).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+command -v node >/dev/null || source "$HOME/.nvm/nvm.sh" >/dev/null
+if [ -z "${PLAYWRIGHT_CORE:-}" ]; then
+  for c in "$ROOT/web/node_modules/playwright-core" "$HOME"/local/src/*/node_modules/playwright-core; do
+    [ -d "$c" ] && { PLAYWRIGHT_CORE="$c"; break; }
+  done
+fi
+[ -n "${PLAYWRIGHT_CORE:-}" ] || { echo "playwright-core not found (set PLAYWRIGHT_CORE)" >&2; exit 2; }
+export PLAYWRIGHT_CORE NODE_ENV=development
+exec node "$ROOT/web/e2e/auq-cards.mjs" "$@"

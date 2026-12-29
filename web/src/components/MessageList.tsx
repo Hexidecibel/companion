@@ -4,6 +4,7 @@ import { MessageBubble } from './MessageBubble';
 import { EMPTY_EDIT_ROWS, hiddenEditRows } from './review/editRows';
 import { SkeletonMessageBubble } from './Skeleton';
 import scrollDebugger from '../utils/scrollDebugger';
+import { auqRecord, withoutInvalidQuestions } from '../utils/auqAnswers';
 import { layoutMessageTimes } from '../utils/messageTime';
 import { FOCUS_CLASS, FOCUS_HIGHLIGHT_MS, findPromptElement, hasSessionFocus, onSessionFocus, takeSessionFocus } from '../services/sessionFocus';
 
@@ -374,16 +375,17 @@ export const MessageList = memo(function MessageList({
   // fresh `hideTools` value yet) — toggling the filter forced a recompute and
   // the list "appeared". Memoizing at this level closes that timing gap.
   const { visibleMessages, editRows } = useMemo(() => {
-    if (!hideTools) return { visibleMessages: highlights, editRows: EMPTY_EDIT_ROWS };
+    const asked = withoutInvalidQuestions(highlights);
+    if (!hideTools) return { visibleMessages: asked, editRows: EMPTY_EDIT_ROWS };
     return {
-      visibleMessages: highlights.map((msg) => {
+      visibleMessages: asked.map((msg) => {
         if (!msg.toolCalls) return msg;
         return {
           ...msg,
-          toolCalls: msg.toolCalls.filter(t => t.status === 'pending' || t.name === 'ExitPlanMode' || t.blocked),
+          toolCalls: msg.toolCalls.filter(t => t.status === 'pending' || t.name === 'ExitPlanMode' || t.blocked || auqRecord(t)),
         };
       }),
-      editRows: hiddenEditRows(highlights),
+      editRows: hiddenEditRows(asked),
     };
   }, [highlights, hideTools]);
 

@@ -38,7 +38,7 @@
  * caller falls back to the generic parser (permission boxes and the like).
  */
 import type { ClaudeAuqState, TerminalChoicePrompt } from '../../types';
-import { parseAskBox } from './auq-ask-box';
+import { parseAskBox, unreadableAuq } from './auq-ask-box';
 import { displayWidth, stripAnsi } from './pane-text';
 
 export { displayWidth };
@@ -203,7 +203,7 @@ export function parseClaudeAuqBox(capture: string): ParsedAuqBox | null {
   const lines = rawLines.map((l) => stripAnsi(l).replace(/\s+$/, ''));
   let end = lines.length - 1;
   while (end >= 0 && lines[end] === '') end--;
-  if (end < 3) return null;
+  if (end < 1) return null;
 
   // Bottom anchor: the footer (it may wrap onto a second line) or the review
   // screen's Cancel row.
@@ -235,7 +235,13 @@ export function parseClaudeAuqBox(capture: string): ParsedAuqBox | null {
       break;
     }
   }
-  if (top < 0) return null;
+  if (top < 0) {
+    // Its top is out of the capture. What is left must not pass for a numbered menu.
+    const cut = review
+      ? REVIEW_ROW.test(lines[end - 1]) && /Submit answers$/.test(lines[end - 1])
+      : lines.slice(Math.max(0, bodyEnd - 4), bodyEnd).some((l) => CHAT_ROW.test(l));
+    return cut ? unreadableAuq('top_cut') : null;
+  }
   const width = displayWidth(lines[top - 1]);
   const unparsed: string[] = [];
 

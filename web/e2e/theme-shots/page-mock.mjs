@@ -22,6 +22,8 @@ export function installMock({ storage, replies, host, keep }) {
   Math.random = next;
   crypto.randomUUID = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(next() * 16).toString(16));
 
+  // For scripts that change an answer while the app runs.
+  window.__replies = replies;
   const unhandled = (window.__unhandled = new Set());
   const Native = window.WebSocket;
   class FakeSocket extends EventTarget {

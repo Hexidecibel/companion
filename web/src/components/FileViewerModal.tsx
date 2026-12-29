@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, memo } from 'react';
 import { connectionManager } from '../services/ConnectionManager';
+import { CopyArea } from './CopyArea';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { isTauriDesktop } from '../utils/platform';
 import hljs from 'highlight.js/lib/core';
@@ -373,7 +374,7 @@ export function FileViewerModal({ serverId, filePath, onClose }: FileViewerModal
           </div>
         </div>
 
-        <div className="file-viewer-body">
+        <CopyArea className="file-viewer-body" disabled={content === null} content={content ?? undefined} copyLabel="Copy whole file">
           {loading && (
             <div className="msg-list-empty">
               <div className="spinner" />
@@ -412,7 +413,7 @@ export function FileViewerModal({ serverId, filePath, onClose }: FileViewerModal
               Binary file ({fileData.size ? `${(fileData.size / 1024).toFixed(1)} KB` : 'unknown size'})
             </div>
           )}
-        </div>
+        </CopyArea>
       </div>
     </div>
   );

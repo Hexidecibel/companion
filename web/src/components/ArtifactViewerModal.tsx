@@ -1,4 +1,5 @@
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { CopyArea } from './CopyArea';
 import { copyToClipboard } from '../utils/clipboard';
 import { useBackLayer } from '../hooks/useBackLayer';
 
@@ -33,9 +34,9 @@ export function ArtifactViewerModal({ content, title, onClose, onFileClick }: Ar
             <button className="modal-close" onClick={onClose}>{'\u2715'}</button>
           </div>
         </div>
-        <div className="file-viewer-body">
+        <CopyArea className="file-viewer-body" content={content} links>
           <MarkdownRenderer content={content} onFileClick={onFileClick} />
-        </div>
+        </CopyArea>
       </div>
     </div>
   );

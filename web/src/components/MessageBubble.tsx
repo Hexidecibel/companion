@@ -1,21 +1,22 @@
-import { useState, useCallback, useRef, useMemo, memo } from 'react';
+import { useState, useCallback, useMemo, memo } from 'react';
 import { ConversationHighlight } from '../types';
 import { ToolCard } from './ToolCard';
 import { EditSummaryRow } from './review/EditSummaryRow';
 import { MarkdownRenderer, extractFilePaths } from './MarkdownRenderer';
-import { ContextMenu, ContextMenuEntry } from './ContextMenu';
+import { CopyArea } from './CopyArea';
 import { QuestionBlock, ChoiceData, normalizeOptions } from './QuestionBlock';
 import { ApprovalDetails } from './ApprovalDetails';
 import { LiveAuqCard, PendingAuqCard } from './LiveAuqCard';
+import { AnsweredQuestionCard } from './AnsweredQuestionCard';
 import { AutoConfirmCard } from './AutoConfirmCard';
 import { BlockedRow } from './BlockedRow';
 import { TrustPromptCard } from './TrustPromptCard';
 import { PromptGuard } from './PromptGuard';
 import { useFileExistence } from '../hooks/useFileExistence';
 import { isTouchDevice } from '../utils/platform';
-import { URL_RE, ensureProtocol, formatLinkDomain as formatLinkDomainShared, extractUrls, cleanUrl } from '../utils/urls';
+import { URL_RE, ensureProtocol, formatLinkDomain as formatLinkDomainShared, cleanUrl } from '../utils/urls';
 import { copyToClipboard } from '../utils/clipboard';
-import { openExternal } from '../utils/externalLinks';
+import { AUQ_TOOL, auqRecord, isQuestionText } from '../utils/auqAnswers';
 import { formatBubbleTime, formatFullTime, hasTimeBubble, isValidMessageTime } from '../utils/messageTime';
 
 export type { ChoiceData } from './QuestionBlock';
@@ -188,9 +189,9 @@ function CompactionMessage({ content }: { content: string }) {
           </span>
         </div>
         {expanded && (
-          <div className="compaction-summary">
+          <CopyArea className="compaction-summary" content={content} links>
             <MarkdownRenderer content={content} className="msg-markdown" />
-          </div>
+          </CopyArea>
         )}
       </div>
     </div>
@@ -206,9 +207,9 @@ function SkillCard({ skillName, content, onViewFile, existingFiles }: { skillNam
         <span className="skill-card-chevron">{expanded ? '\u25B4' : '\u25BE'}</span>
       </div>
       {expanded && (
-        <div className="skill-card-body" onClick={(e) => e.stopPropagation()}>
+        <CopyArea className="skill-card-body" content={content} links onClick={(e) => e.stopPropagation()}>
           <MarkdownRenderer content={content} onFileClick={onViewFile} existingFiles={existingFiles} />
-        </div>
+        </CopyArea>
       )}
     </div>
   );
@@ -225,8 +226,6 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
   const isUser = message.type === 'user';
   const isSystem = message.type === 'system';
   const [allExpanded, setAllExpanded] = useState<boolean | undefined>(undefined);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  const bubbleRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
   // Extract file paths from assistant messages for existence checking
@@ -237,160 +236,6 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
 
   const existingFiles = useFileExistence(serverId ?? undefined, filePaths);
 
-  const showContextMenu = !isSystem && !message.isPending;
-
-  // Long-press touch handling for mobile context menu
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const touchStartPos = useRef<{ x: number; y: number } | null>(null);
-  const didLongPress = useRef(false);
-  const touchContext = useRef<{
-    type: 'link' | 'image' | 'message';
-    href?: string;
-    imgSrc?: string;
-  }>({ type: 'message' });
-
-  const openMenu = useCallback((x: number, y: number) => {
-    setContextMenu({ x, y });
-    if (navigator.vibrate) navigator.vibrate(50);
-  }, []);
-
-  const handleContextMenu = useCallback((e: React.MouseEvent) => {
-    if (!showContextMenu) return;
-    e.preventDefault();
-
-    // Determine what was right-clicked
-    const target = e.target as HTMLElement;
-    const link = target.closest('a');
-    const img = target.closest('img');
-
-    if (link && link.href) {
-      touchContext.current = { type: 'link', href: cleanUrl(link.href).url };
-    } else if (img) {
-      touchContext.current = { type: 'image', imgSrc: img.src };
-    } else {
-      touchContext.current = { type: 'message' };
-    }
-
-    openMenu(e.clientX, e.clientY);
-  }, [showContextMenu, openMenu]);
-
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    if (!showContextMenu) return;
-    didLongPress.current = false;
-    const touch = e.touches[0];
-    touchStartPos.current = { x: touch.clientX, y: touch.clientY };
-
-    // Determine what was touched
-    const target = e.target as HTMLElement;
-    const link = target.closest('a');
-    const img = target.closest('img');
-
-    longPressTimer.current = setTimeout(() => {
-      didLongPress.current = true;
-
-      if (link && link.href) {
-        touchContext.current = { type: 'link', href: cleanUrl(link.href).url };
-      } else if (img) {
-        touchContext.current = { type: 'image', imgSrc: img.src };
-      } else {
-        touchContext.current = { type: 'message' };
-      }
-
-      // Open menu offset above finger so it's not covered
-      openMenu(touch.clientX, touch.clientY - 20);
-    }, 600);
-  }, [showContextMenu, openMenu]);
-
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!touchStartPos.current || !longPressTimer.current) return;
-    const touch = e.touches[0];
-    const dx = touch.clientX - touchStartPos.current.x;
-    const dy = touch.clientY - touchStartPos.current.y;
-    if (Math.sqrt(dx * dx + dy * dy) > 10) {
-      clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
-  }, []);
-
-  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
-    if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
-    if (didLongPress.current) {
-      e.preventDefault(); // Prevent click after long press
-      return;
-    }
-  }, []);
-
-  const contextMenuItems = useCallback((): ContextMenuEntry[] => {
-    const items: ContextMenuEntry[] = [];
-    const ctx = touchContext.current;
-
-    // Sent time (full date + how long ago), computed when the menu opens
-    if (hasTimeBubble(message)) {
-      items.push({ label: formatFullTime(message.timestamp, Date.now()), onClick: () => {}, disabled: true });
-      items.push(null);
-    }
-
-    // Context-specific items first
-    if (ctx.type === 'link' && ctx.href) {
-      items.push({
-        label: 'Open Link',
-        onClick: () => void openExternal(ctx.href!),
-      });
-      items.push({
-        label: 'Copy link',
-        onClick: () => copyToClipboard(ctx.href!),
-      });
-    }
-    if (ctx.type === 'image' && ctx.imgSrc) {
-      items.push({
-        label: 'Save image',
-        onClick: () => window.open(ctx.imgSrc, '_blank'),
-      });
-    }
-
-    // Add links found in message content
-    if (message.content) {
-      const messageUrls = extractUrls(message.content);
-      if (messageUrls.length > 0) {
-        if (items.length > 0) items.push(null);
-        for (const u of messageUrls.slice(0, 5)) {
-          items.push({
-            label: `Copy ${formatLinkDomain(u)}`,
-            onClick: () => copyToClipboard(u),
-          });
-        }
-      }
-    }
-
-    // Add divider if we have context-specific items
-    if (items.length > 0) {
-      items.push(null);
-    }
-
-    // Standard items
-    if (isUser) {
-      items.push({
-        label: 'Copy message',
-        onClick: () => copyToClipboard(message.content),
-      });
-    } else {
-      items.push({
-        label: 'Copy message',
-        onClick: () => copyToClipboard(message.content),
-      });
-    }
-    if (onToggleBookmark) {
-      items.push({
-        label: isBookmarked ? 'Remove bookmark' : 'Bookmark',
-        onClick: () => onToggleBookmark(message.id, message.content),
-      });
-    }
-    return items;
-  }, [message, isUser, isBookmarked, onToggleBookmark]);
-
   // Render compaction summaries as expandable dividers
   if (isSystem && message.isCompaction) {
     return <CompactionMessage content={message.content} />;
@@ -400,7 +245,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
   if (isSystem && message.isRecap) {
     return (
       <div className="msg-row msg-row-system" data-highlight-id={message.id}>
-        <div className="recap-card">
+        <CopyArea className="recap-card" content={message.content} links>
           <div className="recap-card-head">
             <span className="recap-card-label">Recap</span>
             {isValidMessageTime(message.timestamp) && (
@@ -408,7 +253,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
             )}
           </div>
           <div className="recap-card-text">{message.content}</div>
-        </div>
+        </CopyArea>
       </div>
     );
   }
@@ -418,10 +263,10 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
     const lc = message.localCommand;
     return (
       <div className="msg-row msg-row-system" data-highlight-id={message.id}>
-        <div className={`local-command-marker${lc.isError ? ' local-command-marker-error' : ''}`}>
+        <CopyArea className={`local-command-marker${lc.isError ? ' local-command-marker-error' : ''}`}>
           <span className="local-command-name">Ran {lc.name}{lc.args ? ` ${lc.args}` : ''}</span>
           {lc.output && <span className="local-command-output">{lc.output}</span>}
-        </div>
+        </CopyArea>
       </div>
     );
   }
@@ -432,7 +277,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
     const status = message.toolCalls?.[0]?.status || 'completed';
     return (
       <div className="msg-row msg-row-system" data-highlight-id={message.id}>
-        <div className={`system-notification system-notification-${status}`}>
+        <CopyArea className={`system-notification system-notification-${status}`} content={message.content} links>
           <span className={`system-notification-dot system-dot-${status}`} />
           <span className="system-notification-text">{message.content}</span>
           {outputFile && onViewFile && (
@@ -444,15 +289,20 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
               View Output
             </span>
           )}
-        </div>
+        </CopyArea>
       </div>
     );
   }
 
-  const toolCalls = !isUser ? message.toolCalls : undefined;
-  const hasMultipleTools = toolCalls && toolCalls.filter((t) => !t.blocked).length >= 2;
+  // A question on screen has its own card below, not a tool card as well.
+  const asking = message.isWaitingForChoice && (message.questions?.length ?? 0) > 0;
+  const toolCalls = !isUser
+    ? message.toolCalls?.filter((t) => !(asking && t.name === AUQ_TOOL && t.status === 'pending'))
+    : undefined;
+  const hasMultipleTools = toolCalls && toolCalls.filter((t) => !t.blocked && !auqRecord(t)).length >= 2;
+  const questionInCard = !isUser && (!message.isWaitingForChoice || !!onSelectChoice) && isQuestionText(message);
   const trimmedContent = message.content?.trim();
-  const hasContent = trimmedContent && trimmedContent.length > 0 && trimmedContent !== '(no content)';
+  const hasContent = !questionInCard && trimmedContent && trimmedContent.length > 0 && trimmedContent !== '(no content)';
   const isLargeContent = !isUser && hasContent && (message.content.split('\n').length > ARTIFACT_THRESHOLD);
 
   // Hide completely empty assistant messages that have no text, no tools, and no options
@@ -460,21 +310,27 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
     return null;
   }
 
+  const bookmarkItem = onToggleBookmark && [{
+    label: isBookmarked ? 'Remove bookmark' : 'Bookmark',
+    onClick: () => onToggleBookmark(message.id, message.content),
+  }];
+
   return (
     <div
-      className={`msg-row ${isUser ? 'msg-row-user' : 'msg-row-assistant'} ${isCurrentMatch ? 'msg-row-current-match' : ''}`}
+      className={`msg-row ${isUser ? 'msg-row-user' : 'msg-row-assistant'} ${questionInCard ? 'msg-row-question' : ''} ${isCurrentMatch ? 'msg-row-current-match' : ''}`}
       data-highlight-id={message.id}
     >
       {hasContent && message.skillName ? (
         <SkillCard skillName={message.skillName} content={message.content} onViewFile={onViewFile} existingFiles={filePaths.length > 0 ? existingFiles : undefined} />
       ) : hasContent && (
-        <div
-          ref={bubbleRef}
+        <CopyArea
           className={`msg-bubble ${isUser ? 'msg-bubble-user' : 'msg-bubble-assistant'} ${isUser && message.isPending ? 'msg-bubble-pending' : ''} ${isBookmarked ? 'msg-bubble-bookmarked' : ''}`}
-          onContextMenu={handleContextMenu}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
+          disabled={message.isPending}
+          content={message.content}
+          copyLabel="Copy message"
+          links
+          time={hasTimeBubble(message) ? message.timestamp : undefined}
+          extra={bookmarkItem}
         >
           {searchTerm ? (
             <pre className="msg-content">
@@ -505,7 +361,8 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
               className="msg-copy-btn"
               onClick={(e) => {
                 e.stopPropagation();
-                copyToClipboard(message.content).then(() => {
+                copyToClipboard(message.content).then((ok) => {
+                  if (!ok) return;
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 });
@@ -515,14 +372,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
               {copied ? 'Copied!' : '\u29C9'}
             </button>
           )}
-          {showContextMenu && contextMenu && (
-            <ContextMenu
-              items={contextMenuItems()}
-              position={contextMenu}
-              onClose={() => setContextMenu(null)}
-            />
-          )}
-        </div>
+        </CopyArea>
       )}
 
       {isLargeContent && onViewArtifact && (
@@ -547,7 +397,24 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
             </button>
           )}
           {toolCalls.map((tool) => {
-            if (tool.blocked) return <BlockedRow key={tool.id} tool={tool} />;
+            if (tool.blocked) return <CopyArea key={tool.id} className="copy-area-bare"><BlockedRow tool={tool} /></CopyArea>;
+            const record = auqRecord(tool);
+            if (record?.kind === 'invalid') return null;
+            if (record) {
+              // It stands for the message's text: its time and bookmark too.
+              const own = questionInCard;
+              return (
+                <AnsweredQuestionCard
+                  key={tool.id}
+                  record={record}
+                  time={own && hasTimeBubble(message) ? message.timestamp : undefined}
+                  extra={own ? bookmarkItem : undefined}
+                  bookmarked={own && isBookmarked}
+                >
+                  {own && showTime && hasTimeBubble(message) && <MessageTime ts={message.timestamp} visible />}
+                </AnsweredQuestionCard>
+              );
+            }
             if (tool.name === 'ExitPlanMode') {
               const planPath = extractPlanFilePath(message) || planFilePath;
               const inlinePlan = typeof tool.input?.plan === 'string' ? tool.input.plan : null;
@@ -586,7 +453,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
 
       {!isUser && editIds && editIds.length > 0 && <EditSummaryRow toolIds={editIds} />}
 
-      {message.isWaitingForChoice && (onSelectChoice || onSelectOption) && <PromptGuard slot="chat" signature={promptIdOf(message)} isNew={isNewRequest(message)}>{(() => {
+      {message.isWaitingForChoice && (onSelectChoice || onSelectOption) && <PromptGuard slot="chat" signature={promptIdOf(message)} isNew={isNewRequest(message)}><CopyArea className="copy-area-bare">{(() => {
         // Auto mode's own confirmation (may have no options: answered in the terminal).
         const auto = message.questions?.[0];
         if (auto?.autoConfirm && onSelectChoice) {
@@ -673,7 +540,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
             </div>
           </div>
         );
-      })()}</PromptGuard>}
+      })()}</CopyArea></PromptGuard>}
     </div>
   );
 });

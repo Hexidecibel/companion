@@ -4,9 +4,9 @@
  * Answered by the label of the row, with the signature of the box shown here:
  * the daemon sends no key once that box is gone. A box the daemon cannot read
  * (openTerminal) only says where to answer; that may also be a question or an
- * ordinary approval (source).
+ * ordinary approval (source), and shows the text on screen when it is known.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AutoConfirmState, Question } from '../types';
 import type { ChoiceData } from '../services/sendChoice';
 import { normalizeOptions } from './QuestionBlock';
@@ -40,13 +40,51 @@ export function AutoConfirmTime({ expiresAt }: { expiresAt?: number }) {
   );
 }
 
+const ON_SCREEN = {
+  auto: 'The confirmation, as on screen in the terminal:',
+  question: 'The question, as on screen in the terminal:',
+  approval: 'The request, as on screen in the terminal:',
+};
+export const TOP_MISSING_TEXT = 'The top may be cut off. The terminal shows all of it.';
+
+/** A box the app could not read, to read only: its rows are text, not answers. */
+function ScreenText({ text, label, topMissing }: { text: string; label: string; topMissing?: boolean }) {
+  const ref = useRef<HTMLPreElement>(null);
+  const atEnd = useRef(true);
+  // The end is what is being asked. Stay where the user scrolled to when the text changes.
+  useLayoutEffect(() => {
+    if (ref.current && atEnd.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [text]);
+  return (
+    <>
+      <div className="live-auq-hint">{label}</div>
+      {topMissing && <div className="auto-confirm-top" role="note">{TOP_MISSING_TEXT}</div>}
+      <pre
+        ref={ref}
+        className="auto-confirm-command auto-confirm-screen"
+        data-testid="screen-text"
+        data-copy-label="Copy text"
+        tabIndex={0}
+        aria-label={label}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+        }}
+      >
+        {text}
+      </pre>
+    </>
+  );
+}
+
 interface Props {
   question: Question & { autoConfirm: AutoConfirmState };
   onSelectChoice: (choice: ChoiceData) => Promise<boolean>;
 }
 
 export function AutoConfirmCard({ question, onSelectChoice }: Props) {
-  const { signature, command, expiresAt, openTerminal, source } = question.autoConfirm;
+  const { signature, command, expiresAt, openTerminal, source, visibleText, topMayBeMissing } = question.autoConfirm;
+  const screenText = openTerminal && visibleText?.trim() ? visibleText.replace(/^(?:[ \t]*\n)+|\s+$/g, '') : null;
   const options = normalizeOptions(question.options);
   const [busy, setBusy] = useState(false);
   useEffect(() => setBusy(false), [signature]);
@@ -72,7 +110,8 @@ export function AutoConfirmCard({ question, onSelectChoice }: Props) {
         <AutoConfirmTime expiresAt={expiresAt} />
       </div>
       <div className="live-auq-title">{question.question}</div>
-      {command && <pre className="auto-confirm-command">{command}</pre>}
+      {command && <pre className="auto-confirm-command" data-copy-label="Copy command">{command}</pre>}
+      {screenText && <ScreenText text={screenText} label={ON_SCREEN[source ?? 'auto']} topMissing={topMayBeMissing} />}
       {openTerminal ? (
         <div className="auto-confirm-terminal">{OPEN_TERMINAL_TEXT}</div>
       ) : (

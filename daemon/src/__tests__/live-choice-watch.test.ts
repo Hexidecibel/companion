@@ -18,7 +18,7 @@ const box = (over: Partial<TerminalChoicePrompt> = {}): TerminalChoicePrompt => 
 });
 
 function setup() {
-  let current: TerminalChoicePrompt | null = null;
+  let current: TerminalChoicePrompt | null | undefined = null;
   const capture = jest.fn(async () => 'pane');
   const emitUpdate = jest.fn();
   const onAppeared = jest.fn();
@@ -33,7 +33,7 @@ function setup() {
     capture,
     emitUpdate,
     onAppeared,
-    show: (b: TerminalChoicePrompt | null) => {
+    show: (b: TerminalChoicePrompt | null | undefined) => {
       current = b;
     },
   };
@@ -60,6 +60,20 @@ describe('LiveChoiceWatch', () => {
     // Unchanged box: no further updates while it stays.
     await advance(LIVE_INTERVAL_MS * 3);
     expect(t.emitUpdate).toHaveBeenCalledTimes(1);
+    t.w.stopAll();
+  });
+
+  it('a box that is being looked at again is no news, and does not end the one before it', async () => {
+    const t = setup();
+    t.show(box());
+    t.w.probe('s');
+    await advance(PROBE_SCHEDULE_MS[0]);
+    expect(t.emitUpdate).toHaveBeenCalledTimes(1);
+    t.show(undefined);
+    await advance(LIVE_INTERVAL_MS * 2);
+    expect(t.w.isWatching('s')).toBe(true);
+    expect(t.emitUpdate).toHaveBeenCalledTimes(1);
+    expect(t.onAppeared).toHaveBeenCalledTimes(1);
     t.w.stopAll();
   });
 

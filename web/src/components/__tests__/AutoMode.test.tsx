@@ -91,6 +91,44 @@ describe('confirmation card', () => {
   });
 });
 
+describe('a prompt that could not be read', () => {
+  const TEXT = '\n   row 28\n Do you want to proceed?\n \u276f 1. Yes\n   4. No\n \u2191 32 more lines\n';
+  const show = (auto: object) =>
+    render(<MessageBubble message={confirm({ command: undefined, openTerminal: true, ...auto }, [])} onSelectChoice={async () => true} />);
+
+  it.each([
+    ['approval', 'Approval', /^The request, as on screen/],
+    ['question', 'Question', /^The question, as on screen/],
+    [undefined, 'Auto mode', /^The confirmation, as on screen/],
+  ])('source %s: shows its text to read, with nothing to press', (source, chip, label) => {
+    show({ ...(source ? { source } : {}), visibleText: TEXT });
+    expect(screen.getByText(chip)).toBeTruthy();
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByTestId('screen-text').textContent).toBe('   row 28\n Do you want to proceed?\n \u276f 1. Yes\n   4. No\n \u2191 32 more lines');
+    expect(screen.getByText('Open terminal to answer')).toBeTruthy();
+    expect(screen.queryByText(/top may be cut off/)).toBeNull();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('says when the top may be missing', () => {
+    show({ source: 'approval', visibleText: TEXT, topMayBeMissing: true });
+    expect(screen.getByRole('note').textContent).toMatch(/top may be cut off/);
+  });
+
+  it.each([{}, { visibleText: ' \n ' }, { topMayBeMissing: true }])('no text: the card as before (%j)', (auto) => {
+    show({ source: 'approval', ...auto });
+    expect(screen.queryByTestId('screen-text')).toBeNull();
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByText('Open terminal to answer')).toBeTruthy();
+  });
+
+  it('a box that can be answered shows its rows, not the text', () => {
+    render(<MessageBubble message={confirm({ visibleText: TEXT })} onSelectChoice={async () => true} />);
+    expect(screen.queryByTestId('screen-text')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeTruthy();
+  });
+});
+
 describe('blocked row', () => {
   const tool = (id: string, over: Partial<ToolCall>): ToolCall => ({
     id,

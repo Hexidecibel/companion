@@ -360,15 +360,15 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
         const toolCard =
           !transcriptAuq && lastHl?.isWaitingForChoice && lastHl.options?.length ? lastHl : null;
         try {
-          const paneText = await ctx.injector.captureTmuxPane(
-            tmuxNameForPending,
-            BOX_CAPTURE_LINES,
-            { ansi: true }
-          );
+          let paneText = await ctx.injector.captureTmuxPane(tmuxNameForPending, BOX_CAPTURE_LINES, {
+            ansi: true,
+          });
           // The capture also tells whether the agent's trust prompt is up (status).
           if (paneText) {
             ctx.watcher.noteFooter?.(tmuxNameForPending, paneText);
             ctx.watcher.noteStartupPane?.(tmuxNameForPending, paneText);
+            // A prompt that could not be read is looked at again before it is shown.
+            paneText = (await ctx.watcher.settledPane?.(tmuxNameForPending)) ?? paneText;
           }
           const { terminal } = ctx.watcher.agentFor(tmuxNameForPending);
           const seenBox = terminal.detectActiveChoicePrompt(paneText);
@@ -432,7 +432,11 @@ export function registerSessionHandlers(ctx: HandlerContext): Record<string, Mes
             if (ordinary && terminal.requiresLiveChoiceBox) liveQuestion.allowOther = true;
             if (transcriptAuq) fillFromTranscript(liveQuestion, transcriptAuq.questions!);
             if (unreadable) {
-              liveQuestion.autoConfirm = openTerminalState(choice);
+              liveQuestion.autoConfirm = {
+                ...openTerminalState(choice),
+                // Only here, to read: not in the pending prompt that pushes and Herald use.
+                ...(await ctx.watcher.unreadableText?.(tmuxNameForPending, choice)),
+              };
             } else if (choice.auq) {
               liveQuestion.live = liveAuqState(choice, signature);
               ctx.watcher.followLiveChoice?.(tmuxNameForPending, choice);

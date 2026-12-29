@@ -87,6 +87,8 @@ import {
 import { bindToCall } from './agents/claude/approval-call';
 import { stripAnsi } from './prompt-guard';
 import { LiveChoiceWatch } from './live-choice-watch';
+import { UnreadableRecheck } from './unreadable-recheck';
+import { visibleBoxText, type VisibleBox } from './agents/claude/unreadable-box';
 import type { PendingPrompt, SummaryAttention } from './types';
 import {
   API_KEY_VARS,
@@ -380,6 +382,7 @@ export class SessionWatcher extends EventEmitter {
       // Same capture for the footer cache: the box and the mode must not disagree.
       this.bgWork?.noteCapture(session, pane);
       this.noteStartupPane(session, pane);
+      if (this.rechecks.held(session)) return undefined;
       const c = this.agentFor(session).terminal.detectActiveChoicePrompt(pane);
       return c && c.kind !== 'trust' && (c.options.length >= 2 || unreadableSource(c))
         ? this.identifyBox(session, c, pane)
@@ -395,6 +398,18 @@ export class SessionWatcher extends EventEmitter {
       this.emit('pane-choice', { sessionId: session });
     },
     isWorking: (session) => this.isSessionWorking(session),
+  });
+  /** Looks again at a prompt that cannot be read before it is shown or pushed. */
+  private rechecks = new UnreadableRecheck({
+    capture: async (session) =>
+      (await this.inputInjector?.captureTmuxPane(session, BOX_CAPTURE_LINES, { ansi: true })) ||
+      null,
+    detect: (session, pane) => this.agentFor(session).terminal.detectActiveChoicePrompt(pane),
+    size: async (session) => (await this.inputInjector?.captureScreen?.(session)) ?? null,
+    note: (session, pane) => {
+      this.bgWork?.noteCapture(session, pane);
+      this.noteStartupPane(session, pane);
+    },
   });
 
   constructor(codeHome: string, inputInjector?: InputInjector, opts: SessionWatcherOptions = {}) {
@@ -992,6 +1007,8 @@ export class SessionWatcher extends EventEmitter {
           if (!this.tmuxPathBySession.has(name)) m.delete(name);
         }
       }
+      for (const name of this.rechecks.sessions())
+        if (!this.tmuxPathBySession.has(name)) this.rechecks.forget(name);
       for (const [name, pid] of [...this.startupSettled]) {
         if (this.tmuxSessionIdentity.get(name)?.claudePid !== pid) this.startupSettled.delete(name);
       }
@@ -1449,6 +1466,8 @@ export class SessionWatcher extends EventEmitter {
   /** Remember (or forget) the live choice box of a session's latest capture. */
   private notePaneChoice(sessionId: string, seen: TerminalChoicePrompt | null, pane: string): void {
     let c = this.identifyBox(sessionId, seen, pane);
+    // What was known stays until the second look is done.
+    if (this.inputInjector && this.rechecks.hold(sessionId, c, pane)) return;
     const sig = boxSignature(c);
     if (!c || !sig) {
       this.paneChoices.delete(sessionId);
@@ -1478,6 +1497,31 @@ export class SessionWatcher extends EventEmitter {
     } else if (was?.sig !== sig) {
       this.emit('conversation-update', { sessionId });
     }
+  }
+
+  /**
+   * After noteStartupPane: when the box on that capture could not be read, waits for the
+   * second look and gives its capture. Null at once otherwise.
+   */
+  settledPane(sessionId: string): Promise<string | null> {
+    return this.rechecks.settledPane(sessionId);
+  }
+
+  /** A box that cannot be read is on screen and is being looked at again. */
+  isRechecking(sessionId: string): boolean {
+    return this.rechecks.held(sessionId) !== null;
+  }
+
+  /**
+   * The visible text of the unreadable box now on screen, for the chat's card only. Not
+   * part of the prompt: pushes, Herald and auto-approval never get it.
+   */
+  async unreadableText(sessionId: string, box: TerminalChoicePrompt): Promise<VisibleBox | null> {
+    const screen = await this.inputInjector?.captureScreen?.(sessionId);
+    if (!screen) return null;
+    const now = this.agentFor(sessionId).terminal.detectActiveChoicePrompt(screen.text);
+    const source = unreadableSource(box);
+    return source && unreadableSource(now) === source ? visibleBoxText(screen.text) : null;
   }
 
   /** Forget a session's cached choice box (it was just answered). */
@@ -1574,7 +1618,7 @@ export class SessionWatcher extends EventEmitter {
 
   /** What stays the same while a prompt is up, whatever its signature does. */
   private episodeOf(sessionId: string, prompt: PendingPrompt): string {
-    const box = this.onScreenChoiceFor(sessionId);
+    const box = this.knownChoiceFor(sessionId);
     return box?.appearance && boxSignature(box) === prompt.signature
       ? box.appearance.episode
       : prompt.signature;
@@ -1582,9 +1626,15 @@ export class SessionWatcher extends EventEmitter {
 
   /**
    * The choice box on screen per the last capture (trust prompt, else the
-   * fresh pane box), or null. send_choice resolves selectedLabels against it.
+   * fresh pane box), or null. send_choice resolves selectedLabels against it. A box
+   * that cannot be read counts from its first capture.
    */
   onScreenChoiceFor(sessionId: string): TerminalChoicePrompt | null {
+    return this.rechecks.held(sessionId) ?? this.knownChoiceFor(sessionId);
+  }
+
+  /** The box the clients know of. */
+  private knownChoiceFor(sessionId: string): TerminalChoicePrompt | null {
     const trust = this.startupPrompts.get(sessionId);
     if (trust) return trust.choice;
     const conv = this.resolveConversationForSession(sessionId)?.conv;
@@ -1799,6 +1849,7 @@ export class SessionWatcher extends EventEmitter {
     // Clear feedback poll timer
     this.stopFeedbackPolling();
     this.liveChoice.stopAll();
+    this.rechecks.clear();
     for (const rec of this.rolloutDirWatches.values()) rec.w.close();
     this.rolloutDirWatches.clear();
     for (const t of [...this.codexNudges.values(), ...this.startupRecheckTimers.values()])

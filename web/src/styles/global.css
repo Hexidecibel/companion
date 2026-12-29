@@ -4984,6 +4984,17 @@ html {
   overflow-wrap: anywhere;
 }
 
+.auto-confirm-screen {
+  max-height: min(240px, 35vh);
+  color: var(--text-secondary);
+  cursor: text;
+}
+
+.auto-confirm-top {
+  font-size: 12px;
+  color: var(--status-waiting);
+}
+
 .approval-details {
   display: flex;
   flex-direction: column;
@@ -5252,11 +5263,159 @@ html {
   font-size: 14px;
 }
 
+/* Always in reach: at the bottom of the conversation while the card is taller than it. */
 .live-auq-actions {
+  position: sticky;
+  /* Over the padding at the end of .msg-list-scroll: nothing shows below the row. */
+  bottom: -16px;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+  margin: 0 -12px -12px;
+  padding: 8px 12px 12px;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+@media (max-width: 480px) {
+  .live-auq-actions { bottom: -8px; }
+}
+
+.live-auq-actions .live-auq-error {
+  flex-basis: 100%;
+}
+
+/* What gets the focus is not left behind that row. */
+.live-auq-option,
+.live-auq-other-input {
+  scroll-margin-bottom: 76px;
+}
+
+/* Not on top of its buttons. */
+.msg-list:has(.live-auq-actions) .scroll-to-bottom-btn {
+  bottom: 76px;
+}
+
+/* An answered question (AnsweredQuestionCard) */
+.answered-auq {
+  max-width: min(640px, 100%);
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+
+/* It takes the place of the live card: no fade. */
+.msg-row-question {
+  animation: none;
+}
+
+.answered-auq-body,
+.answered-auq-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.answered-auq-body {
+  gap: 10px;
+}
+
+.answered-auq-header,
+.answered-auq-own-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.answered-auq-header {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.answered-auq-question {
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.answered-auq-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.answered-auq-option {
+  display: flex;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.answered-auq-option.chosen {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.answered-auq-mark {
+  flex-shrink: 0;
+  width: 16px;
+  color: var(--panel-accent-ink);
+}
+
+.answered-auq-label {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.answered-auq-own {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 8px;
+  border-left: 2px solid var(--panel-accent);
+}
+
+.answered-auq-own-text {
+  font-size: 14px;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.answered-auq-raw {
+  max-height: 240px;
+  overflow: auto;
+  font-size: 13px;
+}
+
+.answered-auq-none {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.answered-auq-more {
+  align-self: flex-start;
+  min-height: 32px;
+  margin: -4px 0;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  color: var(--panel-accent-ink);
+  cursor: pointer;
 }
 
 .live-auq-nav,
@@ -7605,6 +7764,10 @@ html {
   padding: 4px 0;
   min-width: 180px;
   max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   box-shadow: 0 8px 24px rgba(var(--shade-rgb), 0.4);
   animation: fadeIn 0.1s ease-out;
 }
@@ -7645,6 +7808,136 @@ html {
   height: 1px;
   background-color: var(--border-color);
   margin: 4px 0;
+}
+
+/* Chat text with our own long-press menu (CopyArea) */
+.copy-area {
+  -webkit-touch-callout: none;
+}
+
+/* Only there for its events: no box of its own */
+.copy-area-bare {
+  display: contents;
+}
+
+/* Inline code: a tap copies it */
+.copy-area .md-render :not(pre) > code:not(.md-file-link-code),
+.copy-area .blocked-row-action {
+  cursor: copy;
+}
+
+.copied-tip {
+  position: fixed;
+  z-index: 2100;
+  transform: translate(-50%, calc(-100% - 6px));
+  padding: 4px 10px;
+  background-color: var(--panel-bg);
+  border: 1px solid var(--panel-line-control);
+  border-radius: var(--radius-md);
+  color: var(--panel-text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(var(--shade-rgb), 0.3);
+}
+
+.copied-tip-below {
+  transform: translate(-50%, 6px);
+}
+
+/* "Select text": a message as plain text, for the system's own handles */
+.select-text-overlay {
+  z-index: 2000;
+}
+
+.select-text-sheet {
+  outline: none;
+  overflow: hidden;
+}
+
+.select-text-close {
+  min-width: 44px;
+  min-height: 44px;
+  margin: -8px -10px -8px 0;
+}
+
+.select-text-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px;
+}
+
+.select-text-content {
+  color: var(--panel-text);
+  font-size: 16px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.select-text-foot {
+  position: relative;
+  flex-shrink: 0;
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.select-text-hint {
+  margin-bottom: 8px;
+  color: var(--panel-text-2);
+  font-size: 12px;
+}
+
+.select-text-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.select-text-actions .confirm-dialog-btn {
+  min-height: 44px;
+}
+
+.select-text-failed {
+  display: block;
+  margin-top: 8px;
+  color: var(--status-error-text);
+  font-size: 13px;
+}
+
+/* For screen readers: the button shows it */
+.select-text-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 480px) {
+  .select-text-overlay {
+    align-items: flex-end;
+    padding-bottom: 0;
+  }
+
+  .select-text-sheet {
+    width: 100%;
+    max-height: 88dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+
+  .select-text-foot {
+    padding-bottom: calc(12px + var(--safe-bottom));
+  }
+
+  .select-text-actions .confirm-dialog-btn {
+    flex: 1;
+  }
 }
 
 /* ========================================

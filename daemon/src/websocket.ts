@@ -954,6 +954,8 @@ export class WebSocketHandler {
     if (pane) {
       this.backgroundWork.noteCapture(sessionId, pane);
       this.watcher.noteStartupPane?.(sessionId, pane);
+      // A prompt that could not be read is looked at again first.
+      return (await this.watcher.settledPane?.(sessionId)) ?? pane;
     }
     return pane;
   }
@@ -1766,7 +1768,8 @@ export class WebSocketHandler {
     if (!needsYou && !info?.lastText && !fallbackContent) return;
 
     if (needsYou && prompt?.kind === 'approval' && !paneApproval) {
-      const boxOnScreen = !!this.watcher.onScreenChoiceFor?.(sessionId);
+      const boxOnScreen =
+        !!this.watcher.onScreenChoiceFor?.(sessionId) && !this.watcher.isRechecking?.(sessionId);
       if (!boxOnScreen) {
         const footer = this.backgroundWork.footer(sessionId);
         const mode = footer?.mode ?? this.permissionMode?.stateFor(sessionId)?.mode;

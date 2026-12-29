@@ -13,6 +13,13 @@ export const POST_TEXT_INPUT_DELAY_MS = 150;
 export const POST_CHOICE_DELAY_MS = 50;
 export const DEFAULT_PANE_CAPTURE_LINES = 20;
 /**
+ * Window size of every tmux session the app creates. Tall, so that a prompt with a long
+ * command fits (tmux's own default is 80x24). A terminal that attaches resizes the
+ * window to its own size, and it keeps that size afterwards.
+ */
+export const SESSION_COLUMNS = 80;
+export const SESSION_ROWS = 60;
+/**
  * Lines above the visible pane read whenever a box may have to be answered. One
  * depth for all: a tall diff or plan must read the same (same signature) for the
  * card, the check of an answer and the keys.

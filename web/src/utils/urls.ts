@@ -9,14 +9,16 @@
  *
  * Does NOT match:
  *  - Bare domains without port (too many false positives)
- *  - File paths like src/foo.ts
+ *  - File paths like src/foo.ts, with or without a line number (foo.ts:42)
  */
 
 // Individual pattern components (no capturing groups inside)
 const PROTOCOL_URL = 'https?:\\/\\/[^\\s<>]+';
 const BARE_IP = '\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}(?::\\d{1,5})?(?:\\/[^\\s<>]*)?';
 const LOCALHOST_PORT = 'localhost:\\d{1,5}(?:\\/[^\\s<>]*)?';
-const HOST_PORT = '[\\w.-]+\\.\\w+:\\d{1,5}(?:\\/[^\\s<>]*)?';
+/** "foo.ts:42" is a line in a file, not a host and its port. */
+export const NOT_FILE_LINE = '(?![\\w.-]*\\.(?:tsx?|jsx?|[mc][jt]s|json|css|scss|html|vue|svelte|py|rs|go|rb|java|kt|swift|c|h|cc|cpp|hpp|cs|php|lua|sh|sql|md|ya?ml|toml|ini|conf|xml|txt|log):\\d)';
+const HOST_PORT = NOT_FILE_LINE + '[\\w.-]+\\.\\w+:\\d{1,5}(?:\\/[^\\s<>]*)?';
 
 // Combined pattern as a single string (for embedding in larger regexes)
 export const URL_PATTERN_SOURCE = `(?:${PROTOCOL_URL}|${BARE_IP}|${LOCALHOST_PORT}|${HOST_PORT})`;
@@ -92,10 +94,69 @@ export function extractUrls(text: string): string[] {
   const re = new RegExp(URL_PATTERN_SOURCE, 'g');
   let match: RegExpExecArray | null;
   while ((match = re.exec(text)) !== null) {
-    const { url } = cleanUrl(match[0]);
-    if (url.length > 0) {
-      urls.push(url);
+    // [https://a.test](https://a.test) is matched as one: take both halves.
+    for (const part of match[0].split('](')) {
+      const { url } = cleanUrl(part);
+      if (url.length > 0) {
+        urls.push(url);
+      }
     }
   }
   return urls;
+}
+
+/** Same link, however it was written (protocol left out, slash after the host). */
+function urlKey(url: string): string {
+  try {
+    return new URL(ensureProtocol(url)).href;
+  } catch {
+    return url;
+  }
+}
+
+/** Each link once, in order, without the ones in `except`. */
+export function uniqueUrls(urls: string[], except: string[] = []): string[] {
+  const seen = new Set(except.map(urlKey));
+  return urls.filter((u) => {
+    const key = urlKey(u);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Cut the middle out of a long text: links differ mostly at the end. */
+function cutMiddle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const tail = Math.floor((max - 1) / 2);
+  return `${text.slice(0, max - 1 - tail)}\u2026${text.slice(-tail)}`;
+}
+
+/** Short labels that tell the given links apart: the site and enough of the path. */
+export function linkLabels(urls: string[], max = 38): string[] {
+  const bare = urls.map((u) => u.replace(/^https?:\/\/(?:www\.)?/, '').replace(/^([^/]+)\/$/, '$1'));
+  const labels = bare.map((b) => cutMiddle(b, max));
+  const used = new Set<string>();
+  return labels.map((label, i) => {
+    const twins = bare.filter((b, j) => j !== i && labels[j] === label && b !== bare[i]);
+    let out = label;
+    if (twins.length > 0) {
+      // Same start and end: show the part where they differ.
+      let from = bare[i].length;
+      for (const t of twins) {
+        let k = 0;
+        while (k < t.length && t[k] === bare[i][k]) k++;
+        from = Math.min(from, k);
+      }
+      const host = cutMiddle(bare[i].split('/')[0], Math.floor(max / 2));
+      const room = max - host.length - 3;
+      const start = Math.max(0, from - 4);
+      out = `${host}/\u2026${bare[i].slice(start, start + room)}\u2026`;
+    }
+    // Same site and path, only http and https differ (or nothing readable does).
+    if (used.has(out)) out = cutMiddle(urls[i], max);
+    for (let n = 2; used.has(out); n++) out = `${label} (${n})`;
+    used.add(out);
+    return out;
+  });
 }

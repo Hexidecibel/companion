@@ -818,7 +818,7 @@ Local release pipeline: bin/release builds all platforms on hexi + Mac mini, off
 - Windows still comes from a `release.yml` `windows_only` workflow_dispatch run (`--windows-run <id>`) until the cargo-xwin cross build is tested on a real PC
 - `release.yml` calls the same stage scripts (`bin/release.d/`) and stays as the manual fallback; iOS CFBundleVersion is now the commit count
 
-## Themes 2 (2026-12-24, not released yet)
+## Themes 2 (released in 1.0.703, 2026-12-25)
 Themes as data, on top of the six classic ones, which look exactly as before. See `docs/themes.md`.
 
 - **Gallery** (Settings > Theme > All themes): tap a theme to try it on the whole app; only Keep saves it, Back or a reload brings the old one back
@@ -827,3 +827,11 @@ Themes as data, on top of the six classic ones, which look exactly as before. Se
 - **Endless**: new themes for as long as you scroll, with filters, shuffle and "more like this"; "New look every day" (off by default) never changes anything while a question is open
 - **Make a theme** from a description (Herald's AI provider, 20 an hour, within Herald's budget) or a pasted code; Darker, Calmer, Wilder and codes to share work offline
 - Text stays readable, and Yes, Always and No look different, in every theme, tested over thousands of random ones
+
+## Smart copy, answered questions, unreadable prompts (2026-12-29, not released yet)
+- **Tap inline code** in a message to copy all of it; "Copied" shows only when the copy worked. File links and URLs in code still open on tap
+- **Long-press or right-click** offers the whole link, email, code, path or word under the finger; in a code block also the line and the block. The list of other links shows their paths and has no duplicates
+- **Select text** opens a frozen copy of the message with the pressed item already selected; desktop right-click has "Copy selection". Works in messages, search results, tool cards, question text and the file viewers, never on answer buttons. Browser check: `bin/e2e-smart-copy`
+- **Answered questions stay in the chat** with the chosen options, typed text or "Dismissed", also in old chats and with tool cards hidden; an answer that cannot be matched is shown as recorded, with nothing ticked. Invalid calls are hidden. Browser check: `bin/e2e-auq-cards`
+- **Next stays visible** on phones, and an empty multi-select in a multi-question box can be skipped
+- **Prompts Companion cannot read**: new sessions open 80x60, the screen is read a second time first, the reason is logged (never the text), and the chat shows the prompt's visible text. These are still answered in the terminal only. See `docs/permission-modes.md`

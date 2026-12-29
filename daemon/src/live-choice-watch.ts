@@ -26,8 +26,12 @@ import type { TerminalChoicePrompt } from './types';
 export interface LiveChoiceWatchDeps {
   /** ANSI capture of the pane, or null when it cannot be read. */
   capture(session: string): Promise<string | null>;
-  /** Feed the capture to the watcher's caches; returns the box on it (or null). */
-  note(session: string, pane: string): TerminalChoicePrompt | null;
+  /**
+   * Feed the capture to the watcher's caches; returns the box on it (or null).
+   * Undefined: a box is there but is being looked at again (unreadable-recheck.ts),
+   * which counts like a capture that failed.
+   */
+  note(session: string, pane: string): TerminalChoicePrompt | null | undefined;
   /** Tell clients to refetch the session (conversation-update). */
   emitUpdate(session: string): void;
   /**
@@ -208,7 +212,11 @@ export class LiveChoiceWatch {
     try {
       const pane = await this.deps.capture(session);
       if (pane === null) readable = false;
-      else box = this.deps.note(session, pane);
+      else {
+        const seen = this.deps.note(session, pane);
+        if (seen === undefined) readable = false;
+        else box = seen;
+      }
     } catch {
       readable = false;
     } finally {

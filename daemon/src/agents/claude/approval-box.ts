@@ -86,6 +86,8 @@ export const OPEN_FIELD_QUESTION =
   'Claude Code asks for your approval and a text field is open in its box. Finish it in the terminal.';
 
 export function unreadableApproval(
+  /** Short code for the log. */
+  unreadableReason: string,
   seen = '',
   textField?: TerminalChoicePrompt['textField']
 ): TerminalChoicePrompt {
@@ -94,6 +96,7 @@ export function unreadableApproval(
     options: [],
     approval: { unreadable: true },
     identity: fnv1a(seen),
+    unreadableReason,
     ...(textField ? { textField } : {}),
   };
 }
@@ -168,25 +171,27 @@ function parsePlanBox(
   if (lines[border + 1]?.trim() !== PLAN_TITLE) return null;
   const width = lines[border].length;
   const seen = lines.slice(border + 1, end + 1);
-  const bad = () => unreadableApproval(seen.join('\n'));
+  const bad = (why: string, field?: 'plan') => unreadableApproval(why, seen.join('\n'), field);
   const own = (re: RegExp) => (l: string, i: number) =>
     i > border && l.length === width - 2 && re.test(l) ? [i] : [];
   const rule = lines.flatMap(own(PLAN_RULE_RE)).pop();
   const top = lines.flatMap(own(PLAN_DASHED_RE))[0];
-  if (rule === undefined || top === undefined || top > rule) return bad();
+  if (rule === undefined || top === undefined || top > rule) return bad('plan_rules');
 
   let first = end;
   while (first > rule && !/^ {3}[❯ ] 1\. \S/.test(lines[first])) first--;
-  if (first === rule) return bad();
+  if (first === rule) return bad('plan_rows');
   const question = unwrap(lines.slice(rule + 1, first), 3, width);
   const rows = readRows(lines, first, end, 3, width);
   const rest = lines.slice(rows.next, end + 1).filter(Boolean);
   if (rest.length > HINT_MAX_LINES || rest.some((l) => TOOLBAR_RE.test(l))) return null;
-  if (!PLAN_ASKS_RE.test(question) || !HINT_END_RE.test(rest.join(' ')) || !rows.ok) return bad();
+  if (!PLAN_ASKS_RE.test(question)) return bad('plan_question');
+  if (!HINT_END_RE.test(rest.join(' '))) return bad('hint');
+  if (!rows.ok) return bad('plan_rows');
   const field = rows.field ? rows.labels.length - 1 : -1;
-  if (field >= 0 && rows.cursor === field) return unreadableApproval(seen.join('\n'), 'plan');
+  if (field >= 0 && rows.cursor === field) return bad('plan_field', 'plan');
   const labels = field >= 0 ? rows.labels.slice(0, field) : rows.labels;
-  if (labels.length < 2) return bad();
+  if (labels.length < 2) return bad('plan_rows');
 
   // A plan longer than the box has an arrow at its right edge.
   let bottom = rule - 1;
@@ -262,7 +267,7 @@ export function parseApprovalBox(capture: string): TerminalChoicePrompt | null {
         .join(' ')
     );
     return hint && own.some((l) => ASKS_LINE_RE.test(l))
-      ? unreadableApproval(lines[border + 1])
+      ? unreadableApproval('no_rows', lines[border + 1])
       : null;
   }
 
@@ -286,18 +291,20 @@ export function parseApprovalBox(capture: string): TerminalChoicePrompt | null {
   const title = titleLine.replace(POSITION_RE, '').replace(TITLE_HINT_RE, '').trim();
   const rules = lines.flatMap((l, k) => (k > border && DASHED_RE.test(l) ? [k] : []));
   const same = rules.every((k) => lines[k].length === width);
-  const bad = (field?: 'amend') =>
-    unreadableApproval([title, ...lines.slice(from, end + 1), question].join('\n'), field);
-  if (!rows.ok || rows.labels.length < 2 || rows.field || !same || more.length > 1) return bad();
+  const bad = (why: string, field?: 'amend') =>
+    unreadableApproval(why, [title, ...lines.slice(from, end + 1), question].join('\n'), field);
+  if (!rows.ok || rows.labels.length < 2 || rows.field) return bad('rows');
+  if (!same) return bad('rule_width');
+  if (more.length > 1) return bad('more_lines');
   // With "tab" pressed the row under the cursor is a text field: a digit goes into it.
   const hint = rest.join(' ');
-  if (!HINT_END_RE.test(hint)) return bad();
+  if (!HINT_END_RE.test(hint)) return bad('hint');
   // It says so for no other row either: one of those is fine as long as it is no field
   // itself, and the first and last are still what they were.
   if (!HINT_ROWS_RE.test(hint)) {
     const [yes, no] = [rows.labels[0], rows.labels[rows.labels.length - 1]];
     const plainRow = PLAIN_ROW_RE.test(rows.labels[rows.cursor]);
-    if (yes !== 'Yes' || no !== 'No' || !plainRow) return bad('amend');
+    if (yes !== 'Yes' || no !== 'No' || !plainRow) return bad('field_open', 'amend');
   }
 
   const below = lines.slice(from, qTop);
@@ -315,12 +322,13 @@ export function parseApprovalBox(capture: string): TerminalChoicePrompt | null {
 
   if (hidden) {
     // Its title and top rule are above the pane. A border on screen is not this box's.
-    if (border >= 0 || rules.length < 1 || rules.length > 2) return bad();
+    if (border >= 0) return bad('cut_under_border');
+    if (rules.length < 1 || rules.length > 2) return bad('cut_rules');
     const at = rules.length === 2 ? rules[0] + 1 : 0;
     const body = styled.slice(at, dash);
     const kind = kindBelow(question, rows.labels, body, below);
     const command = boxText(body, undefined, 1);
-    if (!kind || !command) return bad();
+    if (!kind || !command) return bad(kind ? 'cut_no_command' : 'cut_kind');
     // The first line may have lost its indentation to a trim.
     const seen = lines.slice(0, qTop);
     const top = seen.findIndex(Boolean);
@@ -331,13 +339,14 @@ export function parseApprovalBox(capture: string): TerminalChoicePrompt | null {
     ]);
   }
 
-  if (!title || rules.length === 1 || rules.length > 2) return bad();
+  if (!title) return bad(border < 0 ? 'top_cut' : 'title');
+  if (rules.length === 1 || rules.length > 2) return bad('rules');
   const detail = rules.length ? boxText(styled.slice(border + 2, rules[0]), undefined, 1) : '';
   const command = rules.length
     ? boxText(styled.slice(rules[0] + 1, dash), undefined, 1)
     : boxText(styled.slice(border + 2, qTop), undefined, 3);
   // Between its rules something is always shown: without it, this was not read right.
-  if (rules.length && !command) return bad();
+  if (rules.length && !command) return bad('no_command');
   return result({ title, ...(detail ? { detail } : {}), ...(command ? { command } : {}) }, [
     title,
     ...lines.slice(border + 2, qTop),

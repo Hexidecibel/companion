@@ -81,15 +81,16 @@ interface ConfirmParts {
   labels: string[];
 }
 
-/** The box, only when every line of it is where it belongs. */
-function readConfirm(lines: string[], capture: string): ConfirmParts | null {
+/** The box, only when every line of it is where it belongs; else a short code: what was not. */
+function readConfirm(lines: string[], capture: string): ConfirmParts | string {
   const rules = lines.flatMap((l, i) => (DASHED_RE.test(l) ? [i] : []));
   const border = lastOf(lines, BORDER_RE);
-  if (rules.length !== 2 || border < 0 || border > rules[0]) return null;
+  if (border < 0) return 'top_cut';
+  if (rules.length !== 2 || border > rules[0]) return 'rules';
   const width = lines[border].trimEnd().length;
-  if (rules.some((i) => lines[i].trimEnd().length !== width)) return null;
+  if (rules.some((i) => lines[i].trimEnd().length !== width)) return 'rule_width';
   const title = lines[border + 1].trim();
-  if (!title) return null;
+  if (!title) return 'title';
 
   let i = rules[1] + 1;
   const blanks = () => {
@@ -114,12 +115,12 @@ function readConfirm(lines: string[], capture: string): ConfirmParts | null {
         .map((l) => l.replace(GLYPHS_RE, '').trim())
         .join(' ')
     );
-    if (!m) return null;
+    if (!m) return 'countdown';
     countdown = m[1] !== undefined ? { secondsLeft: Number(m[1]) * 60 + Number(m[2]) } : {};
   }
-  if (!CONFIRM_RE.test(why) && !(why && countdown)) return null;
+  if (!CONFIRM_RE.test(why) && !(why && countdown)) return 'reason';
   blanks();
-  if (!ASKS_RE.test(lines[i++] ?? '')) return null;
+  if (!ASKS_RE.test(lines[i++] ?? '')) return 'question';
 
   const labels: string[] = [];
   let cursors = 0;
@@ -127,22 +128,22 @@ function readConfirm(lines: string[], capture: string): ConfirmParts | null {
     const m = OPTION_RE.exec(l);
     if (m) {
       // The digit is the key: rows count 1..n.
-      if (Number(m[2]) !== labels.length + 1) return null;
+      if (Number(m[2]) !== labels.length + 1) return 'rows';
       if (m[1] === '❯') cursors++;
       labels.push(m[3].trim());
     } else if (labels.length > 0 && ROW_WRAP_RE.test(l)) {
       labels[labels.length - 1] += ` ${l.trim()}`;
-    } else return null;
+    } else return 'rows';
   }
   const no = labels.filter((l) => /^No\b/.test(l)).length;
   const yes = labels.filter((l) => /^Yes\b/.test(l)).length;
-  if (cursors !== 1 || no !== 1 || yes < 1 || yes + no !== labels.length) return null;
-  if (new Set(labels).size !== labels.length) return null;
+  if (cursors !== 1 || no !== 1 || yes < 1 || yes + no !== labels.length) return 'rows';
+  if (new Set(labels).size !== labels.length) return 'rows';
 
   blanks();
   const hint = take((l) => !!l.trim());
   blanks();
-  if (i < lines.length || !HINT_END_RE.test(hint.map((l) => l.trim()).join(' '))) return null;
+  if (i < lines.length || !HINT_END_RE.test(hint.map((l) => l.trim()).join(' '))) return 'hint';
 
   const command = boxText(styledLines(capture).slice(rules[0] + 1, rules[1]));
   return { title, command, why, labels, ...(countdown ? { countdown } : {}) };
@@ -172,8 +173,13 @@ export function parseAutoModeBox(capture: string): TerminalChoicePrompt | null {
 
   if (!says(CONFIRM_RE) && !says(COUNTDOWN_RE)) return null;
   const box = readConfirm(lines, capture);
-  if (!box)
-    return { question: UNREADABLE_BOX_QUESTION, options: [], autoMode: { kind: 'unknown' } };
+  if (typeof box === 'string')
+    return {
+      question: UNREADABLE_BOX_QUESTION,
+      options: [],
+      autoMode: { kind: 'unknown' },
+      unreadableReason: box,
+    };
   return {
     question: box.why,
     header: box.title,

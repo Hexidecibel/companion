@@ -14,7 +14,8 @@ import { connectionManager } from '../services/ConnectionManager';
 import type { ChoiceData } from '../services/sendChoice';
 import { useAnswerChoice } from '../hooks/useAnswerChoice';
 import { RunAnywayBanner } from './RunAnywayBanner';
-import { isMobileViewport, mayGrabFocus } from '../utils/platform';
+import { isMobileViewport, isTouchDevice, mayGrabFocus } from '../utils/platform';
+import { tapCopyTarget } from './CopyArea';
 import { focusTrapActive } from '../utils/focusTrap';
 import { horizontalSwipe, type SwipePoint } from '../utils/headerSwipe';
 import { useSessionBell, isBellArmed } from '../hooks/useSessionBell';
@@ -22,6 +23,7 @@ import { useSkills } from '../hooks/useSkills';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { WaitingIndicator } from './WaitingIndicator';
 import { TaskList } from './TaskList';
+import { withoutInvalidQuestions } from '../utils/auqAnswers';
 import { MessageList } from './MessageList';
 import { InputBar, InputBarHandle, type TerminalSendResult } from './InputBar';
 import { DispatchPanel } from './DispatchPanel';
@@ -258,9 +260,10 @@ export function SessionView({
   const searchMatches = useMemo(() => {
     if (!searchTerm) return [];
     const lower = searchTerm.toLowerCase();
-    return highlights
+    const shown = withoutInvalidQuestions(highlights);
+    return shown
       .map((h, i) => ({ id: h.id, index: i }))
-      .filter(({ index }) => highlights[index].content?.toLowerCase().includes(lower));
+      .filter(({ index }) => shown[index].content?.toLowerCase().includes(lower));
   }, [highlights, searchTerm]);
 
   // Detect plan file from conversation (Claude-generated plans)
@@ -346,8 +349,11 @@ export function SessionView({
     // Track mouse-down state to avoid stealing focus during click-drag selection
     let mouseDown = false;
     const onMouseDown = () => { mouseDown = true; };
-    const onMouseUp = () => {
+    const onMouseUp = (e: MouseEvent) => {
       mouseDown = false;
+      // A tap on inline code copies it: no keyboard for that on a tablet. With a
+      // mouse the box keeps the focus it had, ready for the paste.
+      if (isTouchDevice() && e.target instanceof Element && tapCopyTarget(e.target)) return;
       // After mouseup, refocus if no text was selected and focus isn't on an interactive element
       requestAnimationFrame(() => {
         // The review drawer owns the keyboard while open.

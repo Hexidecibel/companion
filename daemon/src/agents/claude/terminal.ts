@@ -102,7 +102,7 @@ export function detectActiveChoicePrompt(paneOutput: string): TerminalChoiceProm
   const generic = parserDetectActiveChoicePrompt(paneOutput);
   if (!generic) return null;
   // Asks for permission, but the box around it was not recognized.
-  if (isApprovalWording(generic.question)) return unreadableApproval(generic.question);
+  if (isApprovalWording(generic.question)) return unreadableApproval('no_box', generic.question);
   const identity = dialogIdentity(paneOutput);
   return identity ? { ...generic, identity } : generic;
 }

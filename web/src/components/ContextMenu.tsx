@@ -29,10 +29,10 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
 
     const rect = el.getBoundingClientRect();
     if (rect.right > window.innerWidth) {
-      el.style.left = `${window.innerWidth - rect.width - 8}px`;
+      el.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
     }
     if (rect.bottom > window.innerHeight) {
-      el.style.top = `${window.innerHeight - rect.height - 8}px`;
+      el.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`;
     }
   }, [position]);
 
@@ -52,18 +52,30 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose();
     };
 
+    // The finger that opened the menu with a long press is still down and never
+    // quite still: only a real move with it is a scroll.
+    let from: { x: number; y: number } | null = null;
+    const handleTouchMove = (e: TouchEvent) => {
+      const t = e.touches?.[0];
+      if (t) {
+        from ??= { x: t.clientX, y: t.clientY };
+        if (Math.hypot(t.clientX - from.x, t.clientY - from.y) < 10) return;
+      }
+      handleUserScroll(e);
+    };
+
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('touchstart', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     document.addEventListener('wheel', handleUserScroll, { passive: true });
-    document.addEventListener('touchmove', handleUserScroll, { passive: true });
+    document.addEventListener('touchmove', handleTouchMove, { passive: true });
 
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('touchstart', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('wheel', handleUserScroll);
-      document.removeEventListener('touchmove', handleUserScroll);
+      document.removeEventListener('touchmove', handleTouchMove);
     };
   }, [onClose]);
 
@@ -79,7 +91,7 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
         }
         return (
           <button
-            key={item.label}
+            key={i}
             className={`context-menu-item ${item.danger ? 'danger' : ''} ${item.disabled ? 'disabled' : ''}`}
             onClick={() => {
               if (!item.disabled) {

@@ -41,15 +41,21 @@ const CHECKBOX = /^\[([ ✔])\] (.*)$/;
 const SUBMIT_ROW = /^ {2}([❯ ]) {4}(Submit|Next)$/;
 const PLACEHOLDER = 'Type something else';
 const NOT_ANSWERED = 'Not answered';
+/** A row, also one next to a scroll arrow. */
+const CUT_ROW = /^ {2}[❯↑↓ ] \d{1,2}\. \S/;
+/** Hints that only a question or its review has: a permission box says "confirm" or "amend". */
+const QUESTION_HINT = /\benter to (?:select|submit)\b|\bctrl\+g to edit in\b/;
 /** The lines a wrapped footer takes on a narrow terminal. */
 const FOOTER_MAX_LINES = 5;
 
-function unreadable(): ParsedAuqBox {
+/** `why`: short code for the log. */
+export function unreadableAuq(why: string): ParsedAuqBox {
   return {
     question: 'Claude is asking something this app cannot read. Answer it in the terminal.',
     options: [],
     multiSelect: false,
     auq: { screen: 'question', layout: 'ask', unreadable: true },
+    unreadableReason: why,
   };
 }
 
@@ -148,28 +154,35 @@ export function parseAskBox(capture: string): ParsedAuqBox | null {
   while (top >= 0 && !DIVIDER.test(lines[top].text)) top--;
   const title = titleLine(lines, top);
   if (top < 0 || !TITLE.test(lines[title]?.text ?? '')) {
-    // The top of a tall box may be out of the capture: known by its free-text
-    // row or its checkbox hint.
+    // The top of a tall box may be out of the capture: known by its rows together with
+    // its key hints. A typed answer takes the place of "Type something else", and a
+    // review has no such row, so neither may be needed to tell.
     const tail = lines.slice(Math.max(top + 1, 0), end + 1).map((l) => l.text);
     const footerLike = /\besc to\s+cancel$/.test(tail.slice(-3).join(' '));
-    const own = tail.some(
-      (t) =>
-        /^ {2}[❯↑↓ ] \d{1,2}\. (?:\[[ ✔]\] )?Type something else$/.test(t) ||
-        /^ {2}.*\bspace to toggle\b/.test(t)
-    );
-    return footerLike && own ? unreadable() : null;
+    const row = tail.some((t) => CUT_ROW.test(t));
+    const own =
+      tail.some(
+        (t) =>
+          /^ {2}[❯↑↓ ] \d{1,2}\. (?:\[[ ✔]\] )?Type something else$/.test(t) ||
+          /^ {2}[❯↑↓ ] \d{1,2}\. \[[ ✔]\] /.test(t) ||
+          /^ {2}.*\bspace to toggle\b/.test(t)
+      ) ||
+      (row && QUESTION_HINT.test(footer));
+    return footerLike && own ? unreadableAuq('top_cut') : null;
   }
-  if (!FOOTER.test(footer)) return unreadable();
-  return readBox(lines, top, title, footTop, footer) ?? unreadable();
+  if (!FOOTER.test(footer)) return unreadableAuq('hint');
+  const box = readBox(lines, top, title, footTop, footer);
+  return typeof box === 'string' ? unreadableAuq(box) : box;
 }
 
+/** The box, or a short code: what of it is not where the layout puts it. */
 function readBox(
   lines: StyledLine[],
   top: number,
   title: number,
   footTop: number,
   footer: string
-): ParsedAuqBox | null {
+): ParsedAuqBox | string {
   const width = displayWidth(lines[top].text);
   const edge = width - 2;
   const ansi = lines.slice(top).some((l) => l.cells.some((c) => c.fg !== 'default' || c.hl));
@@ -186,7 +199,7 @@ function readBox(
       .join(' ');
   } else {
     const bar = parseTabs(head);
-    if (!bar) return null;
+    if (!bar) return 'tabs';
     tabs = bar.tabs;
     active = bar.active;
   }
@@ -198,7 +211,7 @@ function readBox(
   // The rows: from the last "1." on. A question may quote a list, options cannot.
   let first = body.length - 1;
   while (first >= 0 && ROW.exec(body[first].text)?.[2] !== '1') first--;
-  if (first < 1) return null;
+  if (first < 1) return 'rows';
 
   const rows: Row[] = [];
   let submit: { cursor: boolean; kind: 'Submit' | 'Next' } | null = null;
@@ -206,10 +219,10 @@ function readBox(
   const multi = boxes.every((l) => CHECKBOX.test(ROW.exec(l.text)![3]));
   const indent = multi ? 11 : 7;
   for (const line of body.slice(first)) {
-    if (submit) return null; // nothing comes after Submit / Next
+    if (submit) return 'submit_row'; // nothing comes after Submit / Next
     const m = ROW.exec(line.text);
     if (m) {
-      if (Number(m[2]) !== rows.length + 1) return null;
+      if (Number(m[2]) !== rows.length + 1) return 'row_order';
       const cb = multi ? CHECKBOX.exec(m[3])! : null;
       rows.push({
         cursor: m[1] === '❯',
@@ -224,18 +237,18 @@ function readBox(
     const s = multi ? SUBMIT_ROW.exec(line.text) : null;
     if (s) submit = { cursor: s[1] === '❯', kind: s[2] as 'Submit' | 'Next' };
     else if (indentOf(line.text) >= indent) rows[rows.length - 1].more.push(line);
-    else return null;
+    else return 'layout';
   }
-  if (rows.length < 2 || multi !== !!submit) return null;
+  if (rows.length < 2 || multi !== !!submit) return 'submit_row';
   // The footer names the keys: it must agree on what kind of question this is.
-  if (/enter to (?:select|submit)/.test(footer) && multi) return null;
-  if (/space to toggle|enter to confirm/.test(footer) && !multi) return null;
-  if (rows.filter((r) => r.cursor).length + (submit?.cursor ? 1 : 0) !== 1) return null;
+  if (/enter to (?:select|submit)/.test(footer) && multi) return 'hint_kind';
+  if (/space to toggle|enter to confirm/.test(footer) && !multi) return 'hint_kind';
+  if (rows.filter((r) => r.cursor).length + (submit?.cursor ? 1 : 0) !== 1) return 'cursor';
 
   // Question: "  text", or every line after "  │ ".
   const q = body.slice(0, first).map((l) => l.text);
   const barred = q.every((l) => /^ {2}│(?: |$)/.test(l));
-  if (!barred && (q.length !== 1 || !q[0].startsWith('  '))) return null;
+  if (!barred && (q.length !== 1 || !q[0].startsWith('  '))) return 'question';
   const question = unwrap(
     q.map((l) => (barred ? l.slice(4) : l.trim())),
     barred ? 4 : 2,
@@ -268,7 +281,7 @@ function readBox(
       const isLabel = byColour
         ? fgFrom(l, indent) !== numberFg
         : desc.length === 0 && prev + 1 + displayWidth(/^\S*/.exec(text)![0]) > edge;
-      if (isLabel && desc.length) return null;
+      if (isLabel && desc.length) return 'label';
       (isLabel ? label : desc).push(text);
     }
     const drawn = unwrap(label, indent, edge);
@@ -283,7 +296,7 @@ function readBox(
   const other = rows[rows.length - 1];
   const numberFg = fgFrom(other.line, 4);
   // A description under it would make it an ordinary option.
-  if (ansi && other.more.some((l) => fgFrom(l, indent) === numberFg)) return null;
+  if (ansi && other.more.some((l) => fgFrom(l, indent) === numberFg)) return 'other_row';
   // Given as the answer before: the check is right of the text, on its first line.
   const unmarked = cutChosen(other.text, other.line);
   // The text field keeps a column free for its cursor.
@@ -324,12 +337,12 @@ function readReview(
   tabs: Tabs,
   edge: number,
   base: Pick<ClaudeAuqState, 'layout' | 'width' | 'footer'>
-): ParsedAuqBox | null {
+): ParsedAuqBox | string {
   const rows = body.slice(-2).map((l) => ROW.exec(l.text));
-  if (rows[0]?.[2] !== '1' || rows[0][3] !== 'Submit answers') return null;
-  if (rows[1]?.[2] !== '2' || rows[1][3] !== 'Cancel') return null;
+  if (rows[0]?.[2] !== '1' || rows[0][3] !== 'Submit answers') return 'review_rows';
+  if (rows[1]?.[2] !== '2' || rows[1][3] !== 'Cancel') return 'review_rows';
   const cursor = rows.findIndex((r) => r![1] === '❯');
-  if (cursor < 0) return null;
+  if (cursor < 0) return 'cursor';
 
   const pairs: Array<{ question: string; parts: string[] }> = [];
   const fixed: Tabs = [];
@@ -345,9 +358,9 @@ function readReview(
       fixed.push({ label, answered: answer !== NOT_ANSWERED && t.answered });
     } else if (pairs.length && indentOf(text) >= col) {
       pairs[pairs.length - 1].parts.push(text.trim());
-    } else return null;
+    } else return 'review_answers';
   }
-  if (pairs.length !== tabs.length) return null;
+  if (pairs.length !== tabs.length) return 'review_answers';
   return {
     question: 'Ready to submit your answers?',
     header: 'Review your answers',

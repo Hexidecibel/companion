@@ -4,7 +4,7 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 
 ---
 ## Item: Themes 2 (endless themes, animated showpieces, themes from a description)
-**Status:** merged into local `main` and web bundle built (2026-12-24); not pushed, not released; device check open. Plan: `plans/themes-2.md`, reference: `docs/themes.md`. Merge, daemon restart (only for themes from a description) and release need the user. Follow-ups are in `todo.md`.
+**Status:** released in 1.0.703 on all platforms (2026-12-25), daemon live (1.0.702). Checked by the user on Android (Borealis runs fine); iPhone/iPad, Mac and Windows checks open. Plan: `plans/themes-2.md`, reference: `docs/themes.md`. Do not change the Endless generator from now on (seeds would change). Follow-ups are in `todo.md`.
 
 ---
 ## Item: Android back button exits the app

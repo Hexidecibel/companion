@@ -139,6 +139,8 @@ export interface TerminalChoicePrompt {
   textField?: 'plan' | 'amend';
   /** Columns of a permission box: where its text wraps. */
   width?: number;
+  /** Why an unreadable box could not be read: a short code for the log (daemon only). */
+  unreadableReason?: string;
 }
 
 /** What a permission box asks about, as on screen (line breaks of a wrap included). */
@@ -197,6 +199,13 @@ export interface AutoConfirmState {
   openTerminal?: boolean;
   /** An unreadable box that is not auto mode's: a question, or an ordinary approval. */
   source?: 'question' | 'approval';
+  /**
+   * With openTerminal, in get_highlights only: the plain text of the box as on screen.
+   * To read, never to answer from.
+   */
+  visibleText?: string;
+  /** The beginning of the box may not be in `visibleText`. */
+  topMayBeMissing?: boolean;
 }
 
 /** The AskUserQuestion picker's state on screen (Claude Code). */

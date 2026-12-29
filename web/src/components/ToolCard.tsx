@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ToolCall } from '../types';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { CopyArea } from './CopyArea';
 import { copyToClipboard } from '../utils/clipboard';
 import { EditChip, EDIT_CHIP_TOOLS } from './review/EditChip';
 
@@ -106,7 +107,8 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
   const handleCopy = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
-    copyToClipboard(text).then(() => {
+    copyToClipboard(text).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
@@ -158,9 +160,9 @@ export function ToolCard({ tool, forceExpanded }: ToolCardProps) {
           </span>
         </div>
         {expanded && tool.output && (
-          <div className="tool-card-body tool-card-skill-body" onClick={(e) => e.stopPropagation()}>
+          <CopyArea className="tool-card-body tool-card-skill-body" content={tool.output} links onClick={(e) => e.stopPropagation()}>
             <MarkdownRenderer content={tool.output} />
-          </div>
+          </CopyArea>
         )}
       </div>
     );
@@ -195,7 +197,7 @@ export function ToolCard({ tool, forceExpanded }: ToolCardProps) {
       </div>
       {EDIT_CHIP_TOOLS.has(tool.name) && <EditChip toolId={tool.id} />}
       {expanded && (
-        <div className="tool-card-body" onClick={(e) => e.stopPropagation()}>
+        <CopyArea className="tool-card-body" onClick={(e) => e.stopPropagation()}>
           {hasEditDiff ? (
             <div className="tool-card-section">
               <div className="tool-card-section-header">
@@ -220,7 +222,7 @@ export function ToolCard({ tool, forceExpanded }: ToolCardProps) {
                 <span className="tool-card-section-label">Input</span>
                 <CopyButton text={inputStr} label="Copy" />
               </div>
-              <pre className="tool-card-pre">{inputStr}</pre>
+              <pre className="tool-card-pre" data-copy-label="Copy input">{inputStr}</pre>
             </div>
           ) : null}
           {tool.output && (
@@ -229,10 +231,10 @@ export function ToolCard({ tool, forceExpanded }: ToolCardProps) {
                 <span className="tool-card-section-label">Output</span>
                 <CopyButton text={tool.output} label="Copy" />
               </div>
-              <pre className="tool-card-pre">{tool.output}</pre>
+              <pre className="tool-card-pre" data-copy-label="Copy output">{tool.output}</pre>
             </div>
           )}
-        </div>
+        </CopyArea>
       )}
     </div>
   );

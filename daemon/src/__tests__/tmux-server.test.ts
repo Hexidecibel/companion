@@ -90,7 +90,7 @@ describe('startTmuxSession', () => {
     expect(serverRunning).not.toHaveBeenCalled();
     expect((run.mock.calls[0] as unknown[]).slice(0, 2)).toEqual([
       'tmux',
-      ['new-session', '-d', '-s', 'x'],
+      ['new-session', '-x', '80', '-y', '60', '-d', '-s', 'x'],
     ]);
   });
 
@@ -107,7 +107,10 @@ describe('startTmuxSession', () => {
       log: () => {},
     });
     expect(r.scoped).toBe(false);
-    expect(run.mock.calls[1].slice(0, 2)).toEqual(['tmux', ['new-session', '-d', '-s', 'x']]);
+    expect(run.mock.calls[1].slice(0, 2)).toEqual([
+      'tmux',
+      ['new-session', '-x', '80', '-y', '60', '-d', '-s', 'x'],
+    ]);
   });
 
   it('throws when tmux itself fails (duplicate session)', async () => {

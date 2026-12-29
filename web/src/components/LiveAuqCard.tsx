@@ -139,8 +139,8 @@ export function LiveAuqCard({ question, onSelectChoice }: LiveAuqCardProps) {
           ))}
         </ul>
         {live.incomplete && <div className="live-auq-warn">Not every question has an answer yet.</div>}
-        {errorLine}
         <div className="live-auq-actions">
+          {errorLine}
           {back}
           <button
             type="button"
@@ -166,6 +166,12 @@ export function LiveAuqCard({ question, onSelectChoice }: LiveAuqCardProps) {
   const progress = count > 1 ? `Question ${index + 1} of ${count}` : null;
   const lastQuestion = count <= 1 || index >= count - 1;
   const submitLabel = live.submitRow === 'Submit' || (!live.submitRow && lastQuestion) ? 'Submit' : 'Next';
+
+  const empty = checked.size === 0 && !(otherOn && otherText.trim());
+  // Skip only moves on; it changes no answer. So not when the terminal still holds one:
+  // that would be kept although the card shows none.
+  const canSkip =
+    multi && count > 1 && empty && !otherText.trim() && !live.otherText && !live.otherChecked && !options.some((o) => o.selected);
 
   const pick = (i: number) => {
     if (multi) {
@@ -208,7 +214,7 @@ export function LiveAuqCard({ question, onSelectChoice }: LiveAuqCardProps) {
         </div>
       )}
       <div className="live-auq-title">{question.question}</div>
-      {multi && <div className="live-auq-hint">Pick any that apply, then {submitLabel}.</div>}
+      {multi && <div className="live-auq-hint">Pick any that apply, then {submitLabel}.{canSkip ? ' Or skip this question.' : ''}</div>}
       <div className="live-auq-options">
         {options.map((o, i) => (
           <button
@@ -274,15 +280,26 @@ export function LiveAuqCard({ question, onSelectChoice }: LiveAuqCardProps) {
           )}
         </div>
       )}
-      {errorLine}
+      {!(back || multi) && errorLine}
       {(back || multi) && (
         <div className="live-auq-actions">
+          {errorLine}
           {back}
-          {multi && (
+          {canSkip && (
+            <button
+              type="button"
+              className="live-auq-nav"
+              disabled={busy}
+              onClick={() => send({ selectedIndices: [], optionCount: 0, multiSelect: false, navigate: 'next' })}
+            >
+              Skip
+            </button>
+          )}
+          {multi && !canSkip && (
             <button
               type="button"
               className="live-auq-primary"
-              disabled={busy || (checked.size === 0 && !(otherOn && otherText.trim()))}
+              disabled={busy || empty}
               onClick={sendMulti}
             >
               {submitLabel}

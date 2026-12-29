@@ -134,6 +134,47 @@ describe('LiveAuqCard', () => {
     );
   });
 
+  describe('Skip', () => {
+    const many = (over: Partial<Question['live']> = {}, checked = false): Question => ({
+      ...multi,
+      options: multi.options.map((o, i) => ({ ...o, selected: checked && i === 0 })),
+      live: { ...multi.live!, submitRow: 'Next', questionIndex: 1, questionCount: 3, ...over },
+    });
+
+    it('nothing checked, several questions: moves on without an answer', () => {
+      const onSelectChoice = vi.fn(async () => true);
+      render(<LiveAuqCard question={many()} onSelectChoice={onSelectChoice} />);
+      expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(onSelectChoice).toHaveBeenCalledWith({
+        selectedIndices: [], optionCount: 0, multiSelect: false, navigate: 'next', expectSignature: 'sig-2',
+      });
+    });
+
+    it('becomes Next once something is checked or typed', () => {
+      render(<LiveAuqCard question={many()} onSelectChoice={async () => true} />);
+      fireEvent.click(screen.getByText('Fries'));
+      expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+      expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('not when the terminal still holds an answer: it would be kept', () => {
+      render(<LiveAuqCard question={many({}, true)} onSelectChoice={async () => true} />);
+      fireEvent.click(screen.getByText('Salad'));
+      expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+      expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+      cleanup();
+      render(<LiveAuqCard question={many({ otherText: 'x', otherChecked: true })} onSelectChoice={async () => true} />);
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Other' }));
+      expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+    });
+
+    it('not for a single question', () => {
+      render(<LiveAuqCard question={many({ questionCount: undefined, questionIndex: undefined })} onSelectChoice={async () => true} />);
+      expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+    });
+  });
+
   it('a refused answer re-enables the card and says why', async () => {
     render(<LiveAuqCard question={single} onSelectChoice={async () => false} />);
     fireEvent.click(screen.getByText('Water'));

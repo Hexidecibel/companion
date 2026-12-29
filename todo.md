@@ -24,7 +24,7 @@ Quick capture for ideas and tasks. Run `/plan` to process into detailed plans.
 - Re-shoot docs/screenshots/web-phone.jpg: it still shows the truncated "Compani..." header title from before the narrow-phone header tweak (50cd3be); same probe-sandbox flow as the 2026-11-15 README shots
 - BUG: `bin/companion restart` bypasses systemd -- spawned a stray daemon while systemd's auto-restart was pending (both fight over 9877). Make start/stop/restart go through `systemctl --user` when the unit exists
 - Recaps follow-ups -- feed `latestRecap` into Herald session context (skipped: no per-session summary hook yet); real-device check of the recap subtitle/card
-- AUQ live card follow-ups -- real-device test (phone + desktop); preview-panel content in chat; >9-option multi-select (number keys stop at 9); multi-select "skip"; event-driven instead of timer re-capture. Install the canary cron: `0 6 * * * cd /home/hexi/local/src/companion && bin/test-cc-contract --if-changed >> ~/.companion/cc-contract/cron.log 2>&1`
+- AUQ live card follow-ups -- real-device test (phone + desktop); preview-panel content in chat; >9-option multi-select (number keys stop at 9); event-driven instead of timer re-capture. Install the canary cron: `0 6 * * * cd /home/hexi/local/src/companion && bin/test-cc-contract --if-changed >> ~/.companion/cc-contract/cron.log 2>&1`
 - Local AppImage builds fail on hexinas because AppImageLauncher intercepts linuxdeploy ("Integrate and run" popups) -- build AppImages in CI, or disable AppImageLauncher's binfmt during `bin/build*`
 - `daemon` `subagents/__tests__/surfaces.test.ts` (real fs.watch) is not flaky: it fails every time on the Mac and passes on this Linux machine
 - BUG: a new session alone in its folder can display an older transcript via `ensureConversationLoaded`
@@ -45,13 +45,12 @@ Quick capture for ideas and tasks. Run `/plan` to process into detailed plans.
 - `bin/herald-sandbox --instance probe start` has no private tmux server without `--fresh`
 - "20811d" shown as the age of an empty chat (`web/src/components/MobileDashboard.tsx:65`)
 - Wrapped approval options get split: fixed for boxes `approval-box.ts` reads, still open in the generic row parser (`parser.ts`)
-- Next button of a question card is below the fold on phones
-- The chat does not show the answer given to a question
 - Herald cannot answer a one-question multi-select
 - "Failed to scan project dir" ENOENT lines in the daemon log
 - Add the approval boxes to the live contract (`bin/test-cc-contract`): the fixtures in `fixtures/approval/` were captured by hand from 2.1.358
-- Idea: a larger tmux window for sessions the app creates (now 80x24), so that fewer approval boxes have their top cut off
+- Answer very tall approvals from the chat, with a "top is hidden" warning: only with complete rows, no open text field and a matching signature, never by Herald or auto-approve. First read the new "Unreadable prompt" log lines (two of the six December cases have no known cause)
+- A prompt open for more than 30 minutes can drop out of the session summary until something reads the screen again
+- Smart copy and answered questions: real-device check (Android and iPhone long-press, drag handles, Skip against a real Claude question)
 - Plan feedback ("Tell Claude what to change") from the chat card; now only in the terminal view
 - Clean the 165 `/home/test/my-project` + `pm`/`au` test entries from `~/.companion/tmux-sessions.json` and the one in `recent-dirs.json` while the daemon is STOPPED (a running daemon writes them back when it exits); do it with the next approved restart
 - Same Back bug in phone browsers / PWA (history entries re-pushed in `popstate`); only the Android app is fixed
-- A tall question review with its top cut off reads as an ordinary numbered menu

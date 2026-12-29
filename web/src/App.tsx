@@ -12,6 +12,7 @@ import { CommandPalette, CommandAction } from './components/CommandPalette';
 import { PairingHost } from './components/PairingHost';
 import { SetupHost } from './components/setup/SetupHost';
 import { ThemeStudioHost } from './components/themes/ThemeStudioHost';
+import { SelectTextHost } from './components/SelectTextSheet';
 import { BackExitHint } from './components/BackExitHint';
 import { useBackLayer } from './hooks/useBackLayer';
 import { BACK_LEVEL, isNativeBackActive } from './services/backStack';
@@ -193,6 +194,7 @@ export function App() {
             <UpdateBanner />
             <AndroidUpdateBanner />
             <IosTestflightBanner />
+            <SelectTextHost />
             <PairingHost />
             <SetupHost />
             <ThemeStudioHost />

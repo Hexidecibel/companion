@@ -1284,6 +1284,36 @@ export class InputInjector {
   }
 
   /**
+   * The visible screen (no scrollback, colours kept) with the pane's size, read in one
+   * tmux call. Null when it cannot be read. Only reads.
+   */
+  async captureScreen(
+    session: string
+  ): Promise<{ width: number; height: number; text: string } | null> {
+    try {
+      const r = await this.runTmux([
+        'display-message',
+        '-p',
+        '-t',
+        session,
+        '#{pane_width} #{pane_height}',
+        ';',
+        'capture-pane',
+        '-t',
+        session,
+        '-p',
+        '-e',
+      ]);
+      const m = r.status === 0 ? /^(\d+) (\d+)\n/.exec(r.stdout) : null;
+      return m
+        ? { width: Number(m[1]), height: Number(m[2]), text: r.stdout.slice(m[0].length) }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Send a single keypress to tmux (no Enter).
    * Used for feedback prompts that auto-submit after a keypress.
    */
