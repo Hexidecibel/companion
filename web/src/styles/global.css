@@ -2683,14 +2683,6 @@ h1, h2, h3 {
     border-radius: var(--radius-6xl);
   }
 
-  /* Session header compact — single row on phones. The status-bar / notch inset
-     is already applied once by the ancestor `.dashboard` (padding-top:
-     var(--safe-top)), so the header itself only needs a small breathing gap
-     below it — do NOT re-add the safe-area inset here or it double-stacks. */
-  .session-header-mobile {
-    padding: 6px 8px;
-  }
-
   /* Sidebar header with safe area */
   .sidebar-header {
     padding-top: calc(16px + var(--safe-top));
@@ -2798,25 +2790,6 @@ html {
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
   gap: 8px;
-}
-
-/* Mobile chat header: ONE compact row (Back + actions). The status-bar / notch
-   inset is owned by the ancestor `.dashboard` (padding-top: var(--safe-top)),
-   which is applied exactly once for the full-screen mobile session view. The
-   header therefore only adds a small fixed breathing gap (6px) below the status
-   bar — re-adding var(--safe-top) here previously double-stacked the inset and
-   produced a large (~60px) empty band above Back. */
-.session-header-mobile {
-  justify-content: flex-start;
-  flex-wrap: nowrap;
-  padding: 6px 8px;
-  min-height: 0;
-}
-
-.session-header-mobile .session-header-actions {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-end;
 }
 
 .session-header-actions {
@@ -3421,22 +3394,6 @@ html {
   100% { background: rgba(var(--panel-accent-rgb), 0.08); }
 }
 
-/* Mobile bar (collapsed) */
-.dispatch-mobile-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  background-color: rgba(var(--panel-accent-rgb), 0.08);
-  border-top: 1px solid rgba(var(--panel-accent-rgb), 0.12);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.dispatch-mobile-bar:active {
-  background-color: rgba(var(--panel-accent-rgb), 0.14);
-}
-
 .dispatch-mobile-dot {
   width: 8px;
   height: 8px;
@@ -3453,35 +3410,6 @@ html {
   background-color: var(--accent-blue);
 }
 
-.dispatch-mobile-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent-blue);
-}
-
-/* Mobile bar, all agents finished: quieter, dismissible */
-.dispatch-mobile-bar-done {
-  padding: 4px 8px 4px 16px;
-  background-color: transparent;
-  border-top: 1px solid var(--border-color);
-}
-
-.dispatch-mobile-bar-done .dispatch-mobile-label {
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.dispatch-mobile-bar-close {
-  margin-left: auto;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 13px;
-  min-width: 32px;
-  min-height: 32px;
-  cursor: pointer;
-}
-
 /* Desktop header chip that opens the dispatch panel */
 .session-agent-chip {
   display: inline-flex;
@@ -3490,7 +3418,7 @@ html {
   white-space: nowrap;
 }
 
-/* Mobile overlay (expanded) */
+/* Mobile overlay */
 .dispatch-mobile-overlay {
   position: fixed;
   inset: 0;
@@ -9929,32 +9857,6 @@ button.status-line-main {
   padding: 2px 8px;
 }
 
-.status-line-cancel-icon {
-  display: none;
-}
-
-/* Phone: the activity text needs the room more than the word does */
-@media (max-width: 480px) {
-  .status-line-cancel-text {
-    display: none;
-  }
-  .status-line-cancel-icon {
-    display: inline;
-    font-size: 14px;
-    line-height: 1;
-  }
-  .status-line .waiting-banner {
-    padding: 6px 10px;
-    gap: 6px;
-  }
-  .status-line-main {
-    gap: 6px;
-  }
-  .status-line-meta::before {
-    margin-right: 6px;
-  }
-}
-
 .status-line-steps {
   list-style: none;
   margin: 0;
@@ -10044,33 +9946,6 @@ button.status-line-main {
   }
 }
 
-/* Mobile single-row header overflow safety: the action cluster scrolls
-   horizontally if the buttons can't all fit, but the trailing gear is pinned
-   to the right edge so it is ALWAYS visible/tappable. The middle buttons never
-   push it off-screen. */
-.session-header-mobile .session-header-actions {
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-.session-header-mobile .session-header-actions::-webkit-scrollbar {
-  display: none;
-}
-
-.session-header-mobile .session-header-actions > * {
-  flex-shrink: 0;
-}
-
-.session-header-mobile .session-header-gear {
-  position: sticky;
-  right: 0;
-  /* Sit above scrolling siblings so nothing slides visibly underneath it. */
-  z-index: 1;
-  margin-left: auto;
-}
-
 /* Labeled "Tools" dropdown trigger (mobile). Small button reading "Tools" with
    a down chevron, styled like the other header buttons. */
 .session-header-tools-btn {
@@ -10138,107 +10013,6 @@ button.status-line-main {
     min-width: 36px;
     min-height: 36px;
   }
-}
-
-/* Mobile session header: every control keeps a >= 40px touch target. On
-   phones Back shrinks to its arrow, the needs-you chip to its count and the
-   profile badge ellipsizes, so the row fits at 360px with a long profile. */
-.session-header-mobile {
-  gap: 6px;
-}
-.session-header-mobile .mobile-back-btn {
-  min-width: 40px;
-  min-height: 40px;
-  justify-content: center;
-}
-.session-header-mobile .session-header-btn,
-.session-header-mobile .needs-you-chip {
-  min-height: 40px;
-}
-.session-header-mobile .session-header-gear {
-  min-width: 40px;
-  min-height: 40px;
-}
-.session-header-mobile .session-agent-label {
-  flex-shrink: 0;
-}
-/* Content-sized basis (not 0) so the profile badge, not the actions, gives way. */
-.session-header-mobile > .session-header-actions {
-  flex: 1 1 auto;
-}
-.session-header-mobile .session-profile-badge {
-  /* Gives way long before the action cluster (which would scroll). */
-  flex: 0 100 auto;
-  min-width: 2.5em;
-  margin-left: 0;
-}
-@media (max-width: 480px) {
-  .session-header-mobile .mobile-back-btn {
-    padding: 0;
-  }
-  .session-header-mobile .mobile-back-label,
-  .session-header-mobile .needs-you-chip__label {
-    display: none;
-  }
-  .session-header-mobile .needs-you-chip {
-    padding: 0 8px;
-  }
-}
-
-/* Mobile status row: status line on the left, model chip + Tools on the right.
-   Shown even with no status so the two controls are always reachable. */
-.session-subbar-mobile {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  flex-shrink: 0;
-  padding-right: 8px;
-  border-bottom: 1px solid var(--border-color);
-}
-.session-subbar-status {
-  flex: 1;
-  min-width: 0;
-}
-.session-subbar-status .waiting-banner {
-  min-height: 44px;
-  border-bottom: none;
-}
-.session-subbar-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  margin-left: auto;
-  padding: 2px 0;
-}
-.session-subbar-controls .session-header-btn {
-  min-height: 40px;
-}
-.session-subbar-controls .session-model-chip {
-  min-height: 40px;
-  margin-left: 0;
-  padding: 0 10px;
-  font-size: 12px;
-  max-width: 11em;
-}
-/* Next to a mode chip the model chip stacks model over effort: neither is cut
-   off and the status line keeps its room on a narrow phone. */
-.session-subbar-controls .session-model-chip:has(~ .session-mode-chip) .session-model-chip-text {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 15px;
-}
-.session-subbar-controls .session-model-chip:has(~ .session-mode-chip) .session-model-chip-sep {
-  display: none;
-}
-.session-subbar-controls .session-model-chip:has(~ .session-mode-chip) .session-model-chip-part {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.session-subbar-controls .session-mode-chip {
-  padding: 0 8px;
 }
 
 /* ========================================

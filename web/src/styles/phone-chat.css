@@ -1,0 +1,342 @@
+/* ========================================
+   Chat on a phone: header, details, notices, action row
+   (PhoneHeader.tsx, PhoneActionRow.tsx). Nothing here applies to a wide screen.
+   ======================================== */
+
+/* Back, title with the status under it, needs-you, settings.
+   The status-bar inset is on `.dashboard`, once. */
+.session-header-mobile {
+  position: relative;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 4px 8px;
+}
+.session-header-mobile .mobile-back-btn,
+.session-header-mobile .session-header-gear {
+  flex-shrink: 0;
+  min-width: 40px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.session-header-mobile .session-recent-btn {
+  min-width: 36px;
+  height: auto;
+  min-height: 44px;
+}
+.session-header-mobile .needs-you-chip {
+  min-height: 44px;
+}
+/* The chip is on the right here: its list opens to the left. */
+.session-header-mobile .needs-you {
+  position: static;
+}
+.session-header-mobile .needs-you-list {
+  left: auto;
+  right: 8px;
+}
+@media (max-width: 480px) {
+  .session-header-mobile .needs-you-chip__label {
+    display: none;
+  }
+  .session-header-mobile .needs-you-chip {
+    min-width: 36px;
+    padding: 0 6px;
+  }
+}
+
+.phone-title {
+  flex: 1;
+  min-width: 0;
+}
+/* As tall with a status line as without one: nothing below it moves. */
+.phone-title-btn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.phone-title-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.phone-title-status {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+.phone-title-status-waiting .phone-title-activity {
+  color: var(--status-waiting);
+}
+.phone-title-status .spinner {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-width: 2px;
+}
+.phone-title-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background-color: var(--accent-green);
+}
+.phone-title-status-waiting .phone-title-dot {
+  background-color: var(--status-waiting);
+}
+.phone-title-activity {
+  flex: 0 1000 auto;
+  min-width: 7ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-title-activity-short {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.phone-title-elapsed {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* A label that does not fit goes as a whole: it wraps to a second line that is cut off. */
+.phone-title-labels {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 1.35em;
+  overflow: hidden;
+}
+/* Holds the first line, so that also the first label can leave it. */
+.phone-title-labels::before {
+  content: '';
+  height: 1.35em;
+}
+.phone-title-labels > * {
+  flex-shrink: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.35;
+}
+/* A long account name is cut before it goes. */
+.phone-title-labels > .session-profile-badge:not(.session-api-key-badge) {
+  min-width: 4em;
+  max-width: 100%;
+}
+.phone-title-elapsed::before,
+.phone-title-activity ~ .phone-title-labels > *::before,
+.phone-title-labels > * + *::before {
+  content: '\00b7';
+  margin: 0 4px;
+  color: var(--text-secondary);
+}
+
+.phone-details {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 8px;
+  right: 8px;
+  z-index: 45;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-secondary);
+  box-shadow: 0 8px 24px rgba(var(--shade-rgb), 0.4);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.phone-details > * + * {
+  margin-top: 6px;
+}
+.phone-details-title {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  user-select: text;
+}
+.phone-details-warning {
+  color: var(--status-waiting);
+}
+.phone-details .status-line-steps {
+  padding: 6px 0 0;
+  border-bottom: none;
+}
+
+.phone-notices {
+  flex-shrink: 0;
+}
+.phone-notices .feedback-prompt {
+  flex-wrap: wrap;
+}
+.phone-notices .feedback-prompt-question {
+  flex-shrink: 1;
+  white-space: normal;
+}
+.phone-notices .feedback-prompt-btn,
+.phone-notices .workgroup-bar {
+  min-height: 44px;
+}
+
+/* One sheet with the message box below it. Wraps only when even the short texts do not fit
+   (very large system text on a narrow phone). */
+.phone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 4px 8px 0;
+  background-color: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+}
+.phone-row[hidden] {
+  display: none;
+}
+.phone-row:not([hidden]) + .input-bar-wrapper {
+  border-top: none;
+}
+.phone-row-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.phone-row-btn.session-header-btn:not(.terminal-active) {
+  color: var(--text-primary);
+}
+.phone-row .session-header-tools-btn {
+  margin-left: auto;
+}
+.phone-row .rv-header-badge {
+  margin-left: 0;
+}
+.phone-row-stop {
+  border: 1px solid var(--accent-red);
+  border-radius: var(--radius-sm);
+  background: rgba(var(--status-error-rgb), 0.15);
+  color: var(--accent-red);
+  font-weight: 600;
+  cursor: pointer;
+}
+.phone-row-stop-off {
+  visibility: hidden;
+}
+/* Takes the room that is left, so Tools stays in its corner. */
+.phone-row-model {
+  display: flex;
+  justify-content: center;
+  flex: 1 1 4em;
+  min-width: 0;
+  font-size: 12px;
+}
+.phone-row-model .session-model-chip {
+  flex-shrink: 1;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+/* "Opus 5.5 · high" while there is room, else only the model. */
+.phone-row-model .session-model-chip-text {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.4em;
+  line-height: 1.4;
+}
+.phone-row-model .session-model-chip-part {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-row-model .session-model-chip-sep {
+  display: none;
+}
+.phone-row-model .session-model-chip-sep + .session-model-chip-part::before {
+  content: '\00b7';
+  margin: 0 4px;
+}
+@media (max-width: 359px) {
+  .phone-row-btn,
+  .phone-row-model .session-model-chip {
+    padding: 0 6px;
+  }
+  .phone-row-btn .dispatch-mobile-dot {
+    display: none;
+  }
+}
+.header-overflow-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--status-waiting);
+}
+.header-overflow-badge-attention {
+  background-color: var(--status-waiting-bg);
+  color: var(--status-waiting-soft);
+}
+/* The short messages with Undo stay off the buttons. */
+body:has(.phone-row:not([hidden])) .rv-toasts {
+  bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 768px) {
+  /* The bubble has the padding already. */
+  .msg-bubble > .msg-markdown.md-render {
+    padding: 0;
+  }
+  /* The first line leaves room for the copy button in the corner. Inside the paragraph,
+     so that a bubble with a single short line gets wide enough for both. */
+  .msg-bubble:has(> .msg-copy-btn) > .msg-markdown > :is(p, h1, h2, h3, h4, h5, h6):first-child::before,
+  .msg-bubble:has(> .msg-copy-btn) > .msg-markdown > :is(ul, ol):first-child > li:first-child:not(.md-task-item)::before,
+  :root:not(.theme-custom) .msg-bubble-user:has(> .msg-copy-btn) > .msg-content::before {
+    content: '';
+    float: right;
+    width: 26px;
+    height: 16px;
+  }
+  .msg-bubble:has(> .msg-copy-btn) > .msg-markdown > ul:first-child > .md-task-item:first-child {
+    padding-right: 26px;
+  }
+  /* Boxes would get narrow all the way down next to it: they start below. */
+  .msg-bubble:has(> .msg-copy-btn) > .msg-markdown > :is(pre, blockquote, .md-table-wrap):first-child {
+    margin-top: 16px;
+  }
+}

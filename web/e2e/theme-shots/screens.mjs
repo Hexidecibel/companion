@@ -6,7 +6,12 @@
  */
 import { FILE_PATHS } from './fixtures.mjs';
 
-export const SIZES = { 390: { height: 844, mobile: true }, 1280: { height: 800, mobile: false } };
+/** extra: only when asked for by name. */
+export const SIZES = {
+  390: { height: 844, mobile: true }, 1280: { height: 800, mobile: false },
+  320: { height: 568, mobile: true, extra: true }, 360: { height: 740, mobile: true, extra: true }, 430: { height: 932, mobile: true, extra: true },
+  820: { height: 1180, mobile: false, touch: true, extra: true }, 1024: { height: 768, mobile: false, touch: true, extra: true },
+};
 
 async function openSession(page, { mobile }) {
   if (mobile) await page.locator('.mobile-session-item', { hasText: 'orchard' }).first().click();
@@ -28,7 +33,11 @@ export const SCREENS = {
   question: { open: openSession, ready: ['text=Which harbours should be included', 'text=Ferry dock'] },
   plan: { open: openSession, ready: ['.plan-card', 'text=No, keep planning'] },
   review: {
-    async open(page, size) { await openSession(page, size); await page.locator('.rv-strip button', { hasText: 'Review' }).first().click(); },
+    async open(page, size) { await openSession(page, size);
+      if (!size.mobile) return page.locator('.rv-strip button', { hasText: 'Review' }).first().click();
+      await page.locator('.phone-row .session-header-tools-btn').click();
+      await page.locator('.header-overflow-item', { hasText: 'Review' }).first().click();
+    },
     ready: ['[class*="rv-"] >> text=deploy.yml'], heights: { 390: 1600, 1280: 1400 },
   },
   agents: {

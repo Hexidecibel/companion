@@ -30,19 +30,22 @@ export function findWindowed() {
  * software way, which leaves out parts of a WebGL canvas under see-through bars.
  */
 export const GL = ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'];
-/** `url`: an app that is served already (a real build), instead of the development server. */
-export async function start({ args = [], attach = null, url = null } = {}) {
-  process.chdir(web);
+/**
+ * `url`: an app that is served already (a real build), instead of the development server.
+ * `root`: another checkout's web/ (with a link to these node_modules), to compare with.
+ */
+export async function start({ args = [], attach = null, url = null, root = web } = {}) {
+  process.chdir(root);
   const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
   const { createServer } = await import('vite');
-  const server = url ? null : await createServer({ root: web, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null, proxy: {} } });
+  const server = url ? null : await createServer({ root, logLevel: 'error', ...(root === web ? {} : { cacheDir: join(root, '.vite') }), server: { port: 0, host: '127.0.0.1', hmr: false, watch: null, proxy: {}, ...(root === web ? {} : { fs: { strict: false } }) } });
   await server?.listen();
   const base = url ?? `http://127.0.0.1:${server.httpServer.address().port}/web/`;
   const browser = attach ? await chromium.connectOverCDP(attach) : await chromium.launch({ executablePath: findShell(), args: ['--no-sandbox', '--force-color-profile=srgb', ...GL, ...args] });
 
   async function open({ size = 390, screen = 'list', spec = null, theme = 'midnight', flair = 'full', dpr = 1, storage = {}, init = null, context: more = {}, servers = null, extra = {}, ready = true }) {
-    const { height, mobile } = SIZES[size];
-    const context = attach ? browser.contexts()[0] : await browser.newContext({ viewport: { width: Number(size), height }, deviceScaleFactor: dpr, hasTouch: mobile, isMobile: mobile, locale: 'en-US', ...more });
+    const { height, mobile, touch } = SIZES[size];
+    const context = attach ? browser.contexts()[0] : await browser.newContext({ viewport: { width: Number(size), height }, deviceScaleFactor: dpr, hasTouch: mobile || !!touch, isMobile: mobile, locale: 'en-US', ...more });
     const page = await context.newPage();
     page.errors = [];
     page.on('pageerror', (e) => page.errors.push(String(e)));

@@ -67,12 +67,6 @@ describe('PermissionModeChip', () => {
     expect(chip().textContent).toBe('Plan');
   });
 
-  it('compact: a short text, the full name for assistive tech', () => {
-    render(<PermissionModeChip serverId="s" sessionId="a" mode={{ mode: 'acceptEdits', source: 'pane' }} compact />);
-    expect(chip().textContent).toBe('Edits');
-    expect(chip().getAttribute('aria-label')).toMatch(/Accept edits/);
-  });
-
   it('shows an unavailable mode disabled, with the reason', async () => {
     render(<PermissionModeChip serverId="s" sessionId="a" mode={auto} />);
     await open();

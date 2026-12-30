@@ -103,7 +103,6 @@
 .theme-custom .task-pill-dot-running,
 .theme-custom .tool-status-running,
 .theme-custom .dispatch-status-running,
-.theme-custom .dispatch-mobile-bar:not(.dispatch-mobile-bar-done),
 .theme-custom .worker-card-badge.worker-status-working { --accent-blue: var(--working); --panel-accent-rgb: var(--working-rgb); }
 /* ... waiting is always amber ... */
 .theme-custom .status-dot-waiting { background-color: var(--dot-waiting); }
@@ -244,7 +243,8 @@
 .theme-custom[data-theme-scene] .session-view-empty > p,
 .theme-custom[data-theme-scene] .settings-section { background: var(--scene-panel); }
 .theme-custom[data-theme-scene] .status-line,
-.theme-custom[data-theme-scene] .dispatch-mobile-bar,
+.theme-custom[data-theme-scene][data-flair] .session-header-mobile,
+.theme-custom[data-theme-scene] .phone-row,
 .theme-custom[data-theme-scene] .input-bar { background: var(--scene-head); }
 .theme-custom[data-theme-scene][data-flair][data-flair][data-flair] .sidebar-session-waiting:not(.active) { background: linear-gradient(rgba(var(--status-waiting-rgb), 0.12), rgba(var(--status-waiting-rgb), 0.12)), var(--scene-panel); }
 .theme-custom[data-theme-scene] .local-command-marker,

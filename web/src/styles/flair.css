@@ -130,6 +130,27 @@
   opacity: 0.6;
 }
 
+/* Phone: the action row is the top of the composer. */
+:root[data-flair]:not([data-flair="off"]) .phone-row {
+  position: relative;
+}
+
+:root[data-flair]:not([data-flair="off"]) .phone-row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: var(--flair-header-line);
+  opacity: 0.6;
+}
+
+:root[data-flair]:not([data-flair="off"]) .phone-row:not([hidden]) + .input-bar-wrapper .input-bar::before {
+  content: none;
+}
+
 /* --------------------------------------------------------------------------
    Active tabs / chips / segmented controls
    -------------------------------------------------------------------------- */

@@ -17,11 +17,16 @@ import { RunAnywayBanner } from './RunAnywayBanner';
 import { isMobileViewport, isTouchDevice, mayGrabFocus } from '../utils/platform';
 import { tapCopyTarget } from './CopyArea';
 import { focusTrapActive } from '../utils/focusTrap';
-import { horizontalSwipe, type SwipePoint } from '../utils/headerSwipe';
 import { useSessionBell, isBellArmed } from '../hooks/useSessionBell';
 import { useSkills } from '../hooks/useSkills';
 import { useBackLayer } from '../hooks/useBackLayer';
+import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
+import { buildStatusLine } from '../utils/sessionStatusLine';
+import { planWaiting } from '../utils/planWaiting';
 import { WaitingIndicator } from './WaitingIndicator';
+import { FeedbackPrompt } from './FeedbackPrompt';
+import { PhoneHeader } from './phone/PhoneHeader';
+import { PhoneActionRow } from './phone/PhoneActionRow';
 import { TaskList } from './TaskList';
 import { withoutInvalidQuestions } from '../utils/auqAnswers';
 import { MessageList } from './MessageList';
@@ -48,13 +53,12 @@ import { useBabysit } from '../hooks/useBabysit';
 import { ComponentErrorBoundary } from './ComponentErrorBoundary';
 import { ScrollDebugPanel } from './ScrollDebugPanel';
 import { SettingsModal } from './SettingsModal';
-import { HeaderOverflowMenu, OverflowMenuItem } from './HeaderOverflowMenu';
+import type { OverflowMenuItem } from './HeaderOverflowMenu';
 import { hideToolsKey } from '../services/storageKeys';
 import { ReviewProvider, type ReviewApi } from './review/ReviewContext';
 import { ChangeStrip } from './review/ChangeStrip';
 import { ReviewShell } from './review/ReviewShell';
 import { ReviewHeaderButton } from './review/ReviewHeaderButton';
-import { useReviewSummary } from '../hooks/useReviewSummary';
 import { ApiKeyBadge, ProfileBadge } from './ProfilePicker';
 import { ModelChip } from './ModelChip';
 import { PermissionModeChip } from './PermissionModeChip';
@@ -67,6 +71,8 @@ interface SessionViewProps {
   serverId: string | null;
   sessionId: string | null;
   tmuxSessionName?: string;
+  /** Shown in the header on a phone. */
+  title?: string;
   workGroup?: WorkGroup;
   onViewWorker?: (sessionId: string) => void;
   onSendWorkerInput?: (workerId: string, text: string) => void;
@@ -98,6 +104,7 @@ export function SessionView({
   serverId,
   sessionId,
   tmuxSessionName,
+  title,
   workGroup,
   onViewWorker,
   onSendWorkerInput,
@@ -136,10 +143,9 @@ export function SessionView({
     addOptimisticMessage,
     loadMore,
   } = useConversation(serverId, sessionId, tmuxSessionName);
-  const swipeStartRef = useRef<SwipePoint | null>(null);
+  const keyboardOpen = useKeyboardOpen();
 
   const { tasks, loading: tasksLoading, error: tasksError, refresh: refreshTasks } = useTasks(serverId, sessionId);
-  const reviewSummary = useReviewSummary(serverId, sessionId);
   const reviewApi = useRef<ReviewApi | null>(null);
   const { agents, runningCount, totalAgents, error: agentsError } = useSubAgents(serverId, sessionId);
   const bypass = useBypassPermissions(serverId, sessionId);
@@ -161,10 +167,6 @@ export function SessionView({
   // Dispatch panel state
   const DISPATCH_HEIGHT_KEY = 'dispatch-panel-height';
   const [dispatchCollapsed, setDispatchCollapsed] = useState(true);
-  // Mobile "N agents done" bar: closed per session; reappears when the agent count grows.
-  const [doneBarDismissedAt, setDoneBarDismissedAt] = useState<Record<string, number>>({});
-  const doneBarKey = `${serverId ?? ''}:${sessionId ?? ''}`;
-  const doneBarDismissed = (doneBarDismissedAt[doneBarKey] ?? -1) >= totalAgents;
   const dispatchDrag = useDraggable({
     direction: 'vertical',
     initialValue: 280,
@@ -652,7 +654,7 @@ export function SessionView({
 
   const mobile = isMobileViewport();
 
-  // View/action buttons — shown in header on mobile, in header bar on desktop
+  // View/action buttons in the header (a phone has them in PhoneActionRow and its Tools menu)
   const viewButtons = (
     <>
       <button
@@ -753,51 +755,11 @@ export function SessionView({
     </div>
   );
 
-  // Mobile: a compact top-header row holds, in order:
-  //   Back · needs-you · Codex · profile · Terminal · Plan · Bookmarks · ⚙(Settings)
-  // and the status row below it ends with [model chip] [mode chip] [Tools ▾].
-  // Terminal/Plan/Bookmarks render
-  // only under their existing conditions. The "Tools" control reuses the
-  // HeaderOverflowMenu as a labeled dropdown holding the lower-frequency
-  // navigation actions (Files, Search, Skills, Review) so the row never
-  // overflows and the gear always stays visible. Each item invokes the exact
-  // same handler/state setter as its original header button.
-  const mobilePlanButton = latestPlanFile ? (
-    <button
-      className="session-header-btn plan-btn"
-      onClick={() => handleViewFile(latestPlanFile)}
-      title={`View plan: ${latestPlanFile}`}
-    >
-      Plan
-    </button>
-  ) : latestInlinePlan ? (
-    <button
-      className="session-header-btn plan-btn"
-      onClick={() => setArtifactContent({ content: latestInlinePlan, title: 'Plan' })}
-      title="View plan"
-    >
-      Plan
-    </button>
-  ) : null;
-
-  const mobileBookmarksButton = currentBookmarks.length > 0 ? (
-    <button
-      className={`session-header-btn ${showBookmarks ? 'terminal-active' : ''}`}
-      onClick={() => setShowBookmarks(!showBookmarks)}
-      title="View bookmarks"
-    >
-      Bookmarks ({currentBookmarks.length})
-    </button>
-  ) : null;
-
-  // "Tools" dropdown items (mobile only). Review preserves its badge count.
+  // Phone: the Tools menu starts with these; plan, review and the rest are added by PhoneActionRow.
   const mobileToolsItems: OverflowMenuItem[] = [
     { label: 'Files', onClick: () => setShowFileFinder(true) },
     { label: 'Search', onClick: () => setShowConversationSearch(true) },
     { label: 'Skills', onClick: () => setShowSkillBrowser(true) },
-    ...(reviewSummary && reviewSummary.totalFiles > 0
-      ? [{ label: 'Review', badge: reviewSummary.unreviewedFiles || undefined, onClick: () => setShowCodeReviewModal(true) }]
-      : []),
     // Only for sessions on the Herald hub (and a hub new enough to babysit).
     ...(babysit.available
       ? [{
@@ -809,25 +771,16 @@ export function SessionView({
       : []),
   ];
 
-  // Mobile top-row action cluster (right of Back). Single compact row that must
-  // never overflow off-screen; the gear stays pinned visible at the end. The
-  // Tools dropdown and the model / mode chips live in the status row below
-  // (.session-subbar-mobile) so every control here keeps a full touch target.
-  const mobileActionButtons = (
-    <div className="session-header-actions">
-      {transientButtons}
-      {mobilePlanButton}
-      {mobileBookmarksButton}
-      {gearButton}
-    </div>
-  );
-
   const modelChip = (
     <ModelChip serverId={serverId} sessionId={tmuxSessionName || sessionId} model={model} auth={auth} />
   );
   const modeChip = (
-    <PermissionModeChip serverId={serverId} sessionId={tmuxSessionName || sessionId} mode={permissionMode} compact={mobile} />
+    <PermissionModeChip serverId={serverId} sessionId={tmuxSessionName || sessionId} mode={permissionMode} />
   );
+
+  const workGroupShown = workGroup && ['active', 'merging', 'completed', 'failed'].includes(workGroup.status) ? workGroup : undefined;
+
+  const canInterrupt = !!(status?.isRunning && !status.isWaitingForInput && tmuxSessionName);
 
   // Activity row: WaitingIndicator + WorkGroupBar (null when neither shows).
   const statusBars = (() => {
@@ -841,13 +794,6 @@ export function SessionView({
       status.isWaitingForInput ||
       !!status.currentActivity
     );
-    const hasWorkGroup = !!workGroup && (
-      workGroup.status === 'active' ||
-      workGroup.status === 'merging' ||
-      workGroup.status === 'completed' ||
-      workGroup.status === 'failed'
-    );
-
     const waitingCell = hasWaiting ? (
       <div className="session-bars-cell">
         <WaitingIndicator
@@ -859,25 +805,24 @@ export function SessionView({
           turn={turn}
           runningAgents={runningCount}
           projectPath={projectPath}
-          canCancel={!!(status?.isRunning && !status?.isWaitingForInput && tmuxSessionName)}
+          canCancel={canInterrupt}
           onCancel={handleCancel}
         />
       </div>
     ) : null;
 
-    const workGroupCell = (hasWorkGroup && workGroup) ? (
+    const workGroupCell = workGroupShown ? (
       <div className="session-bars-cell">
         <WorkGroupBar
-          group={workGroup}
+          group={workGroupShown}
           onClick={() => setShowWorkGroupPanel(true)}
         />
       </div>
     ) : null;
 
     // Activity row: only when there's an active status or work group to show.
-    // Desktop renders it above the messages; mobile inside .session-subbar-mobile,
-    // next to the model / mode chips and the Tools dropdown.
-    if (!hasWaiting && !hasWorkGroup) return null;
+    // Wide screens only, above the messages: on a phone the header has the status.
+    if (!hasWaiting && !workGroupShown) return null;
     return (
       <div className="session-bars-row">
         {waitingCell}
@@ -885,6 +830,14 @@ export function SessionView({
       </div>
     );
   })();
+
+  // Stop shows for exactly the runs the status line has a Cancel for on a wide screen.
+  const canStop = canInterrupt && buildStatusLine({ status, highlights, turn, now: Date.now() })?.phase === 'working';
+  const openPlan = latestPlanFile
+    ? () => handleViewFile(latestPlanFile)
+    : latestInlinePlan
+      ? () => setArtifactContent({ content: latestInlinePlan, title: 'Plan' })
+      : null;
 
   return (
     <ReviewProvider
@@ -897,79 +850,68 @@ export function SessionView({
       onDrawerChange={setShowCodeReviewModalState}
     >
     <div className="session-view" style={style}>
-      {/* Top header: back arrow on mobile, full header on desktop */}
-      <div
-        className={`session-header ${mobile ? 'session-header-mobile' : ''}`}
-        onTouchStart={mobile && onHeaderSwipe ? (e) => {
-          const t = e.touches[0];
-          // The action cluster scrolls sideways when it overflows: leave that drag to it.
-          const actions = (e.target as Element).closest?.('.session-header-actions');
-          const scrollsSideways = !!actions && actions.scrollWidth > actions.clientWidth;
-          swipeStartRef.current = e.touches.length === 1 && t && !scrollsSideways
-            ? { x: t.clientX, y: t.clientY, t: Date.now() }
-            : null;
-        } : undefined}
-        onTouchEnd={mobile && onHeaderSwipe ? (e) => {
-          const start = swipeStartRef.current;
-          swipeStartRef.current = null;
-          const t = e.changedTouches[0];
-          if (!start || !t) return;
-          if (horizontalSwipe(start, { x: t.clientX, y: t.clientY, t: Date.now() })) onHeaderSwipe();
-        } : undefined}
-      >
-        {onToggleSidebar && (
-          mobile ? (
-            <button
-              className="mobile-back-btn"
-              onClick={onToggleSidebar}
-              title="Back"
-              aria-label="Back"
-            >
-              <span className="back-arrow" aria-hidden="true">{'\u2190'}</span>
-              <span className="mobile-back-label">Back</span>
-            </button>
-          ) : (
-            <button
-              className="mobile-menu-btn"
-              onClick={onToggleSidebar}
-              title="Toggle sidebar"
-              aria-label="Toggle sidebar"
-            >
-              {'\u2630'}
-            </button>
-          )
-        )}
-        {headerChip}
-        {/* Both desktop and mobile render the full action cluster inline in
-            this single top header row. Mobile uses a compact variant where the
-            lower-frequency actions collapse into the "Tools" dropdown. */}
-        {agent === 'codex' && (
-          <span className="session-agent-label session-header-agent" title="OpenAI Codex CLI session">
-            Codex
-          </span>
-        )}
-        <ProfileBadge label={profileLabel} className="session-header-agent" />
-        <ApiKeyBadge auth={auth} className="session-header-agent" />
-        {!mobile && modelChip}
-        {!mobile && modeChip}
-        {mobile ? mobileActionButtons : actionButtons}
-      </div>
-
-      <ChangeStrip />
-
-      {/* Mobile: the status line shares its row with the model / mode chips and the
-          Tools dropdown, which no longer fit in the top row on a phone. */}
-      {mobile && (
-        <div className="session-subbar-mobile">
-          <div className="session-subbar-status">
-            {!showTerminal && !showWorkGroupPanel && statusBars}
-          </div>
-          <div className="session-subbar-controls">
+      {mobile ? (
+        <>
+          <PhoneHeader
+            title={title || tmuxSessionName || 'Session'}
+            status={status}
+            serverId={serverId}
+            sessionId={sessionId}
+            highlights={highlights}
+            turn={turn}
+            runningAgents={runningCount}
+            projectPath={projectPath}
+            agent={agent}
+            profileLabel={profileLabel}
+            auth={auth}
+            onBack={onToggleSidebar}
+            chip={headerChip}
+            onSwipe={onHeaderSwipe}
+            onSettings={() => setShowSettings(true)}
+          />
+          {/* Both need more than the one line, and both are rare: a bar of their own while they last. */}
+          {!showTerminal && !showWorkGroupPanel && (status?.feedbackPrompt || workGroupShown) && (
+            <div className="phone-notices">
+              {status?.feedbackPrompt && (
+                <FeedbackPrompt
+                  key={sessionId}
+                  prompt={status.feedbackPrompt}
+                  serverId={serverId}
+                  sessionId={sessionId}
+                  tmuxSessionName={tmuxSessionName}
+                />
+              )}
+              {workGroupShown && <WorkGroupBar group={workGroupShown} onClick={() => setShowWorkGroupPanel(true)} />}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="session-header">
+            {onToggleSidebar && (
+              <button
+                className="mobile-menu-btn"
+                onClick={onToggleSidebar}
+                title="Toggle sidebar"
+                aria-label="Toggle sidebar"
+              >
+                {'\u2630'}
+              </button>
+            )}
+            {headerChip}
+            {agent === 'codex' && (
+              <span className="session-agent-label session-header-agent" title="OpenAI Codex CLI session">
+                Codex
+              </span>
+            )}
+            <ProfileBadge label={profileLabel} className="session-header-agent" />
+            <ApiKeyBadge auth={auth} className="session-header-agent" />
             {modelChip}
             {modeChip}
-            <HeaderOverflowMenu items={mobileToolsItems} label="Tools" />
+            {actionButtons}
           </div>
-        </div>
+          <ChangeStrip />
+        </>
       )}
 
       {showTerminal && tmuxSessionName && serverId && (
@@ -1105,8 +1047,6 @@ export function SessionView({
             height={dispatchDrag.value}
             collapsed={dispatchCollapsed}
             onCollapse={() => setDispatchCollapsed(prev => !prev)}
-            doneBarDismissed={doneBarDismissed}
-            onDismissDoneBar={() => setDoneBarDismissedAt(prev => ({ ...prev, [doneBarKey]: totalAgents }))}
           />
         </ComponentErrorBoundary>
       )}
@@ -1115,6 +1055,33 @@ export function SessionView({
 
       {/* The conversation, with this banner in it, is hidden behind the terminal. */}
       {showTerminal && sendError && <FetchErrorBanner message={sendError} onDismiss={clearSendError} />}
+
+      {mobile && (
+        <PhoneActionRow
+          key={`${serverId}:${sessionId}`}
+          serverId={serverId}
+          sessionId={tmuxSessionName || sessionId}
+          hidden={keyboardOpen && !showTerminal}
+          terminal={tmuxSessionName ? {
+            shown: showTerminal,
+            onToggle: () => setShowTerminal(!showTerminal),
+            canStop,
+            onStop: handleCancel,
+          } : undefined}
+          agents={{
+            running: runningCount,
+            total: totalAgents,
+            open: !dispatchCollapsed,
+            onToggle: () => setDispatchCollapsed(prev => !prev),
+          }}
+          model={model}
+          auth={auth}
+          permissionMode={permissionMode}
+          plan={openPlan ? { waiting: planWaiting(highlights), onOpen: openPlan } : undefined}
+          bookmarks={{ count: currentBookmarks.length, open: showBookmarks, onToggle: () => setShowBookmarks(!showBookmarks) }}
+          tools={mobileToolsItems}
+        />
+      )}
 
       <InputBar
         ref={inputBarRef}

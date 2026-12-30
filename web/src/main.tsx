@@ -17,6 +17,7 @@ import './styles/subagents.css';
 import './styles/agents.css';
 import './styles/babysit.css';
 import './styles/mission.css';
+import './styles/phone-chat.css';
 import './styles/flair-tokens.css';
 import './styles/flair.css';
 import './styles/theme-custom.css';

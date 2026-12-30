@@ -1,3 +1,4 @@
+import { isMobileViewport } from '../utils/platform';
 import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo, memo } from 'react';
 import { ConversationHighlight } from '../types';
 import { MessageBubble } from './MessageBubble';
@@ -57,12 +58,20 @@ export const MessageList = memo(function MessageList({
   const [showScrollButton, setShowScrollButton] = useState(false);
   const prevHighlightsLenRef = useRef(0);
   const needsScrollRef = useRef(true); // true initially for first load scroll
+  /** What was on screen before the last change of size. Height 0: not watched (wide screens). */
+  const viewRef = useRef({ top: 0, height: 0 });
+  /** When the list last set off for its end by itself. */
+  const followAtRef = useRef(0);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
 
   // Scroll handler - update refs, only setState when value changes
   const handleScroll = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    // The height has just changed: scroll events come before the observer below, which needs to
+    // know what was on screen until now. It calls this again when it is done.
+    if (viewRef.current.height > 0 && el.clientHeight !== viewRef.current.height) return;
+    viewRef.current.top = el.scrollTop;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 200;
     const prevNearBottom = isNearBottomRef.current;
     isNearBottomRef.current = nearBottom;
@@ -88,6 +97,7 @@ export const MessageList = memo(function MessageList({
   const scrollToBottom = useCallback((smooth = true) => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    followAtRef.current = performance.now();
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   }, []);
 
@@ -298,6 +308,33 @@ export const MessageList = memo(function MessageList({
     vv.addEventListener('resize', onResize);
     return () => vv.removeEventListener('resize', onResize);
   }, [scrollToBottom]);
+
+  // Phone: when the list changes its height (keyboard, action row, a taller message box) the
+  // last lines stay where they are, right above what took the room, in the same frame.
+  // Further up in the chat nothing has to be done: there the top line stays.
+  const listShown = !loading && highlights.length > 0;
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || !listShown || !isMobileViewport()) return;
+    viewRef.current = { top: el.scrollTop, height: el.clientHeight };
+    const ro = new ResizeObserver(() => {
+      const { top, height } = viewRef.current;
+      // Height 0: hidden behind the terminal.
+      if (el.clientHeight === 0 || el.clientHeight === height) return;
+      if (isNearBottomRef.current && height > 0) {
+        // On its way to the end: setting the position would stop it halfway.
+        const following = performance.now() - followAtRef.current < 600;
+        el.scrollTop = following ? el.scrollHeight : top + height - el.clientHeight;
+      }
+      viewRef.current = { top: el.scrollTop, height: el.clientHeight };
+      handleScroll();
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      viewRef.current.height = 0;
+    };
+  }, [listShown, sessionId, handleScroll]);
 
   // Herald "show me": scroll to the waiting question / choice and highlight it,
   // else to the latest message. Runs once the list has loaded, after (and

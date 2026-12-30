@@ -41,7 +41,27 @@ describe('placeMenu', () => {
   });
 });
 
+describe('placeMenu upwards', () => {
+  const row = { top: 640, bottom: 684, left: 290, right: 350 };
+  it('ends right above the trigger, also with room below', () => {
+    expect(placeMenu({ ...row, top: 300, bottom: 344 }, menu, vp, true).top).toBe(300 - 4 - menu.height);
+  });
+  it('scrolls when it is taller than the room above, and stays on screen', () => {
+    const p = placeMenu(row, { width: 180, height: 900 }, vp, true);
+    expect(p).toMatchObject({ top: 8, maxHeight: 640 - 4 - 8 });
+  });
+});
+
 describe('HeaderOverflowMenu', () => {
+  it('up: stays open while the chat scrolls by itself; says what its badge and dot mean', () => {
+    render(<HeaderOverflowMenu label="Tools" up badge={3} attention hint="3 unreviewed files" items={[{ label: 'Files', onClick: () => {} }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tools, 3 unreviewed files' }));
+    fireEvent.scroll(document.body);
+    expect(screen.getByRole('menu')).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('opens the labeled menu, runs the item and closes', () => {
     const onSkills = vi.fn();
     render(<HeaderOverflowMenu label="Tools" items={[{ label: 'Skills', onClick: onSkills }]} />);

@@ -51,33 +51,18 @@ describe('DispatchPanel collapsed', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('mobile: shows the running bar while agents run', () => {
+  it('renders nothing on a phone either (Agents N above the message box opens it)', () => {
     mobile = true;
-    render(<DispatchPanel {...base} runningCount={1} totalAgents={2} onCollapse={() => {}} />);
-    expect(screen.getByText('1 agent running')).toBeTruthy();
+    const { container } = render(<DispatchPanel {...base} runningCount={1} totalAgents={2} onCollapse={() => {}} />);
+    expect(container.innerHTML).toBe('');
   });
 
-  it('mobile: shows a quiet done bar when all agents finished, which opens and can be closed', () => {
+  it('phone: open, it lists the agents and closes with Back', () => {
     mobile = true;
     const onCollapse = vi.fn();
-    const onDismiss = vi.fn();
-    const { container } = render(
-      <DispatchPanel {...base} runningCount={0} totalAgents={3} onCollapse={onCollapse} onDismissDoneBar={onDismiss} />,
-    );
-    expect(screen.getByText('3 agents done')).toBeTruthy();
-    expect(container.querySelector('.dispatch-mobile-bar-done')).toBeTruthy();
-    fireEvent.click(screen.getByText('3 agents done'));
+    render(<DispatchPanel {...base} collapsed={false} runningCount={0} totalAgents={3} onCollapse={onCollapse} />);
+    expect(screen.getByText('3 agents')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
     expect(onCollapse).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByLabelText('Hide finished agents bar'));
-    expect(onDismiss).toHaveBeenCalledTimes(1);
-    expect(onCollapse).toHaveBeenCalledTimes(1);
-  });
-
-  it('mobile: the done bar stays hidden once dismissed', () => {
-    mobile = true;
-    const { container } = render(
-      <DispatchPanel {...base} runningCount={0} totalAgents={3} onCollapse={() => {}} doneBarDismissed />,
-    );
-    expect(container.innerHTML).toBe('');
   });
 });

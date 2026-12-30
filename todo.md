@@ -50,6 +50,7 @@ Quick capture for ideas and tasks. Run `/plan` to process into detailed plans.
 - Add the approval boxes to the live contract (`bin/test-cc-contract`): the fixtures in `fixtures/approval/` were captured by hand from 2.1.358
 - Answer very tall approvals from the chat, with a "top is hidden" warning: only with complete rows, no open text field and a matching signature, never by Herald or auto-approve. First read the new "Unreadable prompt" log lines (two of the six December cases have no known cause)
 - A prompt open for more than 30 minutes can drop out of the session summary until something reads the screen again
+- Phone chat layout: real-device check in the installed apps (keyboard open/close, Android Back, iPhone notch and home bar, rotation). Open: shorten the status text, the gap where Stop sits when idle
 - Smart copy and answered questions: real-device check (Android and iPhone long-press, drag handles, Skip against a real Claude question)
 - Plan feedback ("Tell Claude what to change") from the chat card; now only in the terminal view
 - Clean the 165 `/home/test/my-project` + `pm`/`au` test entries from `~/.companion/tmux-sessions.json` and the one in `recent-dirs.json` while the daemon is STOPPED (a running daemon writes them back when it exits); do it with the next approved restart

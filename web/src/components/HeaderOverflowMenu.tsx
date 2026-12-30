@@ -8,6 +8,8 @@ export interface OverflowMenuItem {
   onClick: () => void;
   /** Optional trailing annotation, e.g. a count like "(3)" */
   badge?: string | number;
+  /** The badge asks for something (amber). */
+  attention?: boolean;
   /** Highlight as active (e.g. an open/toggled view) */
   active?: boolean;
   disabled?: boolean;
@@ -30,12 +32,13 @@ const MARGIN = 8;
  * viewport of `vp` (the visual viewport: it shrinks when the keyboard is up).
  * Right-aligned under the trigger by default, nudged in from either edge; it
  * opens upward when there is more room above, and gets a max height (scroll)
- * when it fits neither way.
+ * when it fits neither way. `up`: above the trigger whenever it fits there.
  */
 export function placeMenu(
   trigger: Box,
   menu: { width: number; height: number },
   vp: { width: number; height: number; top?: number },
+  up = false,
 ): MenuPlacement {
   const vTop = vp.top ?? 0;
   const vBottom = vTop + vp.height;
@@ -43,6 +46,7 @@ export function placeMenu(
   const left = Math.max(MARGIN, Math.min(trigger.right - menu.width, maxLeft));
   const below = vBottom - MARGIN - (trigger.bottom + GAP);
   const above = trigger.top - GAP - (vTop + MARGIN);
+  if (up && menu.height <= above) return { top: trigger.top - GAP - menu.height, left };
   if (menu.height <= below) return { top: trigger.bottom + GAP, left };
   if (menu.height <= above) return { top: trigger.top - GAP - menu.height, left };
   if (above > below) {
@@ -67,6 +71,17 @@ interface HeaderOverflowMenuProps {
    * the mobile "Tools" dropdown.
    */
   label?: string;
+  /** For a trigger at the bottom of the screen. */
+  up?: boolean;
+  /** Extra class for the trigger. */
+  className?: string;
+  /** Count on the trigger, with the look of `badgeClassName`. */
+  badge?: string | number;
+  badgeClassName?: string;
+  /** A dot on the trigger: something inside waits for an answer. */
+  attention?: boolean;
+  /** What badge and dot mean, for screen readers. */
+  hint?: string;
 }
 
 /**
@@ -79,7 +94,7 @@ interface HeaderOverflowMenuProps {
  * Escape. Each item invokes the same handler the original header button used —
  * no behavior change.
  */
-export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
+export function HeaderOverflowMenu({ items, label, up = false, className, badge, badgeClassName, attention, hint }: HeaderOverflowMenuProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<MenuPlacement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -95,10 +110,12 @@ export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
     const r = el.getBoundingClientRect();
     setPos(placeMenu(
       { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
-      { width: menu.offsetWidth, height: menu.scrollHeight },
+      // scrollHeight leaves out the border.
+      { width: menu.offsetWidth, height: menu.scrollHeight + menu.offsetHeight - menu.clientHeight },
       visualViewportBox(),
+      up,
     ));
-  }, []);
+  }, [up]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -106,7 +123,8 @@ export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
       return;
     }
     place();
-  }, [open, place]);
+    // An item that comes or goes changes the height, and with it the place.
+  }, [open, place, items.length]);
 
   // The keyboard opening/closing resizes the visual viewport: re-place.
   useEffect(() => {
@@ -141,14 +159,15 @@ export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('touchstart', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleScroll, true);
+    // Below the chat the trigger stays where it is, and new messages scroll the chat by themselves.
+    if (!up) window.addEventListener('scroll', handleScroll, true);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('touchstart', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [open]);
+  }, [open, up]);
 
   if (items.length === 0) return null;
 
@@ -156,18 +175,20 @@ export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
     <>
       <button
         ref={triggerRef}
-        className={label ? 'session-header-btn session-header-tools-btn' : 'session-header-overflow-btn'}
+        className={`${label ? 'session-header-btn session-header-tools-btn' : 'session-header-overflow-btn'}${className ? ` ${className}` : ''}`}
         onClick={() => setOpen((v) => !v)}
         title={label ?? 'More actions'}
-        aria-label={label ?? 'More actions'}
+        aria-label={`${label ?? 'More actions'}${hint ? `, ${hint}` : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
       >
         {label ? (
           <>
             <span>{label}</span>
-            {/* Down chevron */}
-            <span className="session-header-tools-chevron">{'▾'}</span>
+            {badge != null && <span className={badgeClassName}>{badge}</span>}
+            {attention && <span className="header-overflow-dot" />}
+            {/* No room for it in the row above the message box. */}
+            {!up && <span className="session-header-tools-chevron">{'▾'}</span>}
           </>
         ) : (
           /* Vertical ellipsis (kebab) */
@@ -198,7 +219,7 @@ export function HeaderOverflowMenu({ items, label }: HeaderOverflowMenuProps) {
               >
                 <span className="header-overflow-label">{item.label}</span>
                 {item.badge != null && item.badge !== '' && (
-                  <span className="header-overflow-badge">{item.badge}</span>
+                  <span className={`header-overflow-badge${item.attention ? ' header-overflow-badge-attention' : ''}`}>{item.badge}</span>
                 )}
               </button>
             ))}

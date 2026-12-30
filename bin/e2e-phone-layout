@@ -1,0 +1,32 @@
+#!/bin/bash
+# e2e-phone-layout: the chat on a phone (one header, action row above the message box) in the real app
+# with made-up data: 320 to 430 px, large text, keyboard open and closed, working / waiting / idle.
+# Own Vite server on a free port and a fake daemon: never touches a real one, writes no build.
+#
+# Usage: bin/e2e-phone-layout [dir for pictures] [--before <git ref>]
+#   --before: also compare with that version: wide screens must be the same to the pixel, and how much
+#             room the phone chat gained.
+# Env: PLAYWRIGHT_CORE (path to playwright-core), CHROME (browser binary).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+command -v node >/dev/null || source "$HOME/.nvm/nvm.sh" >/dev/null
+if [ -z "${PLAYWRIGHT_CORE:-}" ]; then
+  for c in "$ROOT/web/node_modules/playwright-core" "$HOME"/local/src/*/node_modules/playwright-core; do
+    [ -d "$c" ] && { PLAYWRIGHT_CORE="$c"; break; }
+  done
+fi
+[ -n "${PLAYWRIGHT_CORE:-}" ] || { echo "playwright-core not found (set PLAYWRIGHT_CORE)" >&2; exit 2; }
+export PLAYWRIGHT_CORE NODE_ENV=development
+args=()
+old=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = --before ]; then
+    old="$(mktemp -d)"
+    trap 'rm -rf "$old"' EXIT
+    git -C "$ROOT" archive "${2:?--before needs a git ref}" | tar x -C "$old"
+    ln -s "$ROOT/web/node_modules" "$old/web/node_modules"
+    export PHONE_LAYOUT_BEFORE="$old/web"
+    shift 2
+  else args+=("$1"); shift; fi
+done
+node "$ROOT/web/e2e/phone-layout.mjs" "${args[@]+"${args[@]}"}"

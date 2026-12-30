@@ -69,7 +69,7 @@ const SPECS = new Map(list(opt.spec, []).flatMap((f) => JSON.parse(readFileSync(
 const jobs = [];
 for (const screen of list(opt.screen, Object.keys(SCREENS).filter((s) => !SCREENS[s].extra))) {
   if (!SCREENS[screen]) throw new Error(`unknown screen: ${screen}`);
-  for (const size of list(opt.size, Object.keys(SIZES))) {
+  for (const size of list(opt.size, Object.keys(SIZES).filter((s) => !SIZES[s].extra))) {
     if (!SIZES[size]) throw new Error(`unknown size: ${size}`);
     if (SCREENS[screen].sizes && !SCREENS[screen].sizes.includes(size)) continue;
     for (const theme of list(opt.theme, SPECS.size ? [...SPECS.keys(), ...(opt.audit ? ['midnight'] : [])] : ['midnight', 'ocean', 'forest', 'warm', 'rose', 'graphite'])) {
@@ -105,7 +105,7 @@ async function shoot(browser, base, review, job) {
   const size = SIZES[job.size];
   const height = (opt['full-height'] && spec.heights?.[job.size]) || size.height;
   const context = await browser.newContext({
-    viewport: { width: Number(job.size), height }, deviceScaleFactor: 1, hasTouch: size.mobile, isMobile: size.mobile,
+    viewport: { width: Number(job.size), height }, deviceScaleFactor: 1, hasTouch: size.mobile || !!size.touch, isMobile: size.mobile,
     locale: 'en-US', timezoneId: 'UTC', colorScheme: 'dark', reducedMotion: 'no-preference',
   });
   const page = await context.newPage();

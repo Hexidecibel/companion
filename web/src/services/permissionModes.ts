@@ -2,22 +2,19 @@ import type { PermissionMode, PermissionModeOption, PermissionModeResponse } fro
 
 interface ModeText {
   label: string;
-  /** For the narrow phone row. */
-  short: string;
   description: string;
 }
 
 /** Display order and wording of Claude Code's permission modes. */
 export const PERMISSION_MODES: Record<PermissionMode, ModeText> = {
-  bypassPermissions: { label: 'Bypass', short: 'Bypass', description: 'Runs everything without asking.' },
+  bypassPermissions: { label: 'Bypass', description: 'Runs everything without asking.' },
   auto: {
     label: 'Auto',
-    short: 'Auto',
     description: 'Runs on its own; a safety check reviews each action and blocks risky ones.',
   },
-  acceptEdits: { label: 'Accept edits', short: 'Edits', description: 'Edits files without asking; asks before most commands.' },
-  plan: { label: 'Plan', short: 'Plan', description: 'Reads and plans only; changes nothing until you approve.' },
-  manual: { label: 'Ask first', short: 'Ask', description: 'Asks before edits and commands.' },
+  acceptEdits: { label: 'Accept edits', description: 'Edits files without asking; asks before most commands.' },
+  plan: { label: 'Plan', description: 'Reads and plans only; changes nothing until you approve.' },
+  manual: { label: 'Ask first', description: 'Asks before edits and commands.' },
 };
 
 export function permissionModeLabel(mode: PermissionMode): string {

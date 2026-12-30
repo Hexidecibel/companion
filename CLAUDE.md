@@ -119,7 +119,7 @@ React + Vite + TypeScript SPA. Connects to multiple daemons simultaneously via W
 - `src/context/ConnectionContext.tsx` - React context wrapping ConnectionManager
 - `src/components/Dashboard.tsx` - Main dashboard (responsive: sidebar on desktop, card list on mobile)
 - `src/components/MobileDashboard.tsx` - Mobile-optimized server/session list
-- `src/components/SessionView.tsx` - Conversation view with bottom toolbar on mobile
+- `src/components/SessionView.tsx` - Conversation view; the phone header and button row are in `src/components/phone/`
 - `src/utils/platform.ts` - Platform detection (browser, Tauri desktop, Tauri mobile)
 
 ### Commands

@@ -10,9 +10,8 @@ interface DispatchOpenerProps {
 /**
  * Desktop-only header chip that opens/closes the subagent dispatch panel.
  * Shown whenever the session has any agents (running or finished), so
- * finished agents' results stay reachable. Never rendered on mobile
- * viewports: the mobile toolbar has no room for it (see 9edbf50); mobile
- * uses the collapsed bar rendered by DispatchPanel instead.
+ * finished agents' results stay reachable. A phone has "Agents N" in the row
+ * above the message box instead (PhoneActionRow).
  */
 export function DispatchOpener({ runningCount, totalAgents, open, onToggle }: DispatchOpenerProps) {
   if (totalAgents <= 0 || isMobileViewport()) return null;

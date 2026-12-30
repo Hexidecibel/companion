@@ -770,6 +770,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
                   serverId={activeSession.serverId}
                   sessionId={activeSession.sessionId}
                   tmuxSessionName={activeSessionSummary?.tmuxSessionName}
+                  title={activeSessionSummary && sessionTitle(activeSessionSummary)}
                   agent={activeSessionSummary?.agent}
                   profileLabel={activeSessionSummary?.profileId ? activeSessionSummary.profileLabel || activeSessionSummary.profileId : undefined}
                   auth={activeSessionSummary?.auth}

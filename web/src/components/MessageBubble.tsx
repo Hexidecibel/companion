@@ -13,7 +13,7 @@ import { BlockedRow } from './BlockedRow';
 import { TrustPromptCard } from './TrustPromptCard';
 import { PromptGuard } from './PromptGuard';
 import { useFileExistence } from '../hooks/useFileExistence';
-import { isTouchDevice } from '../utils/platform';
+import { isMobileViewport, isTouchDevice } from '../utils/platform';
 import { URL_RE, ensureProtocol, formatLinkDomain as formatLinkDomainShared, cleanUrl } from '../utils/urls';
 import { copyToClipboard } from '../utils/clipboard';
 import { AUQ_TOOL, auqRecord, isQuestionText } from '../utils/auqAnswers';
@@ -369,7 +369,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onSelectOpti
               }}
               title="Copy message"
             >
-              {copied ? 'Copied!' : '\u29C9'}
+              {!copied ? '\u29C9' : isMobileViewport() ? '\u2713' : 'Copied!'}
             </button>
           )}
         </CopyArea>
