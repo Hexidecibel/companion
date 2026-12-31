@@ -265,3 +265,26 @@ it('prefers a verified rollout over an inherited pane and rejects stale hints', 
   );
   expect((await svc.listThreads({ caller: { threadId: 'old' } })).caller.sessionName).toBeNull();
 });
+
+it('says what a waiting thread waits for, and only while it waits', async () => {
+  const row = (name: string, extra: Partial<LiveSession>): LiveSession => ({
+    name,
+    cwd: '/src/guyde',
+    agent: 'codex',
+    status: 'waiting',
+    ...extra,
+  });
+  const { svc } = setup({
+    liveSessions: async () => [
+      row('blocked', { promptKind: 'approval' }),
+      row('free', {}),
+      row('busy', { status: 'working', promptKind: 'approval' }),
+    ],
+  });
+  const { threads } = await svc.listThreads();
+  expect(Object.fromEntries(threads.map((t) => [t.sessionName, t.waitingFor]))).toEqual({
+    blocked: 'approval',
+    free: 'input',
+    busy: undefined,
+  });
+});

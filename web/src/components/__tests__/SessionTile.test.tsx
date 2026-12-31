@@ -193,18 +193,37 @@ describe('SessionTile', () => {
     expect((screen.getByText('Postgres') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('unseen dot and server label', () => {
-    tile(sess(), { unseen: true, serverLabel: 'hexi' });
-    expect(screen.getByLabelText('New activity')).toBeTruthy();
-    expect(screen.getByText('hexi')).toBeTruthy();
+  it('new activity, the small line and the pin', () => {
+    tile(sess(), { unseen: true, meta: 'hub', pinned: true });
+    expect(screen.getByTitle('New activity')).toBeTruthy();
+    expect(screen.getByText('hub')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Pinned' })).toBeTruthy();
+    expect(screen.getByTestId('mission-tile').getAttribute('aria-label')).toMatch(/pinned, new activity$/);
   });
 
-  it('right-click / long-press menu moves the tile', () => {
-    const onMoveUp = vi.fn();
-    tile(sess(), { onMoveUp });
-    fireEvent.contextMenu(screen.getByTestId('mission-tile'));
-    fireEvent.click(screen.getByText('Move up'));
-    expect(onMoveUp).toHaveBeenCalled();
+  it('right-click and long-press ask for the menu; the tap that ends a long press opens nothing', () => {
+    vi.useFakeTimers();
+    try {
+      const onMenu = vi.fn();
+      const { onOpen } = tile(sess(), { onMenu });
+      const el = screen.getByTestId('mission-tile');
+      fireEvent.contextMenu(el, { clientX: 5, clientY: 6, button: 2 });
+      expect(onMenu).toHaveBeenLastCalledWith({ x: 5, y: 6, keyboard: false });
+      fireEvent.touchStart(el, { touches: [{ clientX: 7, clientY: 8 }] });
+      vi.advanceTimersByTime(600);
+      fireEvent.touchEnd(el);
+      fireEvent.click(el);
+      expect(onMenu).toHaveBeenLastCalledWith({ x: 7, y: 8 });
+      expect(onOpen).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('compact: the question, no answer buttons', () => {
+    tile(sess({ status: 'waiting', pendingPrompt: prompt() }), { compact: true });
+    expect(screen.getByText(prompt().question)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
   });
 
   it('inlineAnswerable', () => {

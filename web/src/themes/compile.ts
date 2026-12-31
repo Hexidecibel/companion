@@ -409,10 +409,6 @@ export function compileTheme(spec: ThemeSpec): CompiledTheme {
   set('card-fill', cardFill);
   set('card-line', cardLine);
   vars['--card-shadow'] = cardShadow || 'none';
-  // Rows in a server card. On a light page an amber wash over a tinted row turns grey: waiting rows stand on the plain surface.
-  set('row-fill', dark ? raised : over(card, raised, 0.55));
-  set('row-fill-waiting', dark ? raised : card);
-  if (scene) vars['--row-fill'] = vars['--row-fill-waiting'] = vars['--scene-row'];
   if (style === 'outlined') set('border-color', over(line, washA, 0.28));
 
   // ---- Chat bubbles ----------------------------------------------------------------

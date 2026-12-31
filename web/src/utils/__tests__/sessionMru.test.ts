@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pushMru, pruneMru, switcherOrder, previousSession, stepIndex, parseMru, MRU_CAP } from '../sessionMru';
+import { pushMru, pruneMru, switcherOrder, stepIndex, parseMru, MRU_CAP } from '../sessionMru';
 
 const a = { serverId: 's1', sessionId: 'a' };
 const b = { serverId: 's1', sessionId: 'b' };
@@ -26,7 +26,7 @@ describe('pushMru', () => {
   });
 });
 
-describe('pruneMru / switcherOrder / previousSession', () => {
+describe('pruneMru / switcherOrder', () => {
   it('filters dead sessions', () => {
     expect(pruneMru([a, b, c], (e) => e.sessionId !== 'b')).toEqual([a, c]);
   });
@@ -35,10 +35,6 @@ describe('pruneMru / switcherOrder / previousSession', () => {
     // c is gone
     expect(switcherOrder([b, c, a], b, [a, b])).toEqual([b, a]);
     expect(switcherOrder([], null, [a, b])).toEqual([a, b]);
-  });
-  it('previous session skips current and dead ones', () => {
-    expect(previousSession([a, c, b], a, [a, b])).toEqual(b);
-    expect(previousSession([a], a, [a, b])).toBeNull();
   });
 });
 

@@ -96,7 +96,7 @@ interface SessionViewProps {
   /** Extra header control next to Back (Mission Control "N need you" chip). */
   headerChip?: React.ReactNode;
   /** Mobile: a horizontal swipe on the header (Dashboard: previous MRU session). */
-  onHeaderSwipe?: () => void;
+  onHeaderSwipe?: (direction: 'left' | 'right') => void;
   style?: React.CSSProperties;
 }
 

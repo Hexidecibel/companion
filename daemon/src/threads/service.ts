@@ -30,6 +30,8 @@ export interface LiveSession {
   agent: string;
   profileId?: string;
   status: 'idle' | 'working' | 'waiting' | 'error';
+  /** Kind of prompt on its screen, when there is one. */
+  promptKind?: 'choice' | 'approval' | 'trust';
   lastActivity?: number;
 }
 
@@ -305,6 +307,7 @@ export class ThreadService {
         archived,
         pending,
         status,
+        ...(status === 'waiting' ? { waitingFor: s?.promptKind ?? 'input' } : {}),
         agent: s?.agent || rec?.agent || 'codex',
         ...(s?.profileId || rec?.profileId ? { profileId: s?.profileId || rec?.profileId } : {}),
         ...(rec?.createdAt ? { createdAt: rec.createdAt } : {}),

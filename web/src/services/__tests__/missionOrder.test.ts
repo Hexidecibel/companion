@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  missionKey, parseMissionKey, reconcileOrder, moveInOrder,
-  loadMissionOrder, saveMissionOrder, onMissionOrderChange, resetMissionOrderCache, MISSION_ORDER_KEY,
+  missionKey, parseMissionKey, joinOrder, pruneOrder, moveInOrder, ORDER_MAX,
+  loadMissionOrder, saveMissionOrder, onMissionOrderChange, resetMissionOrderCache,
 } from '../missionOrder';
+import { ACTIVE_ORDER_KEY, LEGACY_MISSION_ORDER_KEY } from '../storageKeys';
 
 const k = missionKey;
 
@@ -17,19 +18,35 @@ describe('missionOrder', () => {
     expect(parseMissionKey('junk')).toBeNull();
   });
 
-  it('keeps saved order, appends new sessions at the end, drops removed ones', () => {
-    const saved = [k('a', '2'), k('a', '1'), k('a', 'gone')];
-    const live = [k('a', '1'), k('a', '2'), k('a', '3')];
-    expect(reconcileOrder(saved, live, new Set(['a']))).toEqual([k('a', '2'), k('a', '1'), k('a', '3')]);
+  it('keeps saved places, new ones join at the end; duplicates and junk go', () => {
+    const saved = [k('a', '2'), k('a', '1'), k('a', '2'), 'junk'];
+    expect(joinOrder(saved, [k('a', '3'), k('a', '1')])).toEqual([k('a', '2'), k('a', '1'), k('a', '3')]);
   });
 
-  it('keeps the slots of a server that is not in the summaries (offline)', () => {
-    const saved = [k('b', 'x'), k('a', '1')];
-    expect(reconcileOrder(saved, [k('a', '1')], new Set(['a']))).toEqual([k('b', 'x'), k('a', '1')]);
+  it('prune: what is there but not active loses its place, what we cannot see keeps it', () => {
+    const order = [k('offline', 'x'), k('a', 'old'), k('a', '1')];
+    const pruned = pruneOrder(order, new Set([k('a', '1')]), new Set([k('a', '1'), k('a', 'old')]));
+    expect(pruned).toEqual([k('offline', 'x'), k('a', '1')]);
+    expect(joinOrder(pruned, [k('a', 'old'), k('a', '1')])).toEqual([k('offline', 'x'), k('a', '1'), k('a', 'old')]);
   });
 
-  it('dedupes and ignores junk in saved order', () => {
-    expect(reconcileOrder([k('a', '1'), k('a', '1'), 'junk'], [k('a', '1')], new Set(['a']))).toEqual([k('a', '1')]);
+  it('prune: does not grow for ever, and never drops an active one', () => {
+    const gone = Array.from({ length: ORDER_MAX + 50 }, (_, i) => k('a', `gone${i}`));
+    const pruned = pruneOrder([k('a', '1'), ...gone], new Set([k('a', '1')]), new Set([k('a', '1')]));
+    expect(pruned).toHaveLength(ORDER_MAX);
+    expect(pruned[0]).toBe(k('a', '1'));
+    expect(pruned[pruned.length - 1]).toBe(gone[gone.length - 1]);
+  });
+
+  it('starts from the order of all sessions of older versions, and leaves that alone', () => {
+    const old = JSON.stringify([k('a', '3'), k('a', '1'), k('a', '2')]);
+    localStorage.setItem(LEGACY_MISSION_ORDER_KEY, old);
+    const order = pruneOrder(joinOrder(loadMissionOrder(), [k('a', '1'), k('a', '3')]), new Set([k('a', '1'), k('a', '3')]), new Set([k('a', '1'), k('a', '2'), k('a', '3')]));
+    expect(order).toEqual([k('a', '3'), k('a', '1')]);
+    saveMissionOrder(order);
+    expect(localStorage.getItem(LEGACY_MISSION_ORDER_KEY)).toBe(old);
+    resetMissionOrderCache();
+    expect(loadMissionOrder()).toEqual(order);
   });
 
   it('moves up / down one visible step, skipping hidden keys', () => {
@@ -54,7 +71,7 @@ describe('missionOrder', () => {
   });
 
   it('survives corrupt or blocked storage', () => {
-    localStorage.setItem(MISSION_ORDER_KEY, '{not json');
+    localStorage.setItem(ACTIVE_ORDER_KEY, '{not json');
     expect(loadMissionOrder()).toEqual([]);
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
     expect(() => saveMissionOrder([k('a', '1')])).not.toThrow();

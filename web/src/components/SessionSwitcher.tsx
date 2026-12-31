@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SessionSummary } from '../types';
-import { STATUS_DOT_CLASS } from './SessionSidebar';
+import type { MissionState } from '../services/missionState';
+import { STATE_DOT_CLASS } from './SessionSidebar';
 import { focusTrapActive } from '../utils/focusTrap';
 import { markKeyMatched } from '../utils/keyCheck';
 import {
@@ -18,7 +18,7 @@ export interface SwitcherItem {
   sessionId: string;
   name: string;
   serverName: string;
-  status: SessionSummary['status'];
+  state: MissionState;
   connected: boolean;
 }
 
@@ -41,7 +41,7 @@ function SwitcherList({ items, index, onPick }: ListProps) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onPick(i)}
         >
-          <span className={`status-dot ${item.connected ? STATUS_DOT_CLASS[item.status] : 'status-dot-gray'}`} />
+          <span className={`status-dot ${item.connected ? STATE_DOT_CLASS[item.state] : 'status-dot-gray'}`} />
           <span className="session-switcher-name">{item.name}</span>
           <span className="session-switcher-server">{i === 0 ? 'current' : item.serverName}</span>
         </li>
@@ -129,37 +129,6 @@ export function SessionSwitcher({ items, onSwitch }: SessionSwitcherProps) {
         <div className="session-switcher-title">Recent sessions</div>
         <SwitcherList items={snapshot} index={state.index} onPick={(i) => dispatch({ type: 'pick', index: i })} />
         <div className="session-switcher-hint">Tab / Shift+Tab to move, release to switch, Esc to cancel</div>
-      </div>
-    </div>
-  );
-}
-
-interface RecentSessionsSheetProps {
-  items: SwitcherItem[];
-  onPick: (item: SwitcherItem) => void;
-  onClose: () => void;
-}
-
-/** Mobile: the same MRU list as a bottom sheet. */
-export function RecentSessionsSheet({ items, onPick, onClose }: RecentSessionsSheetProps) {
-  useBackLayer(true, onClose);
-  return (
-    <div className="session-switcher-sheet-backdrop" onClick={onClose}>
-      <div className="session-switcher-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="session-switcher-sheet-handle" />
-        <div className="session-switcher-title">Recent sessions</div>
-        {items.length <= 1 ? (
-          <div className="session-switcher-empty">No other sessions yet</div>
-        ) : (
-          <SwitcherList
-            items={items}
-            index={-1}
-            onPick={(i) => {
-              if (i === 0) onClose();
-              else onPick(items[i]);
-            }}
-          />
-        )}
       </div>
     </div>
   );

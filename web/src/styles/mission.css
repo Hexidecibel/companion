@@ -1,31 +1,17 @@
-/* Mission Control: phone overview tiles, "Needs you" strip, header chip. */
+/* Mission Control: phone overview and switch sheet, server notices, "Needs you" strip, header chip. */
 
-/* ---------- List / Overview toggle (mobile dashboard header) ---------- */
-.mobile-view-toggle {
-  display: inline-flex;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  padding: 2px;
-  flex-shrink: 0;
+/* ---------- Dashboard header ---------- */
+.mobile-dashboard-header .mobile-settings-btn {
+  min-width: 40px;
+  min-height: 44px;
+  padding: 0;
 }
-
-.mobile-view-toggle__btn {
+.mobile-dashboard-header .mobile-new-btn { font-size: 26px; }
+.mobile-dashboard-header .herald-launcher--mobile { height: 40px; }
+.agents-nav--header {
+  width: auto;
   min-height: 40px;
-  min-width: 44px;
-  padding: 0 12px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.mobile-view-toggle__btn.active {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
+  gap: 8px;
 }
 
 /* ---------- Overview container ---------- */
@@ -33,14 +19,20 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 12px calc(16px + var(--safe-bottom, 0px));
   min-width: 0;
 }
 
 .mission-empty {
-  padding: 32px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background: var(--panel-card);
   text-align: center;
-  color: var(--text-secondary);
+  color: var(--panel-text-2);
   font-size: 14px;
 }
 
@@ -54,7 +46,7 @@
 /* ---------- "Needs you" strip ---------- */
 .mission-needs-you {
   position: sticky;
-  top: 0;
+  top: -12px; /* the list's own padding: no strip of text shows above it */
   z-index: 2;
   display: flex;
   align-items: center;
@@ -135,6 +127,8 @@
   box-shadow: 0 0 0 1px rgba(var(--status-waiting-rgb), 0.25), 0 0 14px rgba(var(--status-waiting-rgb), 0.18);
 }
 .mission-tile--inactive { opacity: 0.6; }
+.mission-tile--current,
+.mission-quiet--current { background: linear-gradient(rgba(var(--panel-accent-rgb), 0.12), rgba(var(--panel-accent-rgb), 0.12)), var(--panel-card); }
 .mission-tile--highlight {
   box-shadow: 0 0 0 2px var(--accent-amber), 0 0 22px rgba(var(--status-waiting-rgb), 0.45);
 }
@@ -198,7 +192,7 @@
   font-weight: 600;
 }
 
-.mission-tile__server {
+.mission-tile__meta {
   font-size: 12px;
   color: var(--panel-text-2);
   overflow: hidden;
@@ -414,27 +408,250 @@
 .needs-you-list__done:hover,
 .needs-you-list__done:focus-visible { background: var(--panel-border); color: var(--panel-text); }
 
-/* ---------- Quiet section (idle / already-seen done) ---------- */
-.mission-quiet-section {
-  display: flex;
-  flex-direction: column;
+/* ---------- Right end of a row: pin, menu ---------- */
+.mission-pin {
+  flex-shrink: 0;
+  color: var(--panel-text-2);
+}
+.mission-current {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--panel-accent-text);
+}
+/* 44 px to hit, without making the row taller. */
+.mission-more {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: -12px -12px -12px -8px;
+  border: none;
+  background: none;
+  color: var(--panel-text-2);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mission-more:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -6px;
+}
+
+/* ---------- Folds: Others, Servers ---------- */
+.mission-others,
+.mission-servers {
   min-width: 0;
-  margin-top: 4px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xl);
   background: var(--panel-card);
   overflow: hidden;
 }
+.mission-servers { margin-top: 10px; }
 
-.mission-quiet-section__title {
-  padding: 6px 12px 2px;
-  font-size: 11px;
+.mission-fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: none;
+  background: none;
+  color: var(--panel-text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mission-fold:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -2px;
+}
+.mission-fold__arrow {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 0 1px;
+  border-right: 2px solid var(--panel-text-2);
+  border-bottom: 2px solid var(--panel-text-2);
+  transform: rotate(-45deg);
+}
+.mission-fold__arrow--open { transform: rotate(45deg); }
+.mission-fold__label {
+  flex: 1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mission-fold__note {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--panel-text-2);
+  text-align: right;
+}
+.mission-fold__note--bad { color: var(--status-error-text); }
+
+.mission-search { padding: 0 12px 8px; }
+.mission-search input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-lg);
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  /* Smaller, and iOS zooms in. */
+  font-size: 16px;
+}
+.mission-search-note {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--panel-text-2);
+  overflow-wrap: anywhere;
+}
+.mission-search-note:empty { display: none; }
+
+.mission-group {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 4px;
+  border-top: 1px solid var(--panel-border);
+  font-size: 12px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--panel-text-2);
 }
+.mission-group__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
+.mission-servers__list { padding: 4px 10px 10px; }
+.mission-servers .mobile-server-card { margin-bottom: 8px; }
+.mission-servers .mobile-server-header { margin-bottom: 0; }
+.mission-servers .mobile-server-action-row { margin: 6px 0 0; }
+.mission-servers .mobile-server-actions button,
+.mission-servers .mobile-server-action-row button {
+  min-height: 40px;
+  min-width: 40px;
+}
+.mission-servers .mobile-server-action-row button { padding: 0 12px; }
+.mission-servers .mobile-server-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- A server we cannot reach ---------- */
+.mission-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 4px 10px 4px 12px;
+  border: 1px solid rgba(var(--status-error-rgb), 0.5);
+  border-radius: var(--radius-xl);
+  background: var(--panel-card);
+}
+.mission-notice__text {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--panel-text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.mission-notice__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.mission-notice__name { font-weight: 600; overflow-wrap: anywhere; }
+.mission-notice__detail {
+  font-size: 12px;
+  color: var(--panel-text-2);
+  overflow-wrap: anywhere;
+}
+.mission-notice__btn {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-lg);
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---------- Switch sheet ---------- */
+.mission-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 80dvh;
+  padding: 6px 12px calc(12px + var(--safe-bottom));
+  overscroll-behavior: contain;
+}
+.mission-sheet:focus { outline: none; }
+.mission-sheet > * { flex-shrink: 0; }
+.mission-sheet .session-switcher-sheet-handle { margin: 4px auto 2px; }
+.mission-sheet .mission-tile__live,
+.mission-sheet .mission-tile__question {
+  -webkit-line-clamp: 1;
+}
+
+/* ---------- Desktop sidebar: the Active group ---------- */
+.sidebar-active {
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+.sidebar-session:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -2px;
+}
+.sidebar-session-server {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.sidebar-session-more {
+  flex-shrink: 0;
+  width: 20px;
+  height: 24px;
+  margin: -4px -8px -4px -4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.sidebar-session:hover .sidebar-session-more,
+.sidebar-session-more:focus-visible { opacity: 1; }
+@media (hover: none) {
+  .sidebar-session-more {
+    opacity: 1;
+    width: 40px;
+    height: 40px;
+    margin: -10px -14px -10px -8px;
+  }
+}
+
+/* ---------- One line per session in Others ---------- */
 .mission-quiet {
   display: flex;
   align-items: center;
@@ -448,7 +665,7 @@
   -webkit-touch-callout: none;
   user-select: none;
 }
-.mission-quiet + .mission-quiet { border-top: 1px solid var(--panel-border); }
+.mission-quiet { border-top: 1px solid var(--panel-border); }
 .mission-quiet:active { background: var(--panel-border); }
 .mission-quiet:focus-visible {
   outline: 2px solid var(--accent-blue);
@@ -466,7 +683,7 @@
   white-space: nowrap;
 }
 
-.mission-quiet__server {
+.mission-quiet__meta {
   flex-shrink: 1;
   min-width: 0;
   max-width: 30%;

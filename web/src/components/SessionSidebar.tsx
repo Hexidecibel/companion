@@ -30,11 +30,22 @@ import { AgentsNavButton } from './agents/AgentsNavButton';
 import { useConnectionHealth, ServerHealth } from '../hooks/useConnectionHealth';
 import { ApiKeyBadge, ProfileBadge } from './ProfilePicker';
 import { SessionRecap } from './SessionRecap';
-import { nestChildSessions, sessionTitle } from '../utils/threadTree';
+import { sessionTitle } from '../utils/threadTree';
+import { jumpOrder, projectKey, sidebarSections, threadsKey, type SidebarRow } from '../utils/sidebarSections';
+import { missionKey } from '../services/missionOrder';
+import type { ActiveSessions } from '../hooks/useActiveSessions';
+import { activeMenuItems } from './mission/SessionActions';
+import { PinIcon } from './mission/RowMarks';
+import { menuAtButton } from './mission/useTileMenu';
+import { missionState, needsYou, type MissionState } from '../services/missionState';
 import { shownStatus } from '../services/connectionDisplay';
 
 interface SessionSidebarProps {
   summaries: Map<string, ServerSummary>;
+  /** Active and Others (services/activeSessions.ts). */
+  list: ActiveSessions;
+  /** The sessions on screen in the order of their jump numbers. */
+  onOrderChange?: (order: ActiveSession[]) => void;
   activeSession: ActiveSession | null;
   onSelectSession: (serverId: string, sessionId: string) => void;
   onSessionCreated?: (serverId: string, sessionName: string) => void;
@@ -52,6 +63,7 @@ interface SessionSidebarProps {
   workGroups?: Map<string, WorkGroup[]>;
   mobileOpen?: boolean;
   showJumpNumbers?: boolean;
+  /** missionKey -> 1 to 9 */
   jumpNumberMap?: Map<string, number>;
   style?: React.CSSProperties;
   /** Open the all-sessions Agents page. */
@@ -59,9 +71,11 @@ interface SessionSidebarProps {
   agentsActive?: boolean;
 }
 
-export const STATUS_DOT_CLASS: Record<SessionSummary['status'], string> = {
-  waiting: 'status-dot-blue status-dot-pulse status-dot-waiting',
+/** Same meaning as on the phone tiles: amber only when the session needs the user. */
+export const STATE_DOT_CLASS: Record<MissionState, string> = {
+  needs_you: 'status-dot-blue status-dot-pulse status-dot-waiting',
   working: 'status-dot-blue status-dot-working',
+  done: 'status-dot-green',
   idle: 'status-dot-gray',
   error: 'status-dot-red',
 };
@@ -69,6 +83,7 @@ export const STATUS_DOT_CLASS: Record<SessionSummary['status'], string> = {
 type StatusFilter = 'all' | 'waiting' | 'working' | 'idle';
 
 function formatRelativeTime(timestamp: number): string {
+  if (!timestamp) return ''; // an empty chat
   const delta = Date.now() - timestamp;
   if (delta < 60_000) return 'now';
   const mins = Math.floor(delta / 60_000);
@@ -78,6 +93,10 @@ function formatRelativeTime(timestamp: number): string {
   const days = Math.floor(hours / 24);
   return `${days}d`;
 }
+
+/** What the filter and the order go by: a finished session is idle, not waiting. */
+const sidebarStatus = (s: SessionSummary): SessionSummary['status'] =>
+  (s.status === 'waiting' && !needsYou(s) ? 'idle' : s.status);
 
 const STATUS_PRIORITY: Record<SessionSummary['status'], number> = {
   waiting: 0,
@@ -89,7 +108,7 @@ const STATUS_PRIORITY: Record<SessionSummary['status'], number> = {
 function sortSessions(sessions: SessionSummary[]): SessionSummary[] {
   return [...sessions].sort((a, b) => {
     // Active sessions (waiting/working) always above idle
-    const pDiff = STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status];
+    const pDiff = STATUS_PRIORITY[sidebarStatus(a)] - STATUS_PRIORITY[sidebarStatus(b)];
     if (pDiff !== 0) return pDiff;
     // Within same priority, most recently active first
     return b.lastActivity - a.lastActivity;
@@ -98,7 +117,7 @@ function sortSessions(sessions: SessionSummary[]): SessionSummary[] {
 
 function filterSessions(sessions: SessionSummary[], filter: StatusFilter): SessionSummary[] {
   if (filter === 'all') return sessions;
-  return sessions.filter((s) => s.status === filter);
+  return sessions.filter((s) => sidebarStatus(s) === filter);
 }
 
 function buildHealthTooltip(health: ServerHealth): string {
@@ -134,7 +153,7 @@ const WORKER_STATUS_DOT: Record<string, string> = {
 
 interface ContextMenuState {
   type: 'server' | 'session' | 'worker';
-  position: { x: number; y: number };
+  position: { x: number; y: number; keyboard?: boolean };
   serverId: string;
   sessionId?: string;
   tmuxSessionName?: string;
@@ -144,6 +163,8 @@ interface ContextMenuState {
 
 export function SessionSidebar({
   summaries,
+  list,
+  onOrderChange,
   activeSession,
   onSelectSession,
   onSessionCreated,
@@ -205,12 +226,12 @@ export function SessionSidebar({
     return eventBus.on('open-new-project', handler);
   }, [snapshots]);
 
-  // Track sessions that go to "waiting" status while not active
+  // Track sessions that start to need the user while not active
   useEffect(() => {
     const waitingSessions = new Set<string>();
     for (const [serverId, summary] of summaries) {
       for (const session of summary.sessions) {
-        if (session.status === 'waiting') {
+        if (needsYou(session)) {
           const key = `${serverId}:${session.id}`;
           waitingSessions.add(key);
         }
@@ -258,6 +279,8 @@ export function SessionSidebar({
     return eventBus.on('companion-in-app-notification', handler);
   }, []);
 
+  const states = useMemo(() => new Map([...list.active, ...list.others].map((e) => [e.key, e.state])), [list]);
+
   // Count total sessions across all servers for filter visibility
   const totalSessionCount = useMemo(() => {
     let count = 0;
@@ -289,6 +312,19 @@ export function SessionSidebar({
     }
     return ids;
   }, [workGroups]);
+
+  const activeKeys = useMemo(() => list.active.map((e) => e.key), [list.active]);
+  const sections = useMemo(() => sidebarSections(
+    snapshots.map(({ serverId }) => ({
+      serverId,
+      sessions: filterSessions(sortSessions(summaries.get(serverId)?.sessions ?? []), statusFilter),
+      groups: (workGroups?.get(serverId) ?? []).filter((g) => g.status === 'active' || g.status === 'merging'),
+    })),
+    activeKeys,
+    workerSessionIds,
+  ), [snapshots, summaries, statusFilter, workGroups, activeKeys, workerSessionIds]);
+  const order = useMemo(() => jumpOrder(sections, activeKeys, collapsedGroups), [sections, activeKeys, collapsedGroups]);
+  useEffect(() => { onOrderChange?.(order); }, [order, onOrderChange]);
 
   const toggleGroupCollapse = (groupId: string) => {
     setCollapsedGroups(prev => {
@@ -413,6 +449,12 @@ export function SessionSidebar({
     const isActive = activeSession?.serverId === serverId && activeSession?.sessionId === sessionId;
 
     const items: ContextMenuEntry[] = [];
+    const entry = [...list.active, ...list.others].find((e) => e.serverId === serverId && e.session.id === sessionId);
+    if (entry) {
+      // One step up or down is a step past the next row on screen.
+      const onTop = new Set(sections.active.map((row) => missionKey(row.serverId, row.session.id)));
+      items.push(...activeMenuItems(list, entry, list.active.map((e) => e.key).filter((k) => onTop.has(k))), null);
+    }
 
     // Split view options (desktop only)
     if (onOpenInSplit && !isActive && !isSecondary) {
@@ -478,7 +520,260 @@ export function SessionSidebar({
     });
 
     return items;
-  }, [mutedSessions, onToggleMute, sessionBells, onSetBell, onOpenInSplit, onCloseSplit, secondarySession, activeSession, summaries, heraldOff]);
+  }, [mutedSessions, onToggleMute, sessionBells, onSetBell, onOpenInSplit, onCloseSplit, secondarySession, activeSession, summaries, heraldOff, list, sections]);
+
+  const pinnedKeys = useMemo(
+    () => new Set([...list.active, ...list.others].filter((e) => e.pinned).map((e) => e.key)),
+    [list],
+  );
+  const serverIdsShown = snapshots.filter((x) => (summaries.get(x.serverId)?.sessions.length ?? 0) > 0).length;
+  const jumpBadge = (serverId: string, sessionId: string) => {
+    const n = showJumpNumbers && jumpNumberMap?.get(missionKey(serverId, sessionId));
+    return n ? <span className="jump-badge">{n}</span> : null;
+  };
+
+  const dotClass = (serverId: string, session: SessionSummary) =>
+    STATE_DOT_CLASS[states.get(missionKey(serverId, session.id)) ?? missionState(session, false)];
+
+  /** One session with what hangs under it (workers, child chats). `inActive`: in the group on top. */
+  const renderRow = (row: SidebarRow, inActive = false) => {
+    const { serverId, session, children: threadChildren, group: foremanGroup } = row;
+    const snap = snapshots.find((x) => x.serverId === serverId);
+    const isConnected = !!snap && shownStatus(snap.state) === 'connected';
+    const isActive =
+      activeSession?.serverId === serverId &&
+      activeSession?.sessionId === session.id;
+    const isSecondary =
+      secondarySession?.serverId === serverId &&
+      secondarySession?.sessionId === session.id;
+
+    let sessionClass = 'sidebar-session';
+    if (isActive) sessionClass += ' active';
+    else if (isSecondary) sessionClass += ' active-secondary';
+    if (needsYou(session)) sessionClass += ' sidebar-session-waiting';
+
+    const isGroupCollapsed = foremanGroup ? collapsedGroups.has(foremanGroup.id) : false;
+    const threadKey = threadsKey(row);
+    const threadsCollapsed = collapsedGroups.has(threadKey);
+
+    return (
+      <div key={missionKey(serverId, session.id)}>
+        <div
+          className={sessionClass}
+          data-session-key={missionKey(serverId, session.id)}
+          role="button"
+          tabIndex={0}
+          aria-current={isActive || undefined}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            onSelectSession(serverId, session.id);
+          }}
+          onClick={() => onSelectSession(serverId, session.id)}
+          onContextMenu={(e) => handleSessionContextMenu(e, serverId, session.id, session.tmuxSessionName)}
+        >
+          {foremanGroup && (
+            <button
+              className="sidebar-group-toggle"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleGroupCollapse(foremanGroup.id);
+              }}
+            >
+              {isGroupCollapsed ? '\u25B6' : '\u25BC'}
+            </button>
+          )}
+          {!foremanGroup && threadChildren && (
+            <button
+              className="sidebar-group-toggle"
+              title={`${threadChildren.length} child chat${threadChildren.length === 1 ? '' : 's'}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleGroupCollapse(threadKey);
+              }}
+            >
+              {threadsCollapsed ? '\u25B6' : '\u25BC'}
+            </button>
+          )}
+          {jumpBadge(serverId, session.id)}
+          <span className={`status-dot ${isConnected ? dotClass(serverId, session) : 'status-dot-gray'}`} />
+          {unseenWaiting.has(`${serverId}:${session.id}`) && (
+            <span className="sidebar-attention-badge" />
+          )}
+          <div className="sidebar-session-info">
+            <span className="sidebar-session-name">
+              {sessionTitle(session)}
+              {threadChildren && threadsCollapsed && (
+                <span className="sidebar-thread-count"> +{threadChildren.length}</span>
+              )}
+              {foremanGroup && (
+                <span className="sidebar-foreman-label"> (foreman)</span>
+              )}
+              {session.agent === 'codex' && (
+                <span className="session-agent-label" title="OpenAI Codex CLI session"> Codex</span>
+              )}
+              {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
+              {sessionBells ? (
+                <SessionBellIcon bell={bellFor(sessionBells, session.id)} />
+              ) : mutedSessions?.has(session.id) && (
+                <span className="sidebar-muted-icon" title="Notifications muted">&#x1F515;</span>
+              )}
+            </span>
+            {foremanGroup && (
+              <div className="sidebar-group-progress">
+                <div className="sidebar-group-progress-bar">
+                  <div
+                    className="sidebar-group-progress-fill"
+                    style={{
+                      width: `${foremanGroup.workers.length > 0
+                        ? (foremanGroup.workers.filter(w => w.status === 'completed').length / foremanGroup.workers.length) * 100
+                        : 0}%`,
+                    }}
+                  />
+                </div>
+                <span className="sidebar-group-progress-text">
+                  {foremanGroup.workers.filter(w => w.status === 'completed').length}/{foremanGroup.workers.length}
+                </span>
+              </div>
+            )}
+            {inActive && serverIdsShown > 1 && (
+              <span className="sidebar-session-server">{snapshots.find((x) => x.serverId === serverId)?.serverName}</span>
+            )}
+            {!foremanGroup && (backgroundWorkLabel(session.backgroundWork) || session.currentActivity) && (
+              <span className={`sidebar-session-activity${session.backgroundWork ? ' background-work' : ''}`}>
+                {backgroundWorkLabel(session.backgroundWork) || session.currentActivity}
+              </span>
+            )}
+            {!foremanGroup && <SessionRecap recap={session.latestRecap} />}
+            {inActive && !foremanGroup && !session.latestRecap && !session.backgroundWork && !session.currentActivity && session.lastMessage && (
+              <span className="sidebar-session-activity">{session.lastMessage}</span>
+            )}
+          </div>
+          {/* Outside the name so a long name cannot cut it off; it takes the sparkline's room. */}
+          <ApiKeyBadge auth={session.auth} />
+          <BabysitBadge serverId={serverId} sessionId={session.id} />
+          <ReviewSidebarPill serverId={serverId} sessionId={session.id} />
+          {!session.auth?.overridesLogin && session.recentTimestamps && session.recentTimestamps.length > 0 && (
+            <Sparkline timestamps={session.recentTimestamps} />
+          )}
+          {pinnedKeys.has(missionKey(serverId, session.id)) && <PinIcon />}
+          <span className="sidebar-session-time">
+            {formatRelativeTime(session.lastActivity)}
+          </span>
+          {inActive && (
+            <button
+              className="sidebar-session-more"
+              aria-label={`Menu for ${sessionTitle(session)}`}
+              aria-haspopup="menu"
+              onClick={(e) => {
+                e.stopPropagation();
+                setContextMenu({ type: 'session', position: menuAtButton(e), serverId, sessionId: session.id, tmuxSessionName: session.tmuxSessionName });
+              }}
+            >
+              {'\u22ee'}
+            </button>
+          )}
+        </div>
+
+        {/* Worker sessions nested under foreman */}
+        {foremanGroup && !isGroupCollapsed && (
+          <div className="sidebar-worker-list">
+            {foremanGroup.workers.map((worker, idx) => {
+              const isWorkerActive =
+                activeSession?.serverId === serverId &&
+                activeSession?.sessionId === worker.sessionId;
+              const isLast = idx === foremanGroup.workers.length - 1;
+
+              return (
+                <div
+                  key={worker.id}
+                  className={`sidebar-worker ${isWorkerActive ? 'active' : ''}`}
+                  onClick={() => onSelectSession(serverId, worker.sessionId)}
+                  onContextMenu={(e) => handleWorkerContextMenu(e, serverId, worker, foremanGroup)}
+                >
+                  <span className="sidebar-worker-connector">
+                    {isLast ? '\u2514' : '\u251C'}
+                  </span>
+                  <span className={`status-dot ${WORKER_STATUS_DOT[worker.status] || 'status-dot-gray'}`} />
+                  <div className="sidebar-session-info">
+                    <span className="sidebar-session-name">
+                      {worker.taskSlug}
+                    </span>
+                    {worker.lastActivity && worker.status === 'working' && (
+                      <span className="sidebar-session-activity">
+                        {worker.lastActivity}
+                      </span>
+                    )}
+                    {worker.status === 'waiting' && (
+                      <span className="sidebar-session-activity sidebar-worker-waiting">
+                        Waiting for input
+                      </span>
+                    )}
+                    {worker.status === 'completed' && (
+                      <span className="sidebar-session-activity sidebar-worker-done">
+                        Done
+                      </span>
+                    )}
+                    {worker.status === 'error' && (
+                      <span className="sidebar-session-activity sidebar-worker-error">
+                        Error
+                      </span>
+                    )}
+                  </div>
+                  <span className="sidebar-session-time">
+                    {formatRelativeTime(worker.startedAt)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Codex-app child chats nested under the chat that created them */}
+        {threadChildren && !threadsCollapsed && (
+          <div className="sidebar-worker-list sidebar-thread-list">
+            {threadChildren.map(({ session: child, depth }, idx) => {
+              const isChildActive =
+                activeSession?.serverId === serverId &&
+                activeSession?.sessionId === child.id;
+              const isLast = idx === threadChildren.length - 1;
+              return (
+                <div
+                  key={child.id}
+                  className={`sidebar-worker sidebar-thread-child ${isChildActive ? 'active' : ''}${needsYou(child) ? ' sidebar-session-waiting' : ''}`}
+                  style={depth > 1 ? { paddingLeft: 8 + (depth - 1) * 14 } : undefined}
+                  onClick={() => onSelectSession(serverId, child.id)}
+                  onContextMenu={(e) => handleSessionContextMenu(e, serverId, child.id, child.tmuxSessionName)}
+                >
+                  <span className="sidebar-worker-connector">
+                    {isLast ? '\u2514' : '\u251C'}
+                  </span>
+                  {jumpBadge(serverId, child.id)}
+                  <span className={`status-dot ${isConnected ? dotClass(serverId, child) : 'status-dot-gray'}`} />
+                  {unseenWaiting.has(`${serverId}:${child.id}`) && (
+                    <span className="sidebar-attention-badge" />
+                  )}
+                  <div className="sidebar-session-info">
+                    <span className="sidebar-session-name">{sessionTitle(child)}</span>
+                    {child.thread?.pending ? (
+                      <span className="sidebar-session-activity sidebar-thread-pending">Starting</span>
+                    ) : (backgroundWorkLabel(child.backgroundWork) || child.currentActivity) ? (
+                      <span className="sidebar-session-activity">
+                        {backgroundWorkLabel(child.backgroundWork) || child.currentActivity}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="sidebar-session-time">
+                    {formatRelativeTime(child.lastActivity)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+  );
+  };
 
   return (
     <aside className={`sidebar${mobileOpen ? ' sidebar-open' : ''}`} style={style}>
@@ -537,26 +832,23 @@ export function SessionSidebar({
           </div>
         )}
 
+        {sections.active.length > 0 && (
+          <div className="sidebar-active" role="group" aria-label="Active sessions">
+            <div className="sidebar-server-name">
+              <span>Active</span>
+              <span className="sidebar-session-count">{sections.active.length}</span>
+            </div>
+            {sections.active.map((row) => renderRow(row, true))}
+          </div>
+        )}
+
         {snapshots.map((snap) => {
           const summary = summaries.get(snap.serverId);
           // Displayed status: a reconnect that finishes within QUIET_RECONNECT_MS never flashes.
           const status = shownStatus(snap.state);
           const isConnected = status === 'connected';
-          const allSessions = summary
-            ? filterSessions(sortSessions(summary.sessions), statusFilter)
-            : [];
-
-          // Get active work groups for this server
-          const serverGroups = (workGroups?.get(snap.serverId) || [])
-            .filter(g => g.status === 'active' || g.status === 'merging');
-
-          // Separate foreman sessions (that have a work group) from regular sessions
-          const foremanSessionIds = new Set(serverGroups.map(g => g.foremanSessionId));
-
-          // Sessions that are NOT workers (foremen + regular sessions)
-          // Codex-app child chats (thread.parentId) nest under their parent row.
-          const threadTree = nestChildSessions(allSessions.filter(s => !workerSessionIds.has(s.id)));
-          const topLevelSessions = threadTree.topLevel;
+          const projects = sections.rest.get(snap.serverId) ?? [];
+          const listed = projects.reduce((n, p) => n + p.rows.length, 0);
 
           const health = healthByServer.get(snap.serverId);
           const healthTooltip = health ? buildHealthTooltip(health) : snap.serverName;
@@ -573,9 +865,7 @@ export function SessionSidebar({
                 />
                 <span>{snap.serverName}</span>
                 {summary && !isConnected && <ServerFreshness serverId={snap.serverId} status={status} />}
-                {summary && summary.sessions.length > 0 && (
-                  <span className="sidebar-session-count">{summary.sessions.length}</span>
-                )}
+                {listed > 0 && <span className="sidebar-session-count">{listed}</span>}
                 {isConnected && (
                   <>
                     <button
@@ -654,274 +944,40 @@ export function SessionSidebar({
               )}
 
               {summary && summary.sessions.length === 0 && (
-                <div className="sidebar-server-offline">No active sessions</div>
+                <div className="sidebar-server-offline">No sessions</div>
               )}
 
-              {summary && summary.sessions.length > 0 && allSessions.length === 0 && (
-                <div className="sidebar-server-offline">No {statusFilter} sessions</div>
+              {summary && summary.sessions.length > 0 && projects.length === 0 && (
+                <div className="sidebar-server-offline">
+                  {sections.active.some((row) => row.serverId === snap.serverId)
+                    ? 'All in Active'
+                    : `No ${statusFilter} sessions`}
+                </div>
               )}
 
-              {summary && allSessions.length > 0 &&
-                (() => {
-                  // Group sessions by projectPath for multi-session projects
-                  const projectGroups: { path: string; name: string; sessions: SessionSummary[] }[] = [];
-                  const groupMap = new Map<string, SessionSummary[]>();
-                  const groupOrder: string[] = [];
-                  for (const session of topLevelSessions) {
-                    const key = session.projectPath || session.name;
-                    if (!groupMap.has(key)) {
-                      groupMap.set(key, []);
-                      groupOrder.push(key);
-                    }
-                    groupMap.get(key)!.push(session);
-                  }
-                  for (const key of groupOrder) {
-                    const sessions = groupMap.get(key)!;
-                    projectGroups.push({
-                      path: key,
-                      name: key.split('/').pop() || key,
-                      sessions,
-                    });
-                  }
-
-                  // Cached sessions stay clickable while reconnecting / offline
-                  // (the conversation opens from the offline cache).
-                  return (<div>{projectGroups.map((group) => {
-                    const showGroupHeader = group.sessions.length > 1;
-                    const isGroupCollapsedProject = collapsedGroups.has(`project:${group.path}`);
-
-                    return (
-                      <div key={group.path}>
-                        {showGroupHeader && (
-                          <div
-                            className="sidebar-project-header"
-                            onClick={() => toggleGroupCollapse(`project:${group.path}`)}
-                          >
-                            <span className="sidebar-group-toggle-inline">
-                              {isGroupCollapsedProject ? '\u25B6' : '\u25BC'}
-                            </span>
-                            <span className="sidebar-project-name">{group.name}</span>
-                            <span className="sidebar-session-count">{group.sessions.length}</span>
-                          </div>
-                        )}
-                        {(!showGroupHeader || !isGroupCollapsedProject) &&
-                          group.sessions.map((session) => {
-                  const isActive =
-                    activeSession?.serverId === snap.serverId &&
-                    activeSession?.sessionId === session.id;
-                  const isSecondary =
-                    secondarySession?.serverId === snap.serverId &&
-                    secondarySession?.sessionId === session.id;
-
-                  let sessionClass = 'sidebar-session';
-                  if (isActive) sessionClass += ' active';
-                  else if (isSecondary) sessionClass += ' active-secondary';
-                  if (session.status === 'waiting') sessionClass += ' sidebar-session-waiting';
-
-                  // Check if this session is a foreman with a work group
-                  const foremanGroup = foremanSessionIds.has(session.id)
-                    ? serverGroups.find(g => g.foremanSessionId === session.id)
-                    : undefined;
-
-                  const isGroupCollapsed = foremanGroup ? collapsedGroups.has(foremanGroup.id) : false;
-                  const threadChildren = threadTree.childrenOf.get(session.id);
-                  const threadKey = `threads:${snap.serverId}:${session.id}`;
-                  const threadsCollapsed = collapsedGroups.has(threadKey);
-
-                  return (
-                    <div key={session.id}>
+              {/* Cached sessions stay clickable while reconnecting / offline
+                  (the conversation opens from the offline cache). */}
+              {projects.map((project) => {
+                const showHeader = project.rows.length > 1;
+                const isFolded = showHeader && collapsedGroups.has(projectKey(project.path));
+                return (
+                  <div key={project.path}>
+                    {showHeader && (
                       <div
-                        className={sessionClass}
-                        onClick={() => onSelectSession(snap.serverId, session.id)}
-                        onContextMenu={(e) => handleSessionContextMenu(e, snap.serverId, session.id, session.tmuxSessionName)}
+                        className="sidebar-project-header"
+                        onClick={() => toggleGroupCollapse(projectKey(project.path))}
                       >
-                        {foremanGroup && (
-                          <button
-                            className="sidebar-group-toggle"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleGroupCollapse(foremanGroup.id);
-                            }}
-                          >
-                            {isGroupCollapsed ? '\u25B6' : '\u25BC'}
-                          </button>
-                        )}
-                        {!foremanGroup && threadChildren && (
-                          <button
-                            className="sidebar-group-toggle"
-                            title={`${threadChildren.length} child chat${threadChildren.length === 1 ? '' : 's'}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleGroupCollapse(threadKey);
-                            }}
-                          >
-                            {threadsCollapsed ? '\u25B6' : '\u25BC'}
-                          </button>
-                        )}
-                        {showJumpNumbers && jumpNumberMap?.has(session.id) && (
-                          <span className="jump-badge">{jumpNumberMap.get(session.id)}</span>
-                        )}
-                        <span className={`status-dot ${isConnected ? STATUS_DOT_CLASS[session.status] : 'status-dot-gray'}`} />
-                        {unseenWaiting.has(`${snap.serverId}:${session.id}`) && (
-                          <span className="sidebar-attention-badge" />
-                        )}
-                        <div className="sidebar-session-info">
-                          <span className="sidebar-session-name">
-                            {sessionTitle(session)}
-                            {threadChildren && threadsCollapsed && (
-                              <span className="sidebar-thread-count"> +{threadChildren.length}</span>
-                            )}
-                            {foremanGroup && (
-                              <span className="sidebar-foreman-label"> (foreman)</span>
-                            )}
-                            {session.agent === 'codex' && (
-                              <span className="session-agent-label" title="OpenAI Codex CLI session"> Codex</span>
-                            )}
-                            {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
-                            {sessionBells ? (
-                              <SessionBellIcon bell={bellFor(sessionBells, session.id)} />
-                            ) : mutedSessions?.has(session.id) && (
-                              <span className="sidebar-muted-icon" title="Notifications muted">&#x1F515;</span>
-                            )}
-                          </span>
-                          {foremanGroup && (
-                            <div className="sidebar-group-progress">
-                              <div className="sidebar-group-progress-bar">
-                                <div
-                                  className="sidebar-group-progress-fill"
-                                  style={{
-                                    width: `${foremanGroup.workers.length > 0
-                                      ? (foremanGroup.workers.filter(w => w.status === 'completed').length / foremanGroup.workers.length) * 100
-                                      : 0}%`,
-                                  }}
-                                />
-                              </div>
-                              <span className="sidebar-group-progress-text">
-                                {foremanGroup.workers.filter(w => w.status === 'completed').length}/{foremanGroup.workers.length}
-                              </span>
-                            </div>
-                          )}
-                          {!foremanGroup && (backgroundWorkLabel(session.backgroundWork) || session.currentActivity) && (
-                            <span className={`sidebar-session-activity${session.backgroundWork ? ' background-work' : ''}`}>
-                              {backgroundWorkLabel(session.backgroundWork) || session.currentActivity}
-                            </span>
-                          )}
-                          {!foremanGroup && <SessionRecap recap={session.latestRecap} />}
-                        </div>
-                        {/* Outside the name so a long name cannot cut it off; it takes the sparkline's room. */}
-                        <ApiKeyBadge auth={session.auth} />
-                        <BabysitBadge serverId={snap.serverId} sessionId={session.id} />
-                        <ReviewSidebarPill serverId={snap.serverId} sessionId={session.id} />
-                        {!session.auth?.overridesLogin && session.recentTimestamps && session.recentTimestamps.length > 0 && (
-                          <Sparkline timestamps={session.recentTimestamps} />
-                        )}
-                        <span className="sidebar-session-time">
-                          {formatRelativeTime(session.lastActivity)}
+                        <span className="sidebar-group-toggle-inline">
+                          {isFolded ? '\u25B6' : '\u25BC'}
                         </span>
+                        <span className="sidebar-project-name">{project.name}</span>
+                        <span className="sidebar-session-count">{project.rows.length}</span>
                       </div>
-
-                      {/* Worker sessions nested under foreman */}
-                      {foremanGroup && !isGroupCollapsed && (
-                        <div className="sidebar-worker-list">
-                          {foremanGroup.workers.map((worker, idx) => {
-                            const isWorkerActive =
-                              activeSession?.serverId === snap.serverId &&
-                              activeSession?.sessionId === worker.sessionId;
-                            const isLast = idx === foremanGroup.workers.length - 1;
-
-                            return (
-                              <div
-                                key={worker.id}
-                                className={`sidebar-worker ${isWorkerActive ? 'active' : ''}`}
-                                onClick={() => onSelectSession(snap.serverId, worker.sessionId)}
-                                onContextMenu={(e) => handleWorkerContextMenu(e, snap.serverId, worker, foremanGroup)}
-                              >
-                                <span className="sidebar-worker-connector">
-                                  {isLast ? '\u2514' : '\u251C'}
-                                </span>
-                                <span className={`status-dot ${WORKER_STATUS_DOT[worker.status] || 'status-dot-gray'}`} />
-                                <div className="sidebar-session-info">
-                                  <span className="sidebar-session-name">
-                                    {worker.taskSlug}
-                                  </span>
-                                  {worker.lastActivity && worker.status === 'working' && (
-                                    <span className="sidebar-session-activity">
-                                      {worker.lastActivity}
-                                    </span>
-                                  )}
-                                  {worker.status === 'waiting' && (
-                                    <span className="sidebar-session-activity sidebar-worker-waiting">
-                                      Waiting for input
-                                    </span>
-                                  )}
-                                  {worker.status === 'completed' && (
-                                    <span className="sidebar-session-activity sidebar-worker-done">
-                                      Done
-                                    </span>
-                                  )}
-                                  {worker.status === 'error' && (
-                                    <span className="sidebar-session-activity sidebar-worker-error">
-                                      Error
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="sidebar-session-time">
-                                  {formatRelativeTime(worker.startedAt)}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Codex-app child chats nested under the chat that created them */}
-                      {threadChildren && !threadsCollapsed && (
-                        <div className="sidebar-worker-list sidebar-thread-list">
-                          {threadChildren.map(({ session: child, depth }, idx) => {
-                            const isChildActive =
-                              activeSession?.serverId === snap.serverId &&
-                              activeSession?.sessionId === child.id;
-                            const isLast = idx === threadChildren.length - 1;
-                            return (
-                              <div
-                                key={child.id}
-                                className={`sidebar-worker sidebar-thread-child ${isChildActive ? 'active' : ''}${child.status === 'waiting' ? ' sidebar-session-waiting' : ''}`}
-                                style={depth > 1 ? { paddingLeft: 8 + (depth - 1) * 14 } : undefined}
-                                onClick={() => onSelectSession(snap.serverId, child.id)}
-                                onContextMenu={(e) => handleSessionContextMenu(e, snap.serverId, child.id, child.tmuxSessionName)}
-                              >
-                                <span className="sidebar-worker-connector">
-                                  {isLast ? '\u2514' : '\u251C'}
-                                </span>
-                                <span className={`status-dot ${isConnected ? STATUS_DOT_CLASS[child.status] : 'status-dot-gray'}`} />
-                                {unseenWaiting.has(`${snap.serverId}:${child.id}`) && (
-                                  <span className="sidebar-attention-badge" />
-                                )}
-                                <div className="sidebar-session-info">
-                                  <span className="sidebar-session-name">{sessionTitle(child)}</span>
-                                  {child.thread?.pending ? (
-                                    <span className="sidebar-session-activity sidebar-thread-pending">Starting</span>
-                                  ) : (backgroundWorkLabel(child.backgroundWork) || child.currentActivity) ? (
-                                    <span className="sidebar-session-activity">
-                                      {backgroundWorkLabel(child.backgroundWork) || child.currentActivity}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <span className="sidebar-session-time">
-                                  {formatRelativeTime(child.lastActivity)}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                      </div>
-                    );
-                  })}</div>);
-                })()}
+                    )}
+                    {!isFolded && project.rows.map((row) => renderRow(row))}
+                  </div>
+                );
+              })}
             </div>
           );
         })}

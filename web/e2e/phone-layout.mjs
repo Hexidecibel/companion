@@ -61,7 +61,7 @@ const old = before ? await start({ root: before }) : null;
 
 async function chat(where, size, opts, open = {}) {
   const page = await where.open({ size: String(size), screen: 'list', extra: session(opts), ...open });
-  await page.locator('.mobile-session-item, .sidebar [class*="session"]', { hasText: opts?.title ?? 'orchard' }).last().click();
+  await page.locator('.mission-tile__name, .sidebar [class*="session"]', { hasText: opts?.title ?? 'orchard' }).last().click();
   await page.locator('.session-header').waitFor();
   await page.locator('.msg-bubble').last().waitFor();
   if (opts?.agents !== false && size <= 768 && where === app) await page.getByText(/^Agents \d/).waitFor();

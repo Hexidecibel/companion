@@ -166,7 +166,7 @@ async function shoot(browser, base, review, job) {
       await cdp.send('DOM.enable');
       await cdp.send('CSS.enable');
       const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
-      const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'button:not(:disabled), a, [role=button], [role=menuitem], summary, .mobile-session-item, .session-item' });
+      const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'button:not(:disabled), a, [role=button], [role=menuitem], summary, .session-item' });
       for (const state of list(opt.state, [])) {
         const forcedPseudoClasses = { hover: ['hover'], active: ['hover', 'active'], focus: ['focus', 'focus-visible'] }[state];
         for (const nodeId of nodeIds) await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses });

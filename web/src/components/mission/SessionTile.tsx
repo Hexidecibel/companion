@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PendingPrompt, SessionSummary } from '../../types';
 import { normalizeOptions } from '../QuestionBlock';
 import { AutoConfirmTime, OPEN_TERMINAL_TEXT } from '../AutoConfirmCard';
@@ -6,30 +6,35 @@ import { ApprovalDetails } from '../ApprovalDetails';
 import { PromptGuard } from '../PromptGuard';
 import { BabysitBadge } from '../babysit/BabysitBadge';
 import { ApiKeyBadge, ProfileBadge } from '../ProfilePicker';
-import { ContextMenu, type ContextMenuEntry } from '../ContextMenu';
+import type { SessionBell } from '../../hooks/useSessionBell';
 import { backgroundWorkLabel } from '../../utils/backgroundWork';
 import { sendChoice } from '../../services/sendChoice';
 import { missionState, type MissionState } from '../../services/missionState';
-import { useTileMenu } from './useTileMenu';
+import { sessionTitle } from '../../utils/threadTree';
+import { useTileMenu, type MenuAt } from './useTileMenu';
+import { RowMarks } from './RowMarks';
 
 export interface SessionTileProps {
   serverId: string;
   session: SessionSummary;
-  /** Shown only when there are 2+ servers. */
-  serverLabel?: string;
+  /** Small second line: server (with 2+ servers), parent chat, running agents. */
+  meta?: string;
   /** The session did something since this device last opened it. */
   unseen?: boolean;
-  /** Clock for relative times (MissionControl ticks it). */
+  /** Clock for relative times (useActiveSessions ticks it). */
   now?: number;
   /** needs_you / done / working / idle / error (default: derived from session + unseen). */
   state?: MissionState;
   /** Briefly highlighted (the "Needs you" strip pointed at it). */
   highlighted?: boolean;
+  pinned?: boolean;
+  bell?: SessionBell;
+  /** The session on screen (switch sheet). */
+  current?: boolean;
+  /** Prompts show their question only; they are answered in the session or on the overview. */
+  compact?: boolean;
   onOpen: (serverId: string, sessionId: string, pending: boolean) => void;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  /** Long-press "Mark done": the automatic needs you / done call was wrong. */
-  onMarkDone?: () => void;
+  onMenu?: (at: MenuAt) => void;
 }
 
 /** Options that need typed text: never a one-tap answer on a tile. */
@@ -73,8 +78,8 @@ type AnswerState =
   /** The key was sent, nobody can tell what it did: the card starts over, this stays. */
   | { step: 'unclear'; signature: string; message: string };
 
-export const SessionTile = memo(function SessionTile({
-  serverId, session, serverLabel, unseen, state: stateProp, now = Date.now(), highlighted, onOpen, onMoveUp, onMoveDown, onMarkDone,
+export function SessionTile({
+  serverId, session, meta, unseen, state: stateProp, now = Date.now(), highlighted, pinned, bell, current: onScreen, compact, onOpen, onMenu,
 }: SessionTileProps) {
   const state = stateProp ?? missionState(session, !!unseen);
   // Only a session that needs the user shows a prompt; a "done" one shows its report.
@@ -94,7 +99,8 @@ export const SessionTile = memo(function SessionTile({
   const inline = inlineAnswerable(prompt);
 
   const open = useCallback(() => onOpen(serverId, session.id, needs), [onOpen, serverId, session.id, needs]);
-  const { menu, closeMenu, handlers } = useTileMenu(open, !!onMoveUp || !!onMoveDown || !!onMarkDone);
+  const showMenu = useCallback((at: MenuAt) => onMenu?.(at), [onMenu]);
+  const handlers = useTileMenu(open, showMenu);
 
   const choose = useCallback(async (index: number) => {
     if (!prompt) return;
@@ -118,28 +124,22 @@ export const SessionTile = memo(function SessionTile({
     else setAnswer({ step: result.reason === 'stale' ? 'stale' : 'error', signature });
   }, [prompt, options, serverId, session.id, session.tmuxSessionName]);
 
-  const menuItems: ContextMenuEntry[] = [
-    { label: 'Move up', onClick: () => onMoveUp?.(), disabled: !onMoveUp },
-    { label: 'Move down', onClick: () => onMoveDown?.(), disabled: !onMoveDown },
-    null,
-    ...(onMarkDone ? [{ label: 'Mark done', onClick: onMarkDone }] : []),
-    { label: 'Open', onClick: open },
-  ];
-
   const tone = TONE[state];
   const live = state === 'done'
     ? session.lastMessage || session.currentActivity
-    : backgroundWorkLabel(session.backgroundWork) || session.currentActivity || session.lastMessage;
+    : backgroundWorkLabel(session.backgroundWork) || session.currentActivity || session.lastMessage || session.latestRecap?.text;
   const time = needs && session.waitingSince
     ? `waiting ${formatAgo(Math.max(0, now - session.waitingSince))}`
     : session.lastActivity > 0
       ? formatAgo(Math.max(0, now - session.lastActivity))
       : '';
-  const name = session.friendlyName || session.name;
+  const name = sessionTitle(session);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
   let promptBody: React.ReactNode = null;
-  if (needs) {
+  if (needs && compact) {
+    promptBody = <div className="mission-tile__question">{prompt?.question.split('\n')[0] || 'Waiting for you'}</div>;
+  } else if (needs) {
     if (current?.step === 'stale') {
       promptBody = (
         <button type="button" className="mission-tile__notice mission-tile__notice--stale" onClick={(e) => { stop(e); open(); }}>
@@ -192,13 +192,13 @@ export const SessionTile = memo(function SessionTile({
 
   return (
     <div
-      className={`mission-tile mission-tile--${tone}${session.inactive ? ' mission-tile--inactive' : ''}${highlighted ? ' mission-tile--highlight' : ''}`}
+      className={`mission-tile mission-tile--${tone}${session.inactive ? ' mission-tile--inactive' : ''}${highlighted ? ' mission-tile--highlight' : ''}${onScreen ? ' mission-tile--current' : ''}`}
       data-testid="mission-tile"
       data-session-key={`${serverId}:${session.id}`}
       role="button"
       tabIndex={0}
-      aria-label={`${name}, ${STATE_LABEL[state]}`}
-      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}
+      aria-label={`${name}, ${STATE_LABEL[state]}${pinned ? ', pinned' : ''}${unseen ? ', new activity' : ''}`}
+      aria-current={onScreen || undefined}
       {...handlers}
     >
       <div className="mission-tile__top">
@@ -208,15 +208,14 @@ export const SessionTile = memo(function SessionTile({
         {session.profileId && <ProfileBadge label={session.profileLabel || session.profileId} />}
         <ApiKeyBadge auth={session.auth} />
         <BabysitBadge serverId={serverId} sessionId={session.id} />
-        {unseen && <span className="mission-tile__unseen" title="New activity" aria-label="New activity" />}
-        <span className={`mission-tile__time${needs ? ' mission-tile__time--waiting' : ''}`}>{time}</span>
+        <RowMarks
+          name={name} pinned={pinned} bell={bell} current={onScreen} unseen={unseen}
+          time={time} waiting={needs} onMenu={onMenu}
+        />
       </div>
-      {serverLabel && <div className="mission-tile__server">{serverLabel}</div>}
+      {meta && <div className="mission-tile__meta">{meta}</div>}
       {live && !promptBody && <div className="mission-tile__live">{live}</div>}
       {promptBody}
-      {menu && (
-        <ContextMenu items={menuItems} position={menu} onClose={closeMenu} />
-      )}
     </div>
   );
-});
+}

@@ -14,15 +14,15 @@ export const SIZES = {
 };
 
 async function openSession(page, { mobile }) {
-  if (mobile) await page.locator('.mobile-session-item', { hasText: 'orchard' }).first().click();
+  if (mobile) await page.locator('.mission-tile__name', { hasText: 'orchard' }).first().click();
   else await page.locator('.sidebar [class*="session"]', { hasText: 'orchard' }).last().click();
   await page.locator('.session-header').waitFor();
 }
 
 export const SCREENS = {
-  list: { ready: ['text=lighthouse', 'text=ferry', '.status-dot'] },
-  // Mission Control tiles: phones only.
-  overview: { sizes: ['390'], storage: { companion_mobile_view: 'overview' }, ready: ['text=Which storage should the tide tables use?'], heights: { 390: 1300 } },
+  list: { storage: { companion_others_open: '1' }, ready: ['text=lighthouse', 'text=ferry', '.status-dot, .mission-tile__dot'] },
+  // The phone's first screen with Others open.
+  overview: { sizes: ['390'], storage: { companion_others_open: '1' }, ready: ['text=Which storage should the tide tables use?'], heights: { 390: 1300 } },
   chat: { open: openSession, storage: { 'hideTools:orchard': '0' }, ready: ['.msg-bubble-user', 'text=Every row has a picker', '.tool-card'],
     ready1280: ['.agents-nav__badge--alert'], heights: { 390: 3200, 1280: 2700 } },
   terminal: {
@@ -41,13 +41,13 @@ export const SCREENS = {
     ready: ['[class*="rv-"] >> text=deploy.yml'], heights: { 390: 1600, 1280: 1400 },
   },
   agents: {
-    async open(page) { await page.locator('.agents-nav-row button').first().click(); },
+    async open(page) { await page.locator('.agents-nav').first().click(); },
     ready: ['text=Fetch the harbour data', 'text=Check the crew list'], ready1280: ['.agents-nav__badge--alert'],
   },
   file: { file: FILE_PATHS.file, open: openFile, ready: ['.file-viewer-line .hljs-keyword'] },
   diff: { file: FILE_PATHS.diff, open: openFile, ready: ['.file-viewer-diff-line.added'] },
   settings: {
-    async open(page, { mobile }) { await page.locator(mobile ? '.mobile-settings-btn' : '.sidebar-settings-btn').click(); },
+    async open(page, { mobile }) { await page.locator(mobile ? '.mobile-settings-btn:not(.mobile-new-btn)' : '.sidebar-settings-btn').click(); },
     ready: ['.ts-now .tc-btn', 'text=Garden tablet'], heights: { 390: 2900, 1280: 2700 },
   },
   // A chat before its first message: the most of a living background there is to see.

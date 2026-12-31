@@ -6668,28 +6668,6 @@ html {
   white-space: nowrap;
 }
 
-/* Mobile: project group header */
-.mobile-project-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px 2px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.mobile-project-count {
-  background: var(--bg-tertiary);
-  color: var(--text-muted);
-  font-size: 10px;
-  padding: 0 5px;
-  border-radius: var(--radius-md);
-  line-height: 16px;
-}
-
 /* Sidebar: mini progress bar under foreman */
 .sidebar-group-progress {
   display: flex;
@@ -8257,40 +8235,6 @@ html {
   gap: 12px;
 }
 
-/* Pulsing blue dot — needs attention */
-.mobile-attention-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent-blue);
-  flex-shrink: 0;
-  animation: attention-pulse 1.5s ease-in-out infinite;
-}
-
-@keyframes attention-pulse {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(var(--status-waiting-rgb), 0.5); }
-  50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(var(--status-waiting-rgb), 0); }
-}
-
-/* Spinning loader — session working */
-.mobile-session-spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--border-color);
-  border-top-color: var(--accent-blue);
-  border-radius: 50%;
-  flex-shrink: 0;
-  animation: session-spin 0.8s linear infinite;
-}
-
-@keyframes session-spin {
-  to { transform: rotate(360deg); }
-}
-
-.mobile-session-waiting {
-  background: rgba(var(--status-waiting-rgb), 0.06);
-}
-
 .mobile-settings-btn {
   background: none;
   border: none;
@@ -8353,7 +8297,6 @@ html {
   margin-bottom: 10px;
 }
 
-.mobile-server-new-btn,
 .mobile-server-tmux-btn {
   background: none;
   border: 1px solid var(--line-control);
@@ -8364,12 +8307,6 @@ html {
   padding: 3px 8px;
   border-radius: var(--radius-sm);
   line-height: 1;
-}
-
-.mobile-server-new-btn.active {
-  background: var(--gradient-button);
-  color: var(--on-accent);
-  border-color: var(--accent-purple);
 }
 
 .mobile-server-toggle-btn {
@@ -8419,133 +8356,10 @@ html {
   color: var(--accent-red);
 }
 
-.mobile-confirm-delete {
-  text-align: center;
-  padding: 8px 16px;
-  font-size: 13px;
-  color: var(--accent-red);
-  background: rgba(var(--status-error-rgb), 0.08);
-  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-  margin-top: -8px;
-}
-
-.mobile-confirm-cancel {
-  background: none;
-  border: none;
-  color: var(--accent-blue);
-  cursor: pointer;
-  font-size: 13px;
-  text-decoration: underline;
-}
-
 .mobile-server-status {
   color: var(--text-muted);
   font-size: 13px;
   padding: 6px 0;
-}
-
-/* Session Item */
-.mobile-session-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-md);
-  margin-bottom: 6px;
-  cursor: pointer;
-  min-height: 48px;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.1s;
-}
-
-.mobile-session-item:active {
-  background: var(--bg-hover);
-}
-
-.mobile-session-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.mobile-session-name {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mobile-session-activity {
-  font-size: 12px;
-  color: var(--accent-blue);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 2px;
-}
-
-.mobile-session-subagents {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-
-.mobile-subagent-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.mobile-subagent-dot.running {
-  background: var(--accent-blue);
-  animation: pulse 1.5s ease-in-out infinite;
-}
-
-.mobile-subagent-dot.done {
-  background: var(--accent-green);
-}
-
-.mobile-session-time {
-  font-size: 12px;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.mobile-session-kill-confirm {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.mobile-kill-btn {
-  background: none;
-  border: 1px solid rgba(var(--status-error-rgb), 0.4);
-  color: var(--accent-red);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: var(--radius-xs);
-  cursor: pointer;
-}
-
-.mobile-kill-btn:disabled {
-  opacity: 0.5;
-}
-
-.mobile-kill-cancel-btn {
-  background: none;
-  border: 1px solid var(--border-color);
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 4px 12px;
-  border-radius: var(--radius-xs);
-  cursor: pointer;
 }
 
 /* Empty state */
@@ -10534,7 +10348,7 @@ button.status-line-main {
   width: auto;
 }
 
-/* Narrow phones: the header row (title + List/Overview + Herald + settings)
+/* Narrow phones: the header row (title + Agents + Herald + new + settings)
    overflowed and pushed the settings gear off screen. Let the title shrink,
    tighten the gaps and drop the Herald text label (orb only). */
 .mobile-dashboard-header {
@@ -10569,39 +10383,17 @@ button.status-line-main {
   .mobile-dashboard-header .mobile-dashboard-title {
     font-size: 18px;
   }
-
-  .mobile-dashboard-header .mobile-view-toggle__btn {
-    padding: 0 9px;
-    font-size: 13.5px;
-  }
 }
 
-/* Codex-app child chats nested under their parent (sidebar + mobile) */
+/* Codex-app child chats nested under their parent (sidebar) */
 .sidebar-thread-count {
   color: var(--panel-text-2);
   font-size: 11px;
   font-weight: 400;
 }
 
-.sidebar-thread-pending,
-.mobile-thread-pending {
+.sidebar-thread-pending {
   color: var(--status-waiting);
-}
-
-.mobile-thread-toggle {
-  display: block;
-  background: none;
-  border: none;
-  color: var(--panel-text-2);
-  font-size: 12px;
-  padding: 2px 12px 4px 28px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.mobile-thread-children {
-  margin-left: 16px;
-  border-left: 1px solid var(--panel-border);
 }
 
 /* Per-chat model / effort: header chip + sheet (ModelChip.tsx, ModelSheet.tsx) */
@@ -10830,7 +10622,7 @@ button.status-line-main {
 }
 
 /* ========================================
-   MRU session switcher (Ctrl+Tab / Alt+`) and mobile recent sheet
+   MRU session switcher (Ctrl+Tab / Alt+`) and the phone's switch sheet
    ======================================== */
 
 .session-switcher-backdrop {
@@ -10949,12 +10741,6 @@ button.status-line-main {
   border-radius: var(--radius-2xs);
   background: var(--border-color);
   margin: 4px auto 6px;
-}
-
-.session-switcher-empty {
-  color: var(--text-secondary);
-  font-size: 13px;
-  padding: 12px 10px 16px;
 }
 
 .session-recent-btn {

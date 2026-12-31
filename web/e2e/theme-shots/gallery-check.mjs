@@ -38,7 +38,7 @@ async function open(size, screen = 'list', storage = {}) {
   await page.getByText('lighthouse').first().waitFor({ timeout: 60000 });
   return { page, mobile };
 }
-const settings = ({ page, mobile }) => page.locator(mobile ? '.mobile-settings-btn' : '.sidebar-settings-btn').click();
+const settings = ({ page, mobile }) => page.locator(mobile ? '.mobile-settings-btn:not(.mobile-new-btn)' : '.sidebar-settings-btn').click();
 const gallery = async (a) => { await settings(a); await a.page.getByRole('button', { name: 'All themes' }).click(); await a.page.locator('.tg-card').first().waitFor(); };
 const shot = async (page, name) => { if (dir) { await page.waitForTimeout(400); await page.screenshot({ path: join(dir, `${name}.png`) }); } };
 const classes = (page) => page.evaluate(() => document.documentElement.className);
@@ -129,7 +129,7 @@ try {
       await gallery(a);
       await page.locator('.tg-card', { hasText: 'Blueprint' }).click();
       await page.locator('.tb').waitFor();
-      if (mobile) await page.locator('.mobile-session-item', { hasText: 'orchard' }).first().click();
+      if (mobile) await page.locator('.mission-tile__name', { hasText: 'orchard' }).first().click();
       else await page.locator('.sidebar [class*="session"]', { hasText: 'orchard' }).last().click();
       await page.locator(needs).first().waitFor();
       await page.waitForTimeout(700);

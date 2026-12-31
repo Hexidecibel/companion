@@ -117,6 +117,15 @@ const nested = (args: Args, key: string): Args =>
 export const PROMPT_KEYS = ['prompt', 'startupPrompt', 'startup_prompt', 'initialPrompt', 'message', 'input', 'text'];
 export const ROOT_KEYS = ['commandRoot', 'command_root', 'cwd', 'workingDirectory', 'working_directory', 'workingFolder', 'working_folder', 'folder', 'directory', 'path'];
 export const PROJECT_KEYS = ['projectId', 'project_id', 'project'];
+/**
+ * The calling thread. Codex puts it in every tool call's `_meta.threadId`; with
+ * its shared app-server the environment is the app-server's, not the chat's.
+ */
+export function callerThreadId(meta: unknown, env: NodeJS.ProcessEnv): string | undefined {
+  const id = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).threadId : undefined;
+  return typeof id === 'string' && id.trim() ? id.trim() : env.CODEX_THREAD_ID;
+}
+
 export const THREAD_KEYS = ['threadId', 'thread_id', 'id', 'chatId', 'chat_id', 'thread'];
 export const TITLE_KEYS = ['title', 'name', 'threadTitle'];
 
@@ -200,6 +209,7 @@ interface ThreadLike {
   archived: boolean;
   pending: boolean;
   status: string;
+  waitingFor?: string;
   [k: string]: unknown;
 }
 
@@ -217,6 +227,7 @@ export function presentThread(t: ThreadLike): Record<string, unknown> {
     archived: t.archived,
     pending: t.pending,
     status: t.status,
+    ...(t.waitingFor ? { waitingFor: t.waitingFor } : {}),
     sessionName: t.sessionName,
     ...(t.parentSessionName ? { parentSessionName: t.parentSessionName } : {}),
     ...(t.titleSet !== undefined ? { titleSet: t.titleSet } : {}),

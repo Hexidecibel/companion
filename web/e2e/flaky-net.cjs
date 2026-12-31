@@ -142,7 +142,7 @@ function initScript({ port, token }) {
     new PerformanceObserver((list) => { for (const e of list.getEntries()) m.longTasks.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true });
   } catch { /* */ }
   setInterval(() => {
-    const n = document.querySelectorAll('.sidebar-session-name, .mobile-session-item').length;
+    const n = document.querySelectorAll('.sidebar-session-name, [data-testid^="mission-"]').length;
     m.samples++;
     if (n > 0) m.loaded = true;
     if (m.loaded) {
@@ -163,7 +163,7 @@ async function openPage(browser, proxy, viewport, label) {
 }
 
 async function openFirstSession(p) {
-  const sel = p.label === 'mobile' ? '.mobile-session-item' : '.sidebar-session-name';
+  const sel = p.label === 'mobile' ? '[data-testid^="mission-"]' : '.sidebar-session-name';
   await p.page.waitForSelector(sel, { timeout: 30000 });
   await p.page.locator(sel).first().click();
   await p.page.waitForSelector('textarea.input-bar-textarea', { timeout: 15000 }).catch(() => log(p.label, 'no textarea'));

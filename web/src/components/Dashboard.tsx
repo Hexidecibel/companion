@@ -28,16 +28,22 @@ import { HeraldPanel } from './herald/HeraldPanel';
 import { setViewedSessions } from '../services/tts/tonePolicy';
 import { setPresenceSessions } from '../services/presence';
 import { NeedsYouChip } from './mission/NeedsYouChip';
-import { useMissionOrder } from '../hooks/useMissionOrder';
+import { SessionActionsProvider } from './mission/SessionActions';
+import { SwitchSheet } from './mission/SwitchSheet';
+import { useActiveSessions } from '../hooks/useActiveSessions';
+import { stepActive } from '../services/activeSessions';
+import { missionKey } from '../services/missionOrder';
+import { missionState } from '../services/missionState';
+import { shownStatus } from '../services/connectionDisplay';
 import { markViewed } from '../services/lastViewed';
 import { nextWaiting } from '../services/nextWaiting';
 import { primaryModifier } from '../utils/shortcutMatch';
 import { useSessionMru } from '../hooks/useSessionMru';
-import { previousSession, switcherOrder } from '../utils/sessionMru';
+import { switcherOrder } from '../utils/sessionMru';
 import { sessionTitle } from '../utils/threadTree';
 import { BackLevelContext, useBackLayer } from '../hooks/useBackLayer';
 import { BACK_LEVEL, isNativeBackActive } from '../services/backStack';
-import { SessionSwitcher, RecentSessionsSheet, type SwitcherItem } from './SessionSwitcher';
+import { SessionSwitcher, type SwitcherItem } from './SessionSwitcher';
 
 interface DashboardProps {
   onSettings?: () => void;
@@ -50,8 +56,8 @@ export function Dashboard({ onSettings }: DashboardProps) {
   const [showNotifSettings, setShowNotifSettings] = useState(false);
   const [capabilitiesServerId, setCapabilitiesServerId] = useState<string | null>(null);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
-  /** Mobile: the recent-sessions bottom sheet. */
-  const [recentSheetOpen, setRecentSheetOpen] = useState(false);
+  /** Mobile: the switch sheet (Active and Others over the chat). */
+  const [switchSheetOpen, setSwitchSheetOpen] = useState(false);
   const [merging, setMerging] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(isMobileViewport());
@@ -70,6 +76,10 @@ export function Dashboard({ onSettings }: DashboardProps) {
   const [splitPreviewRatio, setSplitPreviewRatio] = useState<number | null>(null);
   const splitContainerRef = useRef<HTMLElement | null>(null);
   const summaries = useAllServerSummaries();
+  const summariesRef = useRef(summaries);
+  summariesRef.current = summaries;
+  // Active and Others: one answer for the overview, the switch sheet, swipes, the sidebar and the jump keys.
+  const sessionList = useActiveSessions(summaries, activeSession, { alwaysVisible: !isMobile });
   useSceneMood(summaries);
   const sessionMute = useSessionBell(activeSession?.serverId ?? null);
   const { snapshots } = useConnections();
@@ -95,10 +105,13 @@ export function Dashboard({ onSettings }: DashboardProps) {
   const prevActiveRef = useRef<ActiveSession | null>(null);
   useEffect(() => {
     const prev = prevActiveRef.current;
-    if (prev && (prev.serverId !== activeSession?.serverId || prev.sessionId !== activeSession?.sessionId)) {
-      markViewed(prev.serverId, prev.sessionId);
-    }
-    if (activeSession) markViewed(activeSession.serverId, activeSession.sessionId);
+    // A server whose clock is ahead: what it did last is seen too.
+    const seen = ({ serverId, sessionId }: ActiveSession) => {
+      const last = summariesRef.current.get(serverId)?.sessions.find((s) => s.id === sessionId)?.lastActivity ?? 0;
+      markViewed(serverId, sessionId, Math.max(Date.now(), last));
+    };
+    if (prev && (prev.serverId !== activeSession?.serverId || prev.sessionId !== activeSession?.sessionId)) seen(prev);
+    if (activeSession) seen(activeSession);
     prevActiveRef.current = activeSession;
   }, [activeSession]);
 
@@ -234,21 +247,30 @@ export function Dashboard({ onSettings }: DashboardProps) {
     return result;
   }, [snapshots, summaries]);
 
-  // Mod+Alt+1..9 follow the Mission Control tile order.
-  const { entries: missionEntries } = useMissionOrder(summaries);
-  const missionSessions = useMemo(
-    () => missionEntries.map((e) => ({ serverId: e.serverId, sessionId: e.session.id })),
-    [missionEntries],
+  const serverNames = useMemo(() => new Map(snapshots.map((s) => [s.serverId, s.serverName])), [snapshots]);
+  const offlineServers = useMemo(
+    () => new Set(snapshots.filter((s) => shownStatus(s.state) !== 'connected').map((s) => s.serverId)),
+    [snapshots],
+  );
+  const connectedServerIds = useMemo(
+    () => snapshots.filter((s) => s.state.status === 'connected').map((s) => s.serverId),
+    [snapshots],
   );
 
-  // Jump number map: sessionId -> 1-based index (max 9) for Ctrl+Alt badge display
-  const jumpNumberMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (let i = 0; i < Math.min(missionSessions.length, 9); i++) {
-      map.set(missionSessions[i].sessionId, i + 1);
-    }
-    return map;
-  }, [missionSessions]);
+  // Mod+Alt+1..9: Active first, then the rest. On a wide screen the sidebar
+  // says which rows are on screen, so that the numbers are the ones shown.
+  const [sidebarOrder, setSidebarOrder] = useState<ActiveSession[] | null>(null);
+  const jumpSessions = useMemo<ActiveSession[]>(
+    () => (!isMobile && sidebarOrder)
+      || [...sessionList.active, ...sessionList.others].map((e) => ({ serverId: e.serverId, sessionId: e.session.id })),
+    [isMobile, sidebarOrder, sessionList],
+  );
+
+  // Jump numbers (1 to 9) by missionKey, for the badges while Mod+Alt is held.
+  const jumpNumberMap = useMemo(
+    () => new Map(jumpSessions.slice(0, 9).map((s, i) => [missionKey(s.serverId, s.sessionId), i + 1])),
+    [jumpSessions],
+  );
 
   // Track Ctrl+Alt held state for showing jump number badges
   const [showJumpNumbers, setShowJumpNumbers] = useState(false);
@@ -324,10 +346,11 @@ export function Dashboard({ onSettings }: DashboardProps) {
     if (next) handleJumpToSession(next.serverId, next.sessionId);
   }, [summaries, activeSession, handleJumpToSession]);
 
-  // MRU of viewed sessions: Ctrl+Tab / Alt+` switcher, mobile recent sheet + header swipe.
+  // MRU of viewed sessions: Ctrl+Tab / Alt+` switcher.
   const sessionMru = useSessionMru(activeSession);
-  const liveSessions = useMemo(() => [...missionSessions, ...flatSessions], [missionSessions, flatSessions]);
+  const liveSessions = useMemo(() => [...jumpSessions, ...flatSessions], [jumpSessions, flatSessions]);
   const switcherItems = useMemo((): SwitcherItem[] => {
+    const states = new Map([...sessionList.active, ...sessionList.others].map((x) => [x.key, x.state]));
     return switcherOrder(sessionMru, activeSession, liveSessions).flatMap((e) => {
       const session = summaries.get(e.serverId)?.sessions.find((s) => s.id === e.sessionId);
       if (!session) return [];
@@ -337,17 +360,17 @@ export function Dashboard({ onSettings }: DashboardProps) {
         sessionId: e.sessionId,
         name: sessionTitle(session),
         serverName: snap?.serverName ?? '',
-        status: session.status,
+        state: states.get(missionKey(e.serverId, e.sessionId)) ?? missionState(session, false),
         connected: snap?.state.status === 'connected',
       }];
     });
-  }, [sessionMru, activeSession, liveSessions, summaries, snapshots]);
+  }, [sessionMru, activeSession, liveSessions, summaries, snapshots, sessionList]);
 
-  // Switch from one session to another (switcher, recent sheet, header swipe).
+  // Switch from one session to another (switcher, switch sheet, header swipe).
   // Mobile: replace the session history entry, like handleJumpToSession, so
   // Back still lands on the overview.
   const handleSwitchSession = useCallback((serverId: string, sessionId: string) => {
-    setRecentSheetOpen(false);
+    setSwitchSheetOpen(false);
     setActiveSession({ serverId, sessionId });
     if (!isMobile) {
       setAgentsOpen(false);
@@ -361,10 +384,19 @@ export function Dashboard({ onSettings }: DashboardProps) {
     handleSwitchSession(item.serverId, item.sessionId);
   }, [handleSwitchSession]);
 
-  const switchToPreviousSession = useCallback(() => {
-    const prev = previousSession(sessionMru, activeSession, liveSessions);
-    if (prev) handleSwitchSession(prev.serverId, prev.sessionId);
-  }, [sessionMru, activeSession, liveSessions, handleSwitchSession]);
+  // Header swipe: left = next Active session, right = the one before.
+  const handleHeaderSwipe = useCallback((direction: 'left' | 'right') => {
+    const current = activeSession && missionKey(activeSession.serverId, activeSession.sessionId);
+    const to = stepActive(sessionList.active, current, direction === 'left' ? 1 : -1);
+    if (to) handleSwitchSession(to.serverId, to.session.id);
+  }, [sessionList, activeSession, handleSwitchSession]);
+
+  // A row of the switch sheet.
+  const handleSheetPick = useCallback((serverId: string, sessionId: string, pending: boolean) => {
+    if (activeSession?.serverId === serverId && activeSession.sessionId === sessionId) setSwitchSheetOpen(false);
+    else handleSwitchSession(serverId, sessionId);
+    if (pending) requestSessionFocus(serverId, sessionId, true);
+  }, [activeSession, handleSwitchSession]);
 
   const needsYouChip = (
     <NeedsYouChip summaries={summaries} current={activeSession} onJump={handleJumpToSession} />
@@ -395,9 +427,9 @@ export function Dashboard({ onSettings }: DashboardProps) {
       if (heraldScreenOpen) {
         // Back from the full-screen Herald view: its history entry was just popped.
         herald.close();
-      } else if (recentSheetOpen) {
-        // Back closes the recent-sessions sheet and stays in the session.
-        setRecentSheetOpen(false);
+      } else if (switchSheetOpen) {
+        // Back closes the switch sheet and stays in the session.
+        setSwitchSheetOpen(false);
         history.pushState({ session: true }, '');
       } else if (showNotifSettings) {
         // Close notification settings modal first
@@ -430,7 +462,12 @@ export function Dashboard({ onSettings }: DashboardProps) {
     };
     window.addEventListener('popstate', handler);
     return () => window.removeEventListener('popstate', handler);
-  }, [isMobile, activeSession, agentsOpen, showNotifSettings, recentSheetOpen, heraldScreenOpen, herald.close]);
+  }, [isMobile, activeSession, agentsOpen, showNotifSettings, switchSheetOpen, heraldScreenOpen, herald.close]);
+
+  // The session under the sheet is gone (removed, Herald went elsewhere): the next chat must not open with it.
+  useEffect(() => {
+    if (!activeSession) setSwitchSheetOpen(false);
+  }, [activeSession]);
 
   // Android app back button (backStack.ts), bottom to top.
   useBackLayer(agentsOpen, () => setAgentsOpen(false), BACK_LEVEL.agents);
@@ -537,12 +574,12 @@ export function Dashboard({ onSettings }: DashboardProps) {
     }
   }, []);
 
-  // Select session by index (Cmd+1-9), in Mission Control order
+  // Select session by index (Cmd+1-9), in the order of the numbers on screen
   const selectSessionByIndex = useCallback((index: number) => {
-    if (index < missionSessions.length) {
-      setActiveSession(missionSessions[index]);
+    if (index < jumpSessions.length) {
+      setActiveSession(jumpSessions[index]);
     }
-  }, [missionSessions]);
+  }, [jumpSessions]);
 
   // Keyboard shortcuts
   const shortcuts = useMemo(() => [
@@ -744,21 +781,27 @@ export function Dashboard({ onSettings }: DashboardProps) {
   if (isMobile) {
     const covered = !!activeSession || agentsOpen;
     return (
-      <>
+      <SessionActionsProvider
+        list={sessionList}
+        connectedServerIds={connectedServerIds}
+        onOpen={activeSession ? handleSheetPick : handleOpenFromOverview}
+        onOpenInSplit={handleOpenInSplit}
+        onCloseSplit={handleCloseSplit}
+        secondarySession={secondarySession}
+      >
         <BackLevelContext.Provider value={BACK_LEVEL.rootDialogs}>
         <MobileDashboard
           hidden={covered}
           onOpenAgents={openAgents}
           summaries={summaries}
-          activeSession={activeSession}
+          list={sessionList}
+          serverNames={serverNames}
+          offline={offlineServers}
           onSelectSession={handleSelectSession}
           onOpenFromOverview={handleOpenFromOverview}
           onSessionCreated={handleSessionCreated}
           onSettings={onSettings}
           onRemoteCapabilities={(serverId: string) => setCapabilitiesServerId(serverId)}
-          onOpenInSplit={handleOpenInSplit}
-          onCloseSplit={handleCloseSplit}
-          secondarySession={secondarySession}
         />
         </BackLevelContext.Provider>
         {activeSession ? (
@@ -790,15 +833,19 @@ export function Dashboard({ onSettings }: DashboardProps) {
                       {needsYouChip}
                       <button
                         className="session-recent-btn"
-                        onClick={() => setRecentSheetOpen(true)}
-                        title="Recent sessions (swipe the header for the previous one)"
-                        aria-label="Recent sessions"
+                        onClick={() => {
+                          sessionList.settle();
+                          setSwitchSheetOpen(true);
+                        }}
+                        title="Switch session (or swipe the header)"
+                        aria-label="Switch session"
+                        aria-haspopup="dialog"
                       >
                         {'\u21c4'}
                       </button>
                     </>
                   )}
-                  onHeaderSwipe={switchToPreviousSession}
+                  onHeaderSwipe={handleHeaderSwipe}
                 />
               </ComponentErrorBoundary>
             </main>
@@ -811,11 +858,14 @@ export function Dashboard({ onSettings }: DashboardProps) {
                 />
               </Suspense>
             )}
-            {recentSheetOpen && (
-              <RecentSessionsSheet
-                items={switcherItems}
-                onPick={onSwitcherPick}
-                onClose={() => setRecentSheetOpen(false)}
+            {switchSheetOpen && (
+              <SwitchSheet
+                list={sessionList}
+                serverNames={serverNames}
+                offline={offlineServers}
+                currentKey={missionKey(activeSession.serverId, activeSession.sessionId)}
+                onOpen={handleSheetPick}
+                onClose={() => setSwitchSheetOpen(false)}
               />
             )}
           </div>
@@ -847,7 +897,7 @@ export function Dashboard({ onSettings }: DashboardProps) {
         {heraldScreen}
         {/* iPad / phone with a hardware keyboard. */}
         <SessionSwitcher items={switcherItems} onSwitch={onSwitcherPick} />
-      </>
+      </SessionActionsProvider>
     );
   }
 
@@ -861,6 +911,8 @@ export function Dashboard({ onSettings }: DashboardProps) {
       <ComponentErrorBoundary name="SessionSidebar">
         <SessionSidebar
           summaries={summaries}
+          list={sessionList}
+          onOrderChange={setSidebarOrder}
           activeSession={activeSession}
           onSelectSession={handleSelectSession}
           onSessionCreated={handleSessionCreated}

@@ -35,7 +35,7 @@ describe('buttons and states that mean different things', () => {
   it('the stylesheet uses them: every working sign has the working colour, every error dot is a square', () => {
     const css = readFileSync('src/styles/theme-custom.css', 'utf8');
     const working = /((?:\.theme-custom [^{,]+,\s*)+\.theme-custom [^{,]+)\{ --accent-blue: var\(--working\)/.exec(css)![1];
-    for (const c of ['.status-dot-working', '.status-line-working', '.mobile-session-activity', '.mobile-session-spinner', '.mission-tile__dot--working', '.tool-status-running']) expect(working).toContain(c);
+    for (const c of ['.status-dot-working', '.status-line-working', '.mission-tile__dot--working', '.tool-status-running']) expect(working).toContain(c);
     const square = /((?:\.theme-custom [^{,]+,\s*)+\.theme-custom [^{,]+)\{ border-radius: 0/.exec(css)![1];
     for (const c of ['.status-dot-red', '.mission-tile__dot--error']) expect(square).toContain(c);
   });

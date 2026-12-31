@@ -4,9 +4,8 @@
 # Two modes:
 #   - on Windows (CI windows-latest, Git Bash): the native Tauri build.
 #   - elsewhere (the companion-release-builder container on hexi): a cross build
-#     with cargo-xwin (MSVC CRT/SDK downloaded by xwin, NSIS from apt). EXPERIMENTAL:
-#     not published by bin/release until an installer from it has been tested
-#     on a real Windows PC (bin/release takes Windows from the CI fallback job).
+#     with cargo-xwin (MSVC CRT/SDK downloaded by xwin, NSIS from apt). This is
+#     what bin/release publishes (installed and auto-updated on a real PC, 2026-12).
 # Env: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
 # Output: <out>/updater/Companion_<v>_windows-x86_64-setup.exe(.sig),
 #         <out>/installers/Companion_<v>_x64-setup.exe
@@ -37,8 +36,11 @@ case "$(uname -s)" in
     node scripts/desktop-version.cjs
     # No --bundles: the Linux tauri CLI only accepts deb/rpm/appimage there; for
     # a Windows target it bundles NSIS (the only installer it can cross-build).
+    # beforeBundleCommand runs between compiling and packaging: see mark-nsis.sh.
+    EXE="$ROOT/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/companion-desktop.exe"
     npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc \
-      --config src-tauri/desktop-version.conf.json
+      --config src-tauri/desktop-version.conf.json \
+      --config "{\"build\":{\"beforeBundleCommand\":\"bash '$RELEASE_D/mark-nsis.sh' '$EXE'\"}}"
     ;;
 esac
 SETUP=$(ls $B/nsis/*-setup.exe | head -1)

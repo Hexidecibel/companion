@@ -38,7 +38,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'BAD '} ${what}`); if
 const stored = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 const alive = async (page) => !(await page.getByText('Something went wrong').count()) && !page.errors.length;
 const dialog = (page) => page.getByRole('alertdialog', { name: 'Themes could not be loaded' });
-const gallery = async (page) => { await page.locator('.mobile-settings-btn').click(); await page.getByRole('button', { name: 'All themes' }).click(); };
+const gallery = async (page) => { await page.locator('.mobile-settings-btn:not(.mobile-new-btn)').click(); await page.getByRole('button', { name: 'All themes' }).click(); };
 const card = (page, name) => page.locator('.tg-card', { hasText: name }).first();
 const due = { companion_theme_daily: JSON.stringify({ on: true, from: 'all', day: '2020-01-01', salt: 5 }) };
 async function part(name, run) {
@@ -53,7 +53,7 @@ try {
   for (const [name, file] of [['the gallery', /ThemeStudio-/], ['its styles', /ThemeStudio-.*css|theme-gallery-.*css/], ['the bar', /ThemeNote-/]]) {
     await part(`missing: ${name}`, async () => {
       const page = await app.open({});
-      await page.locator('.mobile-settings-btn').click();
+      await page.locator('.mobile-settings-btn:not(.mobile-new-btn)').click();
       await page.getByRole('button', { name: 'All themes' }).waitFor();
       missing = file;
       await page.getByRole('button', { name: 'All themes' }).click();
@@ -70,7 +70,7 @@ try {
   await part('missing: the Theme part of Settings', async () => {
     missing = /ThemeSection-|theme-gallery-.*css/;
     const page = await app.open({ screen: 'list' });
-    await page.locator('.mobile-settings-btn').click();
+    await page.locator('.mobile-settings-btn:not(.mobile-new-btn)').click();
     await page.getByText(/Themes could not be loaded/).first().waitFor();
     check(await alive(page) && await page.getByText('Text Size').isVisible(), 'the rest of Settings works');
     await shot(page, 'settings');
@@ -133,7 +133,7 @@ try {
     await page.reload();
     await page.waitForTimeout(3500);
     check(!(await page.getByText('Living background stopped').count()), 'said once');
-    await page.locator('.mobile-settings-btn').click();
+    await page.locator('.mobile-settings-btn:not(.mobile-new-btn)').click();
     await page.getByRole('button', { name: 'Turn on' }).click();
     await page.locator('.scene-canvas').waitFor({ state: 'attached', timeout: 15000 });
     check(true, 'Settings turns it on again');

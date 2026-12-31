@@ -22,7 +22,7 @@ describe('markedDone', () => {
 
   it('marks, persists, reloads, and unmarks per server + session', () => {
     markDone('a', s(), 5000);
-    expect(getDoneMark('a', 'x')).toEqual({ at: 5000, lastActivity: 1000 });
+    expect(getDoneMark('a', 'x')).toEqual({ at: 5000, lastActivity: 1000, needs: true });
     expect(isMarkedDone('a', s())).toBe(true);
     expect(isMarkedDone('b', s())).toBe(false); // same id, other server
     resetMarkedDoneCache();

@@ -842,3 +842,18 @@ Phones only; tablets, desktop and phones wider than 768 px in landscape keep the
 - **One row of buttons above the message box**: Stop, Terminal, Agents, model, Tools. It hides while the keyboard is open, and stays in the terminal view and in split screen
 - **Review has no bar of its own any more**: Review and Mark reviewed are in Tools, with a badge for unreviewed files, next to Files, Search, Skills, Babysit, Permissions, Bookmarks and Plan
 - The chat keeps following the last message when its area shrinks. Browser check: `bin/e2e-phone-layout`
+
+## Active and Others (1.0.718, 2026-12-31)
+- **The sessions in use come first**: Active = working, needs you, finished and not seen yet, pinned, or used in the last 4 hours. Everything else folds into one "Others" line with search and project groups. Replaces the List / Overview switch on the phone and the overview's Quiet section
+- **Order stays put**: saved per device, new sessions join at the end, Move up / down in the menu; needs-you is highlighted, not moved
+- **Hop between them on the phone**: the swap button in a chat opens the same list as a sheet; a swipe on the title bar goes to the next or previous Active session
+- **Desktop sidebar**: Active on top, each session listed once, child chats stay with their parent; clearer sidebar colours in every theme
+- Checks: `bin/e2e-session-overview`
+
+## Codex chats message each other without asking (1.0.718, 2026-12-31)
+- **Opt-in hook** `bin/codex-handoff-hook`: allows only a plain message from one main chat to another recorded main chat of the same profile, both under one folder (`--root`). Anything else still asks. Tests: `bin/test-codex-handoff-hook`; setup in `docs/codex-app-compat.md`
+- `list_threads` says what a waiting chat waits for (`waitingFor`: approval, choice, trust or input)
+- The caller of a thread tool is found by the thread id Codex sends, not by a stale tmux pane
+
+## Windows releases without GitHub Actions (1.0.718, 2026-12-31)
+- `bin/release` publishes the Windows installer cross-built on Linux, with the NSIS marker the updater expects (`bin/release.d/mark-nsis.sh`). `--windows-run <id>` stays as a fallback

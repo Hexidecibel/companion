@@ -44,7 +44,7 @@ async function one(width, scale) {
     bad += out.length;
     if (dir) await page.screenshot({ path: join(dir, `${name}-${width}-${scale}.png`) });
   };
-  await page.locator('.mobile-settings-btn').click();
+  await page.locator('.mobile-settings-btn:not(.mobile-new-btn)').click();
   await page.locator('.ts-now').scrollIntoViewIfNeeded();
   await look('settings', '.ts-now');
   await page.getByRole('button', { name: 'All themes' }).click();

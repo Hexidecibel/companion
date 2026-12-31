@@ -17,7 +17,7 @@ const SHORTCUT_GROUPS = [
       { keys: 'Ctrl+Tab (hold)', description: 'Recent sessions: tap = previous, Tab cycles, release switches' },
       { keys: 'Alt+` (hold)', description: 'Same, when the browser keeps Ctrl+Tab' },
       { keys: `] / ${MOD}+Alt+]`, description: 'Next session that needs you' },
-      { keys: `${MOD}+Alt+1-9`, description: 'Switch to session by overview position' },
+      { keys: `${MOD}+Alt+1-9`, description: 'Switch to a session by its number: Active first' },
       { keys: `${MOD}+Alt (hold)`, description: 'Show jump number badges' },
       { keys: `${MOD}+Alt+[`, description: 'Previous session' },
       { keys: `${MOD}+Alt+Shift+]`, description: 'Next session (all sessions)' },

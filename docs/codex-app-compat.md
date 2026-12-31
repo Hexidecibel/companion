@@ -38,7 +38,7 @@ The daemon works out which chat is calling, in this order:
 
 1. `COMPANION_THREAD_SESSION` (explicit session name, if set in the MCP env).
 2. **pid ancestry (primary)**: the MCP server sends its pid. The daemon walks `/proc/<pid>/status` PPid links upwards until it reaches a tmux `pane_pid` on its own tmux server. Codex starts MCP servers as its children, and Codex runs in the pane, so this works without any environment variable.
-3. A unique live match for `CODEX_THREAD_ID`. A stale or ambiguous ID prevents fallback to an inherited pane.
+3. A unique live match for the calling thread id: `_meta.threadId`, which Codex sends with every tool call, else `CODEX_THREAD_ID`. This is the one that works with Codex's shared app-server (seen in 0.180.0), where MCP servers are children of the app-server, not of the pane, and inherit its `TMUX_PANE`. A stale or ambiguous ID prevents fallback to an inherited pane.
 4. `TMUX_PANE` when available and no thread ID was supplied.
 
 The caller's cwd is used only to pick its project when no session is found. The result names the method used (`caller.via`: `explicit` / `pid` / `thread` / `pane` / `none`). A child inherits the caller's Codex profile (for example `guyde`) and permission mode.
@@ -53,6 +53,7 @@ A project is a git root, with worktrees grouped under their main repository (`gi
 **`list_threads`** `{projectId?, includeArchived? = true, includeAllAgents? = false}` returns `{caller, threads, pendingCreations}`. Each thread has these fields:
 `id`, `threadId`, `title`, `projectId`, `projectName`, `cwd`, `workingFolder`, `parentThreadId`, `parentSessionName?`, `archived`, `pending`, `status`, `sessionName`, `agent`, `profileId?`, `createdAt?`, `isCaller?`, `error?`.
 - `id` is the Codex rollout (thread) id. While that id is not known yet, `id` is `tmux:<session>`.
+- `waitingFor` (only while `status` is `waiting`) is `approval`, `choice` or `trust` when that prompt is on the chat's screen, else `input`: it is free for the next message.
 - Archived means the thread is recorded but its tmux session is gone.
 - Live Codex sessions that Companion did not create are listed too, with `parentThreadId: null`.
 - `pendingCreations` lists creations still `spawning` or `started` without a thread id. Never create those again.
@@ -128,6 +129,22 @@ bin/herald-sandbox --instance probe stop; env -u TMUX TMUX_TMPDIR=$T tmux kill-s
 ## Messaging and workspace recovery
 
 `send_message_to_thread` takes an exact `threadId` and a `message`. It requires dispatch capability and one idle or waiting Codex target. The daemon rechecks the current conversation before calling its guarded input handler. Upgrade both daemon and MCP together for this check. Delivery acknowledges input only. Check the conversation before retrying a timeout.
+
+### Messages without a prompt each time
+
+Codex has its own `codex_tui.send_message_to_thread` (`mcp__codex_tui__...`), separate from this server. Codex 0.180.0 fixes its approval mode to `prompt`: it asks on every call and does not remember "allow for this session" or "always allow". Do not add `[mcp_servers.codex_tui]` to `config.toml`: Codex then refuses to start its thread tools ("a configured MCP server already owns the TUI tools namespace").
+
+`bin/codex-handoff-hook` is a Codex `PermissionRequest` hook that answers for the user when sender and recipient are both main chats under a `--root` folder; anything else still asks. It cannot judge what a message says. The recipient's own approvals are untouched. In the profile's `hooks.json`:
+
+```json
+{"hooks": {"PermissionRequest": [{
+  "matcher": "^mcp__codex_tui__send_message_to_thread$",
+  "hooks": [{"type": "command", "timeout": 5,
+    "command": "/path/to/companion/bin/codex-handoff-hook --root /path/to/worktrees"}]
+}]}}
+```
+
+Codex ignores a new or changed hook until the user trusts it with `/hooks`. Tests: `bin/test-codex-handoff-hook`.
 
 For local Linux recovery, run these commands in the intended Codex profile with Python 3.9+, tmux, Codex and the local Companion daemon available. Use the same tmux server as the daemon. Save while the intended sessions are healthy. Saving again replaces that group with currently verified sessions. Repeat `--exclude NAME` to omit specific sessions.
 

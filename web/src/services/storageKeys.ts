@@ -29,8 +29,17 @@ export const HISTORY_KEY = 'companion_history';
 export const AUTO_APPROVE_KEY = 'companion_auto_approve_sessions';
 export const SIDEBAR_WIDTH_KEY = 'companion_sidebar_width';
 export const SPLIT_RATIO_KEY = 'companion_split_ratio';
-/** Most-recently-viewed sessions (Ctrl+Tab switcher, mobile recent sheet). */
+/** Most-recently-viewed sessions (Ctrl+Tab switcher). */
 export const SESSION_MRU_KEY = 'companion_session_mru';
+/** Order of the Active list (services/missionOrder.ts). */
+export const ACTIVE_ORDER_KEY = 'companion_active_order';
+/** Before Active / Others: the order of all sessions. Only read, to start the Active order from. */
+export const LEGACY_MISSION_ORDER_KEY = 'companion_mission_order';
+/** Sessions the user pinned to Active, and when Active ones were last used here (services/activeStore.ts). */
+export const PINNED_SESSIONS_KEY = 'companion_pinned_sessions';
+export const SESSIONS_USED_KEY = 'companion_sessions_used';
+/** "Others" is unfolded: '1'. */
+export const OTHERS_OPEN_KEY = 'companion_others_open';
 
 // Dynamic key builders
 export function bookmarksKey(serverId: string): string {

@@ -47,7 +47,7 @@ Detailed plans for upcoming work items. Shipped plans are archived in `plans-arc
 
 ---
 ## Item: Local release pipeline (Mac mini + hexi, off GitHub Actions)
-**Status:** in use. Real releases: 1.0.642 and 1.0.647 (2026-12-17, all stages ok, published testflight + desktop feed + apk + ios.json; Windows still from the CI windows_only run). Fixes on 2026-12-17: the Mac's `out/<target>` is cleared before each mac stage (stale IPAs were fetched back; TestFlight always uploaded the right one); `in-docker.sh` auto mode also picks the helper when the socket looks writable only through a stale docker group in an old shell (`id -nG <user>`), which made the first 1.0.647 attempt fail (rerun with `RELEASE_DOCKER=helper`). Open: a switch to publish the cross-built Windows installer (user tested it on the PC) instead of the CI run; the guard in `bin/release` has none yet.
+**Status:** in use. Real releases: 1.0.642 and 1.0.647 (2026-12-17, all stages ok, published testflight + desktop feed + apk + ios.json; Windows still from the CI windows_only run). Fixes on 2026-12-17: the Mac's `out/<target>` is cleared before each mac stage (stale IPAs were fetched back; TestFlight always uploaded the right one); `in-docker.sh` auto mode also picks the helper when the socket looks writable only through a stale docker group in an old shell (`id -nG <user>`), which made the first 1.0.647 attempt fail (rerun with `RELEASE_DOCKER=helper`). Since 1.0.718 Windows is published from the cross build here; `--windows-run` is only a fallback.
 
 History: first real release 1.0.641 was BLOCKED, nothing published: `bin/harden-sudo` (2026-12-16 22:59) removed hexi from the docker group and the ~/.local/bin/docker shim refuses non-interactive use, so linux (and the windows cross build) failed. FIX (2026-12-16): root helper `/usr/local/sbin/hexi-release-build` (cush-tools `config/harden/helpers/`, sudoers NOPASSWD + env_keep for the Tauri signing key names); `in-docker.sh` uses it via `sudo -n` when the helper exists and the docker socket is not writable. Next: user runs `sudo ~/local/src/cush-tools/bin/harden-sudo --apply` + `bin/harden-check`, then `bin/release --windows-run <id>` with a windows_only CI run at the new HEAD.
 
@@ -1312,8 +1312,29 @@ preceding `self_update_prepare` call so a replayed request cannot restart a daem
 ---
 
 
+## Item: Active and Others (find the few sessions in use, hop between them)
+**Status:** done, released in 1.0.718 (2026-12-31); real-device check open
+
+Of about 15 sessions only about 3 are in use. Every list now shows those first and folds the rest away. Web only, no daemon change. Replaces the List/Overview switch of the phone and the overview's "Quiet" section.
+
+**Active** (one function, `isActiveSession` in `web/src/services/activeSessions.ts`): working, needs you, finished and not seen, pinned, or activity in the last 4 h (`ACTIVE_WINDOW_MS`). A session used here (opened while Active, or something happened while watching) stays 4 h more, so reading a report does not remove it. Closed tmux sessions are Others unless pinned. "Done with this" takes the pin off and marks it done (`markedDone.ts`); new activity, work or another prompt brings it back.
+
+**Order:** saved per device (`companion_active_order`, starts from the old `companion_mission_order`, which stays untouched). New ones join at the end, needs-you is highlighted and not moved, Move up/down in the menu. A session that crosses the 4 h line stays until the list is opened again (desktop: until nobody touched anything for a minute).
+
+**Others:** one line, folded, remembered per device; open: search and project groups (`utils/projectGroups.ts`: worktrees join their project, a group of one has no header).
+
+**Phone:** one screen (`MobileDashboard.tsx`): notices for servers that are away, Needs you, Active, Others, Servers. In a chat the swap button opens the same list as a sheet (`mission/SwitchSheet.tsx`), a swipe on the header goes to the next/previous Active session, round at the ends; switching replaces the history entry.
+
+**Desktop:** Active on top of the sidebar, each session once (`utils/sidebarSections.ts`); chats with their child chats and workers move together. Mod+Alt+1..9 count the rows on screen from the top. Ctrl+Tab unchanged.
+
+**Files:** `services/{activeSessions,activeStore,missionOrder,markedDone}.ts`, `hooks/useActiveSessions.ts`, `utils/{projectGroups,sidebarSections}.ts`, `components/mission/{SessionLists,SessionActions,SwitchSheet,Servers,RowMarks,SessionTile,QuietRow,MissionControl}.tsx`, `components/{Dashboard,MobileDashboard,SessionSidebar}.tsx`, `styles/mission.css`. Checks: unit tests next to them, `bin/e2e-session-overview [dir]`.
+
+**Left:** real phone and desktop test.
+
+---
+
 ## Item: Mission Control (watch and answer many sessions from one screen)
-**Status:** phases 1-3 done 2026-11-03 (daemon summary fields, phone overview, jumping between sessions); "needs you vs done" + Quiet section follow-up done 2026-11-03; phase 4 (desktop grid) open
+**Status:** phases 1-3 done 2026-11-03 (daemon summary fields, phone overview, jumping between sessions); "needs you vs done" + Quiet section follow-up done 2026-11-03; phase 4 (desktop grid) open; list, order and Quiet section replaced by 'Active and Others' above
 
 Follow-up (done 2026-11-03, from real use): waiting sessions were often just finished, not asking. Summary entries now carry optional `attention: 'needs_you' | 'done'` (only while waiting; needs_you = pending prompt or the turn ends on a question, via the shared `turnEndQuestion` in `daemon/src/pending-prompt.ts`, the same predicate Herald's inbox uses). Web: needs_you amber pulse, done green with the last message, viewed done = idle; only needs_you counts in the strip / chip / next-waiting. Two sections: full tiles (needs you, working, unseen done) and compact "Quiet" rows (idle, seen done), saved order kept inside each section, long-press move per section. Absent `attention` (older daemon) = waiting counts as needs you.
 

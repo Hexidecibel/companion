@@ -65,6 +65,9 @@ export type ThreadStatus =
   | 'archived'
   | 'failed';
 
+/** What a 'waiting' thread waits for: a prompt on its screen, or just the next message ('input'). */
+export type ThreadWaitingFor = 'approval' | 'choice' | 'trust' | 'input';
+
 export interface ThreadInfo {
   /** Codex thread (rollout) id when known, else "tmux:<sessionName>". */
   id: string;
@@ -83,6 +86,8 @@ export interface ThreadInfo {
   archived: boolean;
   pending: boolean;
   status: ThreadStatus;
+  /** Only while status is 'waiting'. */
+  waitingFor?: ThreadWaitingFor;
   agent: string;
   profileId?: string;
   createdAt?: number;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { callCodexAppTool, normalizeCreate, CODEX_APP_TOOLS, type DaemonRequest } from '../codex-app/tools';
+import { callCodexAppTool, callerThreadId, normalizeCreate, CODEX_APP_TOOLS, type DaemonRequest } from '../codex-app/tools';
 import { pickListener, resolveLocalDaemon } from '../codex-app/local-config';
 
 const caller = { pid: 42, cwd: '/w' };
@@ -143,4 +143,12 @@ test('message requires a single available thread and pins delivery to its rollou
       assert.equal(f.calls.length, 1);
     }
   }
+});
+
+test('the caller thread comes from the call itself, then from the environment', () => {
+  const env = { CODEX_THREAD_ID: 'from-env' };
+  assert.equal(callerThreadId({ threadId: 'from-call' }, env), 'from-call');
+  assert.equal(callerThreadId({ threadId: '' }, env), 'from-env');
+  assert.equal(callerThreadId({ threadId: 7 }, env), 'from-env');
+  assert.equal(callerThreadId(undefined, {}), undefined);
 });

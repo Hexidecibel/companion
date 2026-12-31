@@ -7,7 +7,6 @@
 import type { SessionSummary } from '../types';
 
 export type MissionState = 'needs_you' | 'done' | 'working' | 'idle' | 'error';
-export type MissionSection = 'active' | 'quiet';
 
 /** Waiting on the user (a prompt or a question), not just finished. */
 export function needsYou(s: SessionSummary): boolean {
@@ -28,9 +27,4 @@ export function missionState(s: SessionSummary, unseen: boolean, marked = false)
     return unseen ? 'done' : 'idle';
   }
   return 'idle';
-}
-
-/** Full tiles on top (needs you, working, unseen done, error); quiet rows below. */
-export function missionSection(state: MissionState): MissionSection {
-  return state === 'idle' ? 'quiet' : 'active';
 }

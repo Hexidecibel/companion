@@ -9,8 +9,8 @@
 #
 # Where each target builds (stage scripts in bin/release.d/, same ones CI uses):
 #   hexi (native):    web -> daemon (npm pack, jest) -> android (signed APK)
-#   hexi (docker):    linux (deb, AppImage, updater) -> windows (cargo-xwin cross
-#                     build, EXPERIMENTAL: verified but never published)
+#   hexi (docker):    linux (deb, AppImage, updater) -> windows (NSIS setup,
+#                     cargo-xwin cross build)
 #   Mac mini (macbox, one exclusive build slot): macos (Developer ID, notarized,
 #                     stapled; updater tarball) -> ios (signed IPA)
 # The three groups run in parallel. Sources: a detached worktree of <ref>
@@ -24,10 +24,10 @@
 #   secrets degrade to a signed-not-notarized app and an unsigned iOS archive.
 # Without --dry-run (a real release):
 #   - every selected target's secrets must be present (see --secrets);
-#   - the desktop set is all-or-nothing: linux, macos AND windows, where Windows
-#     comes from the CI fallback (--windows-run <id> of a release.yml
-#     workflow_dispatch run with windows_only=true at the same commit), not from
-#     the cross build, until a cross-built installer has been tested on a real PC;
+#   - the desktop set is all-or-nothing: linux, macos AND windows. Windows is
+#     the cross build made here. Fallback if that is broken: --windows-run <id> takes
+#     it from a GitHub release.yml run (workflow_dispatch, windows_only=true) at the
+#     same commit instead;
 #   - publishes: TestFlight upload (ios) -> desktop feed (publish-update --from)
 #     -> APK (publish-update --apk) -> ios.json (publish-update --ios-build).
 #   web-dist and the daemon .tgz are built and kept, not published anywhere.
@@ -96,11 +96,6 @@ if [ -z "$DRY" ]; then
   if [ "$DESK" -ne 0 ] && [ "$DESK" -ne 3 ]; then
     die "the desktop set is all-or-nothing: select linux, macos and windows together (or none)"
   fi
-  if want windows && [ -z "$WIN_RUN" ]; then
-    die "Windows comes from the CI fallback for real releases: run
-  gh workflow run release.yml --ref main -f windows_only=true -f skip_testflight=true
-then pass its run id: --windows-run <id> (it must be at the same commit)"
-  fi
 fi
 
 # --- worktree -------------------------------------------------------------------------
@@ -165,6 +160,7 @@ group_docker() {
   local w
   for w in linux windows; do
     want $w || continue
+    [ "$w" != windows ] || [ -z "$WIN_RUN" ] || continue # GitHub's build is used instead
     clean_out $w
     if has_env TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; then
       run_stage $w bash "$SRC/bin/release.d/in-docker.sh" $w "$OUT/$w" || true
@@ -233,7 +229,7 @@ trap - INT TERM
 st() { cat "$OUT/status/$1" 2>/dev/null || echo "-"; }
 ok() { grep -q '^ok' "$OUT/status/$1" 2>/dev/null; }
 
-# --- Windows from the CI fallback --------------------------------------------------------
+# --- Windows from GitHub (only with --windows-run) --------------------------------------------------------
 if [ -n "$WIN_RUN" ]; then
   run_stage windows-ci bash -c '
     set -e
@@ -249,11 +245,11 @@ fi
 
 # --- verify ---------------------------------------------------------------------------------
 # The desktop set to publish (or, in a dry run, to verify): macos + linux + Windows
-# (CI fallback if fetched, else the cross build, which is verified but never published).
+# (the cross build, or the GitHub one when --windows-run asks for it).
 PUB="$OUT/publish"
 rm -rf "$PUB"; mkdir -p "$PUB"
-WIN_SRC=""
-if ok windows-ci; then WIN_SRC=windows-ci; elif ok windows; then WIN_SRC=windows; fi
+WIN_SRC=windows
+[ -z "$WIN_RUN" ] || WIN_SRC=windows-ci
 DESK_PARTS=""
 for d in macos linux $WIN_SRC; do
   ok "$d" || continue
@@ -278,8 +274,10 @@ fi
 # --- publish (real releases only) ------------------------------------------------------------
 PUBLISHED=""
 FAILED=""
-for t in $TARGETS; do ok "$t" || FAILED="$FAILED $t"; done
-[ -z "$WIN_RUN" ] || ok windows-ci || FAILED="$FAILED windows-ci"
+for t in $TARGETS; do
+  [ "$t" != windows ] || t=$WIN_SRC
+  ok "$t" || FAILED="$FAILED $t"
+done
 if [ -z "$DRY" ]; then
   if [ -n "$FAILED" ]; then
     say "NOT publishing anything: failed/skipped:$FAILED"
@@ -303,13 +301,12 @@ if [ -z "$DRY" ]; then
         FAILED="$FAILED testflight"
       fi
     fi
-    if want linux && [ "$WIN_SRC" = windows-ci ] && [ "${VERIFY_DESK%%:*}" = ok ]; then
-      rm -rf "$PUB/windows"  # never the cross build
+    if want linux && ok "$WIN_SRC" && [ "${VERIFY_DESK%%:*}" = ok ]; then
       if "$MAIN/bin/companion" publish-update --from "$PUB" "${NOTE_ARGS[@]+"${NOTE_ARGS[@]}"}" 2>&1 | tee "$OUT/logs/publish-desktop.log"; then
         PUBLISHED="$PUBLISHED desktop-feed"
       fi
     elif want linux; then
-      say "desktop feed NOT published (needs verified macos + linux + CI windows)"
+      say "desktop feed NOT published (needs verified macos + linux + windows)"
     fi
     if [ -n "$APK" ] && [ "$VERIFY_APK" = ok ]; then
       "$MAIN/bin/companion" publish-update --apk "$APK" 2>&1 | tee "$OUT/logs/publish-apk.log" && PUBLISHED="$PUBLISHED apk"
@@ -338,7 +335,6 @@ fi
   done
   echo
   echo "verify desktop set:$DESK_PARTS -> $VERIFY_DESK"
-  [ "$WIN_SRC" != windows ] || echo "  (windows = cargo-xwin cross build: verified only, never published)"
   echo "verify apk: $VERIFY_APK"
   [ ! -f "$OUT/macos/macos-verify.txt" ] || head -1 "$OUT/macos/macos-verify.txt"
   [ ! -f "$OUT/ios/ios-verify.txt" ] || head -1 "$OUT/ios/ios-verify.txt"

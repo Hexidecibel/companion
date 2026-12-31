@@ -1,12 +1,14 @@
 /**
- * "Mark done": a per-device manual override for when the automatic
- * needs_you / done classification is wrong. A marked session reads as viewed
- * and done (Quiet section, not in Needs-you counts or nextWaiting) until it has
+ * "Done with this": the user takes a session out of Active (also when the
+ * automatic needs_you / done call was wrong). A marked session reads as viewed
+ * and done (in Others, not in Needs-you counts or nextWaiting) until it has
  * anything new: more activity, working again, or a different prompt. A mark
  * never hides a NEW question. Saved in localStorage as
- * { [missionKey]: { at, lastActivity, signature? } }.
+ * { [missionKey]: { at, lastActivity, needs, signature? } }.
+ * The app calls services/activeStore doneWith, which also takes the pin off.
  */
 import type { SessionSummary } from '../types';
+import { needsYou } from './missionState';
 import { missionKey, parseMissionKey } from './missionOrder';
 
 export const MARKED_DONE_KEY = 'companion_marked_done';
@@ -16,6 +18,8 @@ export interface DoneMark {
   at: number;
   /** The session's lastActivity when marked. */
   lastActivity: number;
+  /** It needed the user when marked (absent in marks of older versions). */
+  needs?: boolean;
   /** Signature of the prompt that was live when marked, if any. */
   signature?: string;
 }
@@ -39,6 +43,7 @@ function load(): Marks {
           parsed[k] = {
             at: mark.at,
             lastActivity: mark.lastActivity,
+            ...(typeof mark.needs === 'boolean' ? { needs: mark.needs } : {}),
             ...(typeof mark.signature === 'string' ? { signature: mark.signature } : {}),
           };
         }
@@ -68,6 +73,7 @@ function save(next: Marks, notify: boolean): void {
 export function markApplies(mark: DoneMark, s: SessionSummary): boolean {
   if (s.status === 'working') return false;
   if (s.lastActivity > mark.lastActivity) return false;
+  if (mark.needs === false && needsYou(s)) return false;
   if (s.pendingPrompt && s.pendingPrompt.signature !== mark.signature) return false;
   return true;
 }
@@ -76,6 +82,7 @@ export function markDone(serverId: string, s: SessionSummary, now = Date.now()):
   const mark: DoneMark = {
     at: now,
     lastActivity: s.lastActivity,
+    needs: needsYou(s),
     ...(s.pendingPrompt ? { signature: s.pendingPrompt.signature } : {}),
   };
   save({ ...load(), [missionKey(serverId, s.id)]: mark }, true);

@@ -16,9 +16,11 @@ interface ContextMenuProps {
   items: ContextMenuEntry[];
   position: { x: number; y: number };
   onClose: () => void;
+  /** Opened with the keyboard: the focus goes in, the arrow keys move it, and it goes back afterwards. */
+  focusFirst?: boolean;
 }
 
-export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
+export function ContextMenu({ items, position, onClose, focusFirst }: ContextMenuProps) {
   useBackLayer(true, onClose, BACK_LEVEL.top);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -35,6 +37,26 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
       el.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`;
     }
   }, [position]);
+
+  useEffect(() => {
+    if (!focusFirst) return;
+    const before = document.activeElement as HTMLElement | null;
+    const menu = menuRef.current;
+    menu?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+    return () => {
+      if (before?.isConnected && (document.activeElement === document.body || menu?.contains(document.activeElement))) before.focus();
+    };
+  }, [focusFirst]);
+
+  const handleArrows = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const buttons = [...(menuRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
+    const at = buttons.indexOf(document.activeElement as HTMLElement);
+    buttons[(at + step + buttons.length) % buttons.length]?.focus();
+  };
 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
@@ -84,6 +106,7 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
       ref={menuRef}
       className="context-menu"
       style={{ left: position.x, top: position.y }}
+      onKeyDown={handleArrows}
     >
       {items.map((item, i) => {
         if (item === null) {

@@ -1,60 +1,48 @@
-import { memo, useCallback } from 'react';
-import type { SessionSummary } from '../../types';
-import { ContextMenu, type ContextMenuEntry } from '../ContextMenu';
-import { formatAgo } from './SessionTile';
-import { useTileMenu } from './useTileMenu';
+import { useCallback } from 'react';
+import type { SessionEntry } from '../../hooks/useActiveSessions';
+import type { SessionBell } from '../../hooks/useSessionBell';
+import { sessionTitle } from '../../utils/threadTree';
+import { RowMarks } from './RowMarks';
+import { formatAgo, STATE_LABEL, TONE } from './SessionTile';
+import { useTileMenu, type MenuAt } from './useTileMenu';
 
 export interface QuietRowProps {
-  serverId: string;
-  session: SessionSummary;
-  serverLabel?: string;
-  unseen?: boolean;
-  now?: number;
+  entry: SessionEntry;
+  meta?: string;
+  bell?: SessionBell;
+  now: number;
+  /** The session on screen (switch sheet). */
+  current?: boolean;
   onOpen: (serverId: string, sessionId: string, pending: boolean) => void;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  /** The user marked it done by hand: the menu offers "Unmark". */
-  onUnmark?: () => void;
+  onMenu: (entry: SessionEntry, at: MenuAt) => void;
 }
 
-/**
- * One compact line for a session with nothing going on (idle, or done and
- * already looked at): dot, name, relative time, unseen dot. Tap opens it;
- * long-press moves it within the Quiet section (and offers Unmark when it
- * was marked done by hand).
- */
-export const QuietRow = memo(function QuietRow({
-  serverId, session, serverLabel, unseen, now = Date.now(), onOpen, onMoveUp, onMoveDown, onUnmark,
-}: QuietRowProps) {
-  // Quiet rows never need the user, so they open without the pending-prompt flag.
-  const open = useCallback(() => onOpen(serverId, session.id, false), [onOpen, serverId, session.id]);
-  const { menu, closeMenu, handlers } = useTileMenu(open, !!onMoveUp || !!onMoveDown || !!onUnmark);
-  const name = session.friendlyName || session.name;
-  const time = session.lastActivity > 0 ? formatAgo(Math.max(0, now - session.lastActivity)) : '';
-  const menuItems: ContextMenuEntry[] = [
-    { label: 'Move up', onClick: () => onMoveUp?.(), disabled: !onMoveUp },
-    { label: 'Move down', onClick: () => onMoveDown?.(), disabled: !onMoveDown },
-    null,
-    ...(onUnmark ? [{ label: 'Unmark', onClick: onUnmark }] : []),
-    { label: 'Open', onClick: open },
-  ];
+/** One compact line for a session in "Others". */
+export function QuietRow({ entry, meta, bell, now, current, onOpen, onMenu }: QuietRowProps) {
+  const { serverId, session, state, unseen, pinned } = entry;
+  const open = useCallback(() => onOpen(serverId, session.id, state === 'needs_you'), [onOpen, serverId, session.id, state]);
+  const showMenu = useCallback((at: MenuAt) => onMenu(entry, at), [onMenu, entry]);
+  const handlers = useTileMenu(open, showMenu);
+  const name = sessionTitle(session);
+  const label = session.inactive ? 'closed' : STATE_LABEL[state];
   return (
     <div
-      className={`mission-quiet${session.inactive ? ' mission-quiet--inactive' : ''}`}
+      className={`mission-quiet${session.inactive ? ' mission-quiet--inactive' : ''}${current ? ' mission-quiet--current' : ''}`}
       data-testid="mission-quiet"
       data-session-key={`${serverId}:${session.id}`}
       role="button"
       tabIndex={0}
-      aria-label={`${name}, ${onUnmark ? 'marked done' : 'idle'}`}
-      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}
+      aria-label={`${name}, ${label}${unseen ? ', new activity' : ''}`}
+      aria-current={current || undefined}
       {...handlers}
     >
-      <span className="mission-tile__dot mission-tile__dot--idle" aria-hidden="true" />
+      <span className={`mission-tile__dot mission-tile__dot--${TONE[state]}`} aria-hidden="true" />
       <span className="mission-quiet__name">{name}</span>
-      {serverLabel && <span className="mission-quiet__server">{serverLabel}</span>}
-      {unseen && <span className="mission-tile__unseen" title="New activity" aria-label="New activity" />}
-      <span className="mission-tile__time">{time}</span>
-      {menu && <ContextMenu items={menuItems} position={menu} onClose={closeMenu} />}
+      {meta && <span className="mission-quiet__meta">{meta}</span>}
+      <RowMarks
+        name={name} pinned={pinned} bell={bell} current={current} unseen={unseen}
+        time={session.lastActivity > 0 ? formatAgo(Math.max(0, now - session.lastActivity)) : ''} onMenu={showMenu}
+      />
     </div>
   );
-});
+}

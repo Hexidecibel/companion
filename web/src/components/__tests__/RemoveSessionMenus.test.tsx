@@ -37,12 +37,33 @@ vi.mock('../TmuxModal', () => ({ TmuxModal: () => null }));
 vi.mock('../ServerForm', () => ({ ServerForm: () => null }));
 
 import { SessionSidebar } from '../SessionSidebar';
-import { ServerCard } from '../MobileDashboard';
+import { MissionControl } from '../mission/MissionControl';
+import { resetMission, WithSessions } from '../../test/mission';
 
 const session = {
-  id: 'companion-x', name: 'x', projectPath: '/p', status: 'idle', lastActivity: 1, tmuxSessionName: 'companion-x',
+  id: 'companion-x', name: 'x', projectPath: '/p', status: 'idle', lastActivity: Date.now(), tmuxSessionName: 'companion-x',
 } as SessionSummary;
 const summary = { sessions: [session], totalSessions: 1, waitingCount: 0, workingCount: 0 } as unknown as ServerSummary;
+
+const summaries = new Map([['srv', summary]]);
+
+function sidebar() {
+  render(
+    <WithSessions summaries={summaries}>
+      {(list) => <SessionSidebar summaries={summaries} list={list} activeSession={null} onSelectSession={vi.fn()} />}
+    </WithSessions>,
+  );
+}
+
+function phoneList(onOpen: () => void) {
+  render(
+    <WithSessions summaries={summaries} onOpen={onOpen}>
+      {(list) => <MissionControl summaries={summaries} list={list} serverNames={new Map()} onOpenSession={onOpen} />}
+    </WithSessions>,
+  );
+}
+
+beforeEach(resetMission);
 
 /** WKWebView without a confirm panel: nothing shows and the answer is Cancel. */
 function webviewWithoutConfirm() {
@@ -67,10 +88,6 @@ describe('Remove Session without the webview confirm', () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-  function sidebar() {
-    render(<SessionSidebar summaries={new Map([['srv', summary]])} activeSession={null} onSelectSession={vi.fn()} />);
-  }
-
   it('desktop sidebar', async () => {
     const spy = webviewWithoutConfirm();
     sidebar();
@@ -81,7 +98,7 @@ describe('Remove Session without the webview confirm', () => {
   it('desktop sidebar: delete server asks in-app', async () => {
     const spy = webviewWithoutConfirm();
     sidebar();
-    fireEvent.contextMenu(document.querySelector('.sidebar-server-name')!);
+    fireEvent.contextMenu(document.querySelector('.sidebar-server-group .sidebar-server-name')!);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(screen.getByText('Delete server "Hub"?')).toBeTruthy();
     expect(deleteServer).not.toHaveBeenCalled();
@@ -91,26 +108,11 @@ describe('Remove Session without the webview confirm', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
-  it('mobile list: the dialog never selects the row behind it', async () => {
+  it('phone overview: the dialog never selects the row behind it', async () => {
     const spy = webviewWithoutConfirm();
     const onSelectSession = vi.fn();
-    const noop = vi.fn();
-    render(
-      <ServerCard
-        snap={snap as never}
-        summary={summary}
-        onSelectSession={onSelectSession}
-        onToggleEnabled={noop}
-        onDelete={noop}
-        onEdit={noop}
-        isEnabled
-        onNewSession={noop}
-        onNewProject={noop}
-        onTmuxSessions={noop}
-        newSessionOpen={false}
-      />,
-    );
-    fireEvent.contextMenu(document.querySelector('.mobile-session-item')!);
+    phoneList(onSelectSession);
+    fireEvent.contextMenu(document.querySelector('[data-testid="mission-tile"]')!);
     await removeThroughDialog(spy);
     expect(onSelectSession).not.toHaveBeenCalled();
   });
@@ -132,31 +134,16 @@ describe('Rename from the session menus', () => {
 
   it('desktop sidebar uses the in-app dialog, never window.prompt', async () => {
     const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
-    render(<SessionSidebar summaries={new Map([['srv', summary]])} activeSession={null} onSelectSession={vi.fn()} />);
+    sidebar();
     fireEvent.contextMenu(document.querySelector('.sidebar-session')!);
     await renameThroughDialog(prompt);
   });
 
-  it('mobile list uses the in-app dialog and never selects the row', async () => {
+  it('phone overview uses the in-app dialog and never selects the row', async () => {
     const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
     const onSelectSession = vi.fn();
-    const noop = vi.fn();
-    render(
-      <ServerCard
-        snap={snap as never}
-        summary={summary}
-        onSelectSession={onSelectSession}
-        onToggleEnabled={noop}
-        onDelete={noop}
-        onEdit={noop}
-        isEnabled
-        onNewSession={noop}
-        onNewProject={noop}
-        onTmuxSessions={noop}
-        newSessionOpen={false}
-      />,
-    );
-    fireEvent.contextMenu(document.querySelector('.mobile-session-item')!);
+    phoneList(onSelectSession);
+    fireEvent.contextMenu(document.querySelector('[data-testid="mission-tile"]')!);
     await renameThroughDialog(prompt);
     expect(onSelectSession).not.toHaveBeenCalled();
   });

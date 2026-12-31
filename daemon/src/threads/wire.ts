@@ -113,6 +113,7 @@ async function liveSessions(ctx: HandlerContext): Promise<LiveSession[]> {
     agent: s.agent || 'claude',
     ...(s.profileId ? { profileId: s.profileId } : {}),
     status: s.status,
+    ...(s.pendingPrompt ? { promptKind: s.pendingPrompt.kind } : {}),
     lastActivity: s.lastActivity,
   }));
 }

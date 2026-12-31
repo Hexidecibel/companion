@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerSummary, SessionSummary } from '../../types';
 
@@ -9,166 +9,231 @@ vi.mock('../babysit/BabysitBadge', () => ({ BabysitBadge: () => null }));
 
 import { MissionControl } from '../mission/MissionControl';
 import { NeedsYouChip } from '../mission/NeedsYouChip';
-import { MISSION_ORDER_KEY, resetMissionOrderCache } from '../../services/missionOrder';
-import { resetLastViewedCache } from '../../services/lastViewed';
-import { resetMarkedDoneCache } from '../../services/markedDone';
+import { SwitchSheet } from '../mission/SwitchSheet';
+import { missionKey } from '../../services/missionOrder';
+import { resetMission, WithSessions } from '../../test/mission';
 
 const NOW = Date.now();
+const HOUR = 3_600_000;
 const s = (id: string, p: Partial<SessionSummary> = {}): SessionSummary => ({
   id, name: id, projectPath: `/p/${id}`, status: 'idle', lastActivity: NOW - 60_000, ...p,
 });
+const old = (id: string, p: Partial<SessionSummary> = {}) => s(id, { lastActivity: NOW - 9 * HOUR, ...p });
 const summary = (serverId: string, sessions: SessionSummary[]): ServerSummary =>
   ({ serverId, sessions } as unknown as ServerSummary);
+const one = (...sessions: SessionSummary[]) => new Map([['a', summary('a', sessions)]]);
+const NAMES = new Map([['a', 'hub'], ['b', 'mac']]);
 
-function names() {
-  return screen.getAllByTestId('mission-tile').map((el) => el.querySelector('.mission-tile__name')?.textContent);
+const texts = (testId: string, sel: string) => screen.queryAllByTestId(testId).map((el) => el.querySelector(sel)?.textContent);
+const names = () => texts('mission-tile', '.mission-tile__name');
+const quiet = () => texts('mission-quiet', '.mission-quiet__name');
+const row = (key: string) => document.querySelector(`[data-session-key="${key}"]`) as HTMLElement;
+const others = () => screen.getByRole('button', { name: /^Others/ });
+const menu = (key: string, item: string) => {
+  fireEvent.contextMenu(row(key));
+  fireEvent.click(screen.getByRole('button', { name: item }));
+};
+
+function Overview({ summaries, onOpen = () => {} }: { summaries: Map<string, ServerSummary>; onOpen?: (a: string, b: string, c: boolean) => void }) {
+  return (
+    <WithSessions summaries={summaries} onOpen={onOpen}>
+      {(list) => <MissionControl summaries={summaries} list={list} serverNames={NAMES} onOpenSession={onOpen} />}
+    </WithSessions>
+  );
 }
 
-describe('MissionControl', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    resetMissionOrderCache();
-    resetLastViewedCache();
-    resetMarkedDoneCache();
-  });
+describe('overview: Active', () => {
+  beforeEach(resetMission);
 
   it('orders new sessions by recent activity, then keeps that order', () => {
-    const sums = new Map([['a', summary('a', [
-      s('old', { status: 'working', lastActivity: NOW - 10 * 60_000 }),
-      s('new', { status: 'working', lastActivity: NOW - 1000 }),
-    ])]]);
-    const { rerender } = render(<MissionControl summaries={sums} serverNames={new Map()} onOpenSession={() => {}} />);
+    const { rerender } = render(<Overview summaries={one(s('old', { lastActivity: NOW - 600_000 }), s('new', { lastActivity: NOW - 1000 }))} />);
     expect(names()).toEqual(['new', 'old']);
-    // "old" becomes the most active: the order does not shuffle.
-    const next = new Map([['a', summary('a', [
-      s('old', { status: 'working', lastActivity: NOW }),
-      s('new', { status: 'working', lastActivity: NOW - 1000 }),
-    ])]]);
-    rerender(<MissionControl summaries={next} serverNames={new Map()} onOpenSession={() => {}} />);
+    rerender(<Overview summaries={one(s('old', { status: 'working', lastActivity: NOW }), s('new', { lastActivity: NOW - 1000 }))} />);
     expect(names()).toEqual(['new', 'old']);
-    expect(JSON.parse(localStorage.getItem(MISSION_ORDER_KEY) || '[]')).toHaveLength(2);
   });
 
-  it('move down from the tile menu reorders and persists', () => {
-    const sums = new Map([['a', summary('a', [s('x', { status: 'working', lastActivity: NOW }), s('y', { status: 'working' })])]]);
-    render(<MissionControl summaries={sums} serverNames={new Map()} onOpenSession={() => {}} />);
-    fireEvent.contextMenu(screen.getAllByTestId('mission-tile')[0]);
-    fireEvent.click(screen.getByText('Move down'));
-    expect(names()).toEqual(['y', 'x']);
-  });
-
-  it('server labels only with two or more servers', () => {
-    const one = new Map([['a', summary('a', [s('x')])]]);
-    const { rerender } = render(<MissionControl summaries={one} serverNames={new Map([['a', 'hexi'], ['b', 'mac']])} onOpenSession={() => {}} />);
-    expect(screen.queryByText('hexi')).toBeNull();
-    const two = new Map([['a', summary('a', [s('x')])], ['b', summary('b', [s('y')])]]);
-    rerender(<MissionControl summaries={two} serverNames={new Map([['a', 'hexi'], ['b', 'mac']])} onOpenSession={() => {}} />);
-    expect(screen.getByText('hexi')).toBeTruthy();
+  it('server names only when sessions are on two or more servers', () => {
+    const { rerender } = render(<Overview summaries={one(s('x'))} />);
+    expect(screen.queryByText('hub')).toBeNull();
+    rerender(<Overview summaries={new Map([...one(s('x')), ['b', summary('b', [s('y')])]])} />);
+    expect(screen.getByText('hub')).toBeTruthy();
     expect(screen.getByText('mac')).toBeTruthy();
   });
 
   it('"Needs you" strip counts waiting sessions and highlights the next one', () => {
-    const sums = new Map([['a', summary('a', [
-      s('w1', { status: 'waiting', waitingSince: NOW - 5000 }),
-      s('busy', { status: 'working' }),
-      s('w2', { status: 'waiting', waitingSince: NOW - 9000 }),
-    ])]]);
-    const { container } = render(<MissionControl summaries={sums} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(screen.getByText('2')).toBeTruthy();
+    const { container } = render(<Overview summaries={one(
+      s('w1', { status: 'waiting', waitingSince: NOW - 5000 }), s('busy', { status: 'working' }), s('w2', { status: 'waiting', waitingSince: NOW - 9000 }),
+    )} />);
     expect(screen.getByText('w2, w1')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /2 need you/ }));
     expect(container.querySelector('.mission-tile--highlight')?.getAttribute('data-session-key')).toBe('a:w2');
   });
 
-  it('no strip when nothing waits; empty state when no sessions', () => {
-    const { rerender } = render(<MissionControl summaries={new Map([['a', summary('a', [s('x')])]])} serverNames={new Map()} onOpenSession={() => {}} />);
+  it('no strip when nothing waits; says so when nothing is active', () => {
+    render(<Overview summaries={one(old('x'))} />);
     expect(screen.queryByRole('button', { name: /need/ })).toBeNull();
-    rerender(<MissionControl summaries={new Map()} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(screen.getByText(/No sessions yet/)).toBeTruthy();
+    expect(screen.getByText(/Nothing active right now/)).toBeTruthy();
   });
 
-  it('tapping a tile opens it', () => {
+  it('tap, Enter and Space open; the menu button does not', () => {
     const onOpen = vi.fn();
-    render(<MissionControl summaries={new Map([['a', summary('a', [s('x', { status: 'waiting' })])]])} serverNames={new Map()} onOpenSession={onOpen} />);
-    fireEvent.click(screen.getByTestId('mission-tile'));
-    expect(onOpen).toHaveBeenCalledWith('a', 'x', true);
+    render(<Overview summaries={one(s('x', { status: 'waiting' }))} onOpen={onOpen} />);
+    fireEvent.click(row('a:x'));
+    fireEvent.keyDown(row('a:x'), { key: 'Enter' });
+    fireEvent.keyDown(row('a:x'), { key: ' ' });
+    expect(onOpen.mock.calls).toEqual(Array(3).fill(['a', 'x', true]));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu for x' }));
+    expect(onOpen).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('button', { name: 'Pin to Active' })).toBeTruthy();
+  });
+
+  it('arrow keys walk through the rows and do not reach the page', () => {
+    const page = vi.fn();
+    document.addEventListener('keydown', page);
+    render(<Overview summaries={one(s('x', { lastActivity: NOW }), s('y'))} />);
+    row('a:x').focus();
+    fireEvent.keyDown(row('a:x'), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row('a:y'));
+    expect(page).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', page);
+  });
+
+  it('pin, move and "Done with this" from the menu', () => {
+    const summaries = one(s('x', { lastActivity: NOW }), s('y', { lastActivity: NOW - 1 }), old('z'));
+    render(<Overview summaries={summaries} />);
+    menu('a:x', 'Move down');
+    expect(names()).toEqual(['y', 'x']);
+    menu('a:y', 'Done with this');
+    expect(names()).toEqual(['x']);
+    fireEvent.click(others());
+    expect(quiet()).toEqual(['y', 'z']);
+    menu('a:z', 'Pin to Active');
+    expect(names()).toEqual(['x', 'z']);
+    menu('a:y', 'Back to Active');
+    // Back so soon, it still has its old place.
+    expect(names()).toEqual(['y', 'x', 'z']);
+    fireEvent.contextMenu(row('a:y'));
+    expect((screen.getByRole('button', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a working session cannot be put away', () => {
+    render(<Overview summaries={one(s('x', { status: 'working' }))} />);
+    fireEvent.contextMenu(row('a:x'));
+    expect((screen.getByRole('button', { name: 'Done with this' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a session put away leaves the strip, and a new prompt brings it back', () => {
+    const w = (signature: string) => one(s('w', { status: 'waiting', pendingPrompt: { kind: 'choice', question: 'Ship it?', options: [{ label: 'Yes' }, { label: 'No' }], signature } }));
+    const { rerender } = render(<Overview summaries={w('p1')} />);
+    menu('a:w', 'Done with this');
+    expect(names()).toEqual([]);
+    expect(screen.queryByRole('button', { name: /need you/ })).toBeNull();
+    rerender(<Overview summaries={w('p1')} />);
+    expect(names()).toEqual([]);
+    rerender(<Overview summaries={w('p2')} />);
+    expect(names()).toEqual(['w']);
+    expect(screen.getByText('Ship it?')).toBeTruthy();
   });
 });
 
-describe('MissionControl sections', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    resetMissionOrderCache();
-    resetLastViewedCache();
-    resetMarkedDoneCache();
-  });
-  const quietNames = () =>
-    screen.queryAllByTestId('mission-quiet').map((el) => el.querySelector('.mission-quiet__name')?.textContent);
+describe('overview: Others', () => {
+  beforeEach(resetMission);
+  const many = one(
+    s('now'),
+    old('acme-site', { projectPath: '/src/acme-worktrees/acme-site' }), old('acme-api', { projectPath: '/src/acme-worktrees/acme-api' }),
+    old('kiln', { projectPath: '/src/kiln' }),
+  );
 
-  it('full tiles for needs you / working / unseen done; idle and seen done go to Quiet', () => {
-    // lastViewed baseline = first use (now): activity after it is unseen.
-    const later = Date.now() + 60_000;
-    const sums = new Map([['a', summary('a', [
-      s('ask', { status: 'waiting', attention: 'needs_you', lastActivity: later }),
-      s('idle1'),
-      s('busy', { status: 'working', lastActivity: later - 1 }),
-      s('fresh', { status: 'waiting', attention: 'done', lastActivity: later - 2 }),
-      s('seen', { status: 'waiting', attention: 'done', lastActivity: NOW - 120_000 }),
-    ])]]);
-    render(<MissionControl summaries={sums} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(names()).toEqual(['ask', 'busy', 'fresh']);
-    expect(quietNames()).toEqual(['idle1', 'seen']);
-    // Only the one that needs the user counts in the strip.
-    expect(screen.getByRole('button', { name: /1 need you/ })).toBeTruthy();
+  it('one line until opened, and remembered', () => {
+    const { unmount } = render(<Overview summaries={many} />);
+    expect(others().textContent).toBe('Others (3)');
+    expect(others().getAttribute('aria-expanded')).toBe('false');
+    expect(quiet()).toEqual([]);
+    fireEvent.click(others());
+    expect(quiet()).toEqual(['kiln', 'acme-site', 'acme-api']);
+    expect(document.querySelectorAll('.mission-group')).toHaveLength(1);
+    expect(document.querySelector('.mission-group')?.textContent).toBe('acme2');
+    unmount();
+    render(<Overview summaries={many} />);
+    expect(quiet()).toHaveLength(3);
   });
 
-  it('a session changes section only when its state changes; order inside a section holds', () => {
-    const sums = (busy: boolean) => new Map([['a', summary('a', [
-      s('x', { lastActivity: NOW - 1000 }),
-      s('y', { status: busy ? 'working' : 'idle', lastActivity: NOW - 2000 }),
-      s('z', { lastActivity: NOW - 3000 }),
-    ])]]);
-    const { rerender } = render(<MissionControl summaries={sums(false)} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(quietNames()).toEqual(['x', 'y', 'z']);
-    rerender(<MissionControl summaries={sums(true)} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(names()).toEqual(['y']);
-    expect(quietNames()).toEqual(['x', 'z']);
-    rerender(<MissionControl summaries={sums(false)} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(quietNames()).toEqual(['x', 'y', 'z']);
+  it('search finds in every group, by name or folder, and names matches in Active', () => {
+    render(<Overview summaries={many} />);
+    fireEvent.click(others());
+    const box = screen.getByRole('searchbox');
+    fireEvent.change(box, { target: { value: 'API' } });
+    expect(quiet()).toEqual(['acme-api']);
+    fireEvent.change(box, { target: { value: 'worktrees site' } });
+    expect(quiet()).toEqual(['acme-site']);
+    fireEvent.change(box, { target: { value: 'now' } });
+    expect(quiet()).toEqual([]);
+    expect(screen.getByText('No match in Others. In Active: now')).toBeTruthy();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(quiet()).toHaveLength(3);
   });
 
-  it('long-press move works inside Quiet (skips tiles in the other section)', () => {
-    const sums = new Map([['a', summary('a', [
-      s('q1', { lastActivity: NOW - 1000 }),
-      s('w', { status: 'working', lastActivity: NOW - 2000 }),
-      s('q2', { lastActivity: NOW - 3000 }),
-    ])]]);
-    render(<MissionControl summaries={sums} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(quietNames()).toEqual(['q1', 'q2']);
-    fireEvent.contextMenu(screen.getAllByTestId('mission-quiet')[0]);
-    fireEvent.click(screen.getByText('Move down'));
-    expect(quietNames()).toEqual(['q2', 'q1']);
-    expect(names()).toEqual(['w']);
+  it('a session that does something moves to Active by itself', () => {
+    const { rerender } = render(<Overview summaries={one(s('now'), old('z'))} />);
+    fireEvent.click(others());
+    expect(quiet()).toEqual(['z']);
+    rerender(<Overview summaries={one(s('now'), old('z', { status: 'working', lastActivity: NOW }))} />);
+    expect(names()).toEqual(['now', 'z']);
+    expect(screen.queryByRole('button', { name: /^Others/ })).toBeNull();
+  });
+});
+
+describe('switch sheet', () => {
+  beforeEach(resetMission);
+  const prompt = { kind: 'choice' as const, question: 'Ship it?', options: [{ label: 'Yes' }, { label: 'No' }], signature: 'p' };
+  const show = (current: string, onOpen = vi.fn(), onClose = vi.fn()) => {
+    const summaries = one(s('x', { lastActivity: NOW }), s('w', { status: 'waiting', pendingPrompt: prompt }), old('z'), old('y'));
+    render(
+      <WithSessions summaries={summaries}>
+        {(list) => <SwitchSheet list={list} serverNames={NAMES} currentKey={missionKey('a', current)} onOpen={onOpen} onClose={onClose} />}
+      </WithSessions>,
+    );
+    return { onOpen, onClose, sheet: screen.getByRole('dialog', { name: 'Switch session' }) };
+  };
+
+  it('the same Active list, the current one marked and focused, one tap switches', () => {
+    const { onOpen, sheet } = show('x');
+    expect(names()).toEqual(['x', 'w']);
+    expect(row('a:x').getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement).toBe(row('a:x'));
+    expect(within(sheet).getByText('Current')).toBeTruthy();
+    fireEvent.click(row('a:w'));
+    expect(onOpen).toHaveBeenCalledWith('a', 'w', true);
   });
 
-  it('tapping a quiet row opens the session', () => {
-    const onOpen = vi.fn();
-    render(<MissionControl summaries={new Map([['a', summary('a', [s('x')])]])} serverNames={new Map()} onOpenSession={onOpen} />);
-    fireEvent.click(screen.getByTestId('mission-quiet'));
-    expect(onOpen).toHaveBeenCalledWith('a', 'x', false);
+  it('shows the question but never answers from here', () => {
+    show('x');
+    expect(screen.getByText('Ship it?')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull();
   });
 
-  it('older daemon (no attention): waiting is a needs-you tile', () => {
-    render(<MissionControl summaries={new Map([['a', summary('a', [s('w', { status: 'waiting' })])]])} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(names()).toEqual(['w']);
-    expect(screen.getByRole('button', { name: /1 need you/ })).toBeTruthy();
+  it('a current session from Others is in sight although Others is folded', () => {
+    show('z');
+    expect(quiet()).toEqual(['z']);
+    expect(row('a:z').getAttribute('aria-current')).toBe('true');
+    fireEvent.click(others());
+    expect(quiet()).toEqual(['z', 'y']);
+  });
+
+  it('Escape closes it, but first a menu in it', () => {
+    const { onClose, sheet } = show('x');
+    fireEvent.contextMenu(row('a:w'));
+    fireEvent.keyDown(row('a:w'), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('NeedsYouChip', () => {
   beforeEach(() => {
-    localStorage.clear();
-    resetMarkedDoneCache();
+    resetMission();
   });
   const sums = new Map([
     ['a', summary('a', [
@@ -220,60 +285,10 @@ describe('NeedsYouChip', () => {
   });
 });
 
-describe('Mark done', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    resetMissionOrderCache();
-    resetLastViewedCache();
-    resetMarkedDoneCache();
-  });
+describe('NeedsYouChip: done', () => {
+  beforeEach(resetMission);
 
-  const prompt = (signature: string) => ({
-    kind: 'choice' as const, question: 'Ship it?', options: [{ label: 'Yes' }, { label: 'No' }], signature,
-  });
-  const tile = (key: string) => document.querySelector(`[data-session-key="${key}"]`) as HTMLElement;
-
-  it('moves a needs-you tile to Quiet and out of the strip; Unmark brings it back', () => {
-    const sums = new Map([['a', summary('a', [
-      s('w1', { status: 'waiting', waitingSince: NOW - 5000 }),
-      s('w2', { status: 'waiting', waitingSince: NOW - 9000 }),
-    ])]]);
-    render(<MissionControl summaries={sums} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(screen.getByRole('button', { name: /2 need you/ })).toBeTruthy();
-    fireEvent.contextMenu(tile('a:w1'));
-    fireEvent.click(screen.getByText('Mark done'));
-    expect(names()).toEqual(['w2']);
-    expect(screen.getAllByTestId('mission-quiet').map((el) => el.getAttribute('data-session-key'))).toEqual(['a:w1']);
-    expect(screen.getByRole('button', { name: /1 need you/ })).toBeTruthy();
-    fireEvent.contextMenu(tile('a:w1'));
-    fireEvent.click(screen.getByText('Unmark'));
-    expect(screen.getAllByTestId('mission-tile')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: /2 need you/ })).toBeTruthy();
-  });
-
-  it('working tiles do not offer Mark done; unmarked quiet rows do not offer Unmark', () => {
-    const sums = new Map([['a', summary('a', [s('busy', { status: 'working' }), s('idle1')])]]);
-    render(<MissionControl summaries={sums} serverNames={new Map()} onOpenSession={() => {}} />);
-    fireEvent.contextMenu(tile('a:busy'));
-    expect(screen.queryByText('Mark done')).toBeNull();
-    expect(screen.queryByText('Unmark')).toBeNull();
-  });
-
-  it('a new prompt resurfaces a marked session', () => {
-    const before = new Map([['a', summary('a', [s('w', { status: 'waiting', pendingPrompt: prompt('p1') })])]]);
-    const { rerender } = render(<MissionControl summaries={before} serverNames={new Map()} onOpenSession={() => {}} />);
-    fireEvent.contextMenu(tile('a:w'));
-    fireEvent.click(screen.getByText('Mark done'));
-    expect(screen.queryAllByTestId('mission-tile')).toHaveLength(0);
-    // Same prompt, new summary object: stays quiet.
-    rerender(<MissionControl summaries={new Map([['a', summary('a', [s('w', { status: 'waiting', pendingPrompt: prompt('p1') })])]])} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(screen.queryAllByTestId('mission-tile')).toHaveLength(0);
-    rerender(<MissionControl summaries={new Map([['a', summary('a', [s('w', { status: 'waiting', pendingPrompt: prompt('p2') })])]])} serverNames={new Map()} onOpenSession={() => {}} />);
-    expect(names()).toEqual(['w']);
-    expect(screen.getByText('Ship it?')).toBeTruthy();
-  });
-
-  it('the Needs you list offers Mark done, which drops it from the count', () => {
+  it('the list offers Done, which drops it from the count', () => {
     vi.useFakeTimers();
     try {
       const sums = new Map([['a', summary('a', [

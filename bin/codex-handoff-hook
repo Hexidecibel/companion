@@ -1,0 +1,85 @@
+#!/usr/bin/env -S python3 -I
+"""Codex PermissionRequest hook: pre-approve messages between your own chats.
+
+Codex's built-in codex_tui.send_message_to_thread asks on every call and cannot
+remember the answer (its approval mode is fixed to "prompt"). This hook answers
+"allow" only when ALL of these hold, and otherwise prints nothing, so Codex asks
+as usual:
+  - the tool is exactly codex_tui's send_message_to_thread
+  - the only arguments are threadId and prompt (no model override)
+  - the sender is a main chat (not a subagent) working under a --root folder
+  - the recipient is a recorded main chat of this Codex profile, started under a
+    --root folder, and is not the sender
+It never denies, and never touches the recipient's own approvals.
+Setup: docs/codex-app-compat.md, "Messages without a prompt each time".
+
+usage: codex-handoff-hook --root DIR [--root DIR ...]   (hook JSON on stdin)
+"""
+import argparse
+import json
+import os
+import sys
+import uuid
+from pathlib import Path
+
+TOOL = "mcp__codex_tui__send_message_to_thread"
+
+
+def under(folder, roots):
+    if not isinstance(folder, str) or not os.path.isabs(folder):
+        return False
+    real = Path(os.path.realpath(folder))
+    return any(real == r or r in real.parents for r in roots)
+
+
+def recipient_meta(home, thread_id):
+    """session_meta of the one rollout recorded for this thread, else None."""
+    hits = list((home / "sessions").glob(f"*/*/*/rollout-*-{thread_id}.jsonl"))
+    if len(hits) != 1:
+        return None
+    with hits[0].open(encoding="utf-8") as f:
+        row = json.loads(f.readline())
+    meta = row.get("payload")
+    if row.get("type") != "session_meta" or not isinstance(meta, dict):
+        return None
+    return meta if meta.get("id") == thread_id else None
+
+
+def allowed(event, roots, home):
+    args = event.get("tool_input")
+    if event.get("hook_event_name") != "PermissionRequest" or event.get("tool_name") != TOOL:
+        return False
+    if event.get("agent_id") or event.get("agent_type"):
+        return False
+    if not isinstance(args, dict) or set(args) != {"threadId", "prompt"}:
+        return False
+    if not isinstance(args["prompt"], str) or not under(event.get("cwd"), roots):
+        return False
+    target = args["threadId"]
+    # Canonical UUID only: the id goes into a glob.
+    if not isinstance(target, str) or str(uuid.UUID(target)) != target:
+        return False
+    if target == event.get("session_id"):
+        return False
+    meta = recipient_meta(home, target)
+    # A subagent's source is an object, a main chat's is a plain string.
+    return bool(meta) and isinstance(meta.get("source"), str) and under(meta.get("cwd"), roots)
+
+
+def main():
+    p = argparse.ArgumentParser(description="Codex hook: allow messages between chats under --root")
+    p.add_argument("--root", action="append", required=True)
+    opts = p.parse_args()
+    roots = [Path(os.path.realpath(r)) for r in opts.root if os.path.isabs(r)]
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    try:
+        ok = allowed(json.load(sys.stdin), roots, home)
+    except Exception:  # anything unexpected: stay silent, Codex asks the user
+        ok = False
+    if ok:
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}))
+
+
+if __name__ == "__main__":
+    main()

@@ -14,12 +14,12 @@ import { DaemonClient } from './daemon-client';
 import { McpRemoteError } from './errors';
 import { getOrCreateOrigin } from './origin';
 import { resolveLocalDaemon } from './codex-app/local-config';
-import { CODEX_APP_TOOLS, callCodexAppTool, type CallerHint } from './codex-app/tools';
+import { CODEX_APP_TOOLS, callCodexAppTool, callerThreadId, type CallerHint } from './codex-app/tools';
 
-function callerHint(): CallerHint {
+function callerHint(meta: unknown): CallerHint {
   return {
     pid: process.pid,
-    threadId: process.env.CODEX_THREAD_ID,
+    threadId: callerThreadId(meta, process.env),
     ...(process.env.TMUX_PANE ? { tmuxPane: process.env.TMUX_PANE } : {}),
     ...(process.env.COMPANION_THREAD_SESSION ? { sessionName: process.env.COMPANION_THREAD_SESSION } : {}),
     cwd: process.cwd(),
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
       return await callCodexAppTool(req.params.name, req.params.arguments, {
         request: (type, payload, timeoutMs) =>
           client.sendRequest<{ success?: boolean; error?: string; payload?: unknown }>(type, payload, timeoutMs),
-        caller: callerHint(),
+        caller: callerHint(req.params._meta),
       });
     } catch (err) {
       const code = err instanceof McpRemoteError ? err.code : 'internal_error';

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ServerSummary } from '../../types';
 import { waitingSessions, type SessionRef } from '../../services/nextWaiting';
-import { getMarkedDoneVersion, markDone, onMarkedDoneChange } from '../../services/markedDone';
+import { doneWith } from '../../services/activeStore';
+import { getMarkedDoneVersion, onMarkedDoneChange } from '../../services/markedDone';
 import { formatAgo } from './SessionTile';
 import { useBackLayer } from '../../hooks/useBackLayer';
 
@@ -18,8 +19,8 @@ const LONG_PRESS_MS = 500;
 
 /**
  * Session header chip: "2 need you". Tap = the session waiting longest;
- * long-press (or right-click) lists them all, each with "Mark done" for
- * when the automatic call was wrong.
+ * long-press (or right-click) lists them all, each with "Done" (as
+ * "Done with this" in the lists) for when the automatic call was wrong.
  */
 export function NeedsYouChip({ summaries, current, onJump, now = Date.now() }: NeedsYouChipProps) {
   const markedVersion = useSyncExternalStore(onMarkedDoneChange, getMarkedDoneVersion, getMarkedDoneVersion);
@@ -115,10 +116,10 @@ export function NeedsYouChip({ summaries, current, onJump, now = Date.now() }: N
                 aria-label={`Mark ${w.name} done`}
                 onClick={() => {
                   const s = summaries.get(w.serverId)?.sessions.find((x) => x.id === w.sessionId);
-                  if (s) markDone(w.serverId, s);
+                  if (s) doneWith(w.serverId, s);
                 }}
               >
-                Mark done
+                Done
               </button>
             </div>
           ))}

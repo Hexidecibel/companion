@@ -251,7 +251,7 @@ const jobs = {
       await page.waitForTimeout(10500);
       const idle = await during(page, 4000);
       check(idle > 5 && idle <= 15.5, `idle for 10 s: at most 15 frames a second (${idle.toFixed(1)})`);
-      await page.locator('.mobile-session-item', { hasText: 'orchard' }).first().tap();
+      await page.locator('.mission-tile__name', { hasText: 'orchard' }).first().tap();
       await page.locator('.session-header').waitFor();
       check(page.errors.length === 0, 'a session opens with a tap; no errors');
       await page.context().close();
@@ -301,7 +301,7 @@ const jobs = {
         window.most = 0;
         new MutationObserver(() => { window.most = Math.max(window.most, document.querySelectorAll('.scene-canvas').length); }).observe(document, { childList: true, subtree: true });
       } });
-      await page.locator('.mobile-settings-btn').click();
+      await page.locator('.mobile-settings-btn:not(.mobile-new-btn)').click();
       await page.getByRole('button', { name: 'All themes' }).click();
       await page.locator('.tg-card', { hasText: spec.name }).first().click();
       await page.locator('.tb').waitFor();

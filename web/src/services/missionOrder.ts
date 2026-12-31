@@ -1,11 +1,12 @@
 /**
- * Mission Control tile order, saved per device. Tiles keep their place: new
- * sessions join at the end, removed ones drop out, and the user moves a tile
- * with long-press "Move up / down". Nothing reorders on its own, so a tile
- * never jumps under the user's finger.
+ * Order of the Active list, saved per device. Rows keep their place: a session
+ * that becomes active joins at the end, one that leaves drops out, and the user
+ * moves a row with "Move up / down". Nothing reorders on its own, so a row
+ * never jumps under the user's finger. The first time, it starts from the order
+ * all sessions had before there was an Active list.
  */
-
-export const MISSION_ORDER_KEY = 'companion_mission_order';
+import { syncToStore } from './persistentStorage';
+import { ACTIVE_ORDER_KEY, LEGACY_MISSION_ORDER_KEY } from './storageKeys';
 
 /** Stable key for a session on a server (JSON, so ids may hold any character). */
 export function missionKey(serverId: string, sessionId: string): string {
@@ -24,33 +25,39 @@ export function parseMissionKey(key: string): { serverId: string; sessionId: str
   return null;
 }
 
+/** Saved keys kept at most (sessions that are gone for good fall off the front). */
+export const ORDER_MAX = 300;
+
 /**
- * Saved order + the live sessions -> the order to show. Saved keys stay in
- * place, live keys not seen before go at the end (in the given order), and
- * keys whose session is gone are dropped, except for servers that are not in
- * the summaries at all (offline / still loading): those keep their slot so the
- * tiles come back where they were.
+ * Saved order + the sessions that are active now (in the order a batch of new
+ * ones should join). Saved keys stay where they are; new ones go at the end,
+ * so nothing above them moves. Keys that are not active stay in the list for
+ * the moment (they are not shown); pruneOrder takes them out.
  */
-export function reconcileOrder(saved: string[], live: string[], knownServerIds: Set<string>): string[] {
-  const liveSet = new Set(live);
+export function joinOrder(saved: string[], active: string[]): string[] {
+  const out: string[] = [];
   const seen = new Set<string>();
-  const kept: string[] = [];
-  for (const k of saved) {
-    if (seen.has(k)) continue;
-    const ref = parseMissionKey(k);
-    if (!ref) continue;
-    if (liveSet.has(k) || !knownServerIds.has(ref.serverId)) {
-      kept.push(k);
-      seen.add(k);
-    }
-  }
-  for (const k of live) {
-    if (!seen.has(k)) {
-      kept.push(k);
-      seen.add(k);
-    }
-  }
-  return kept;
+  const add = (k: string) => {
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(k);
+  };
+  for (const k of saved) if (parseMissionKey(k)) add(k);
+  active.forEach(add);
+  return out;
+}
+
+/**
+ * Take out sessions that are there but not active any more: when they come
+ * back they join at the end. Keys of sessions we do not see right now (server
+ * offline, still loading, gone) keep their slot.
+ */
+export function pruneOrder(order: string[], active: Set<string>, live: Set<string>): string[] {
+  const kept = order.filter((k) => active.has(k) || !live.has(k));
+  const extra = kept.length - ORDER_MAX;
+  if (extra <= 0) return kept;
+  let dropped = 0;
+  return kept.filter((k) => active.has(k) || dropped++ >= extra);
 }
 
 /**
@@ -70,7 +77,7 @@ export function moveInOrder(order: string[], key: string, dir: -1 | 1, visible?:
   return next;
 }
 
-// --- Store (localStorage + subscribers, shared by Dashboard and MissionControl) ---
+// --- Store (localStorage + subscribers) ---
 
 let cache: string[] | null = null;
 const listeners = new Set<() => void>();
@@ -79,7 +86,7 @@ export function loadMissionOrder(): string[] {
   if (cache) return cache;
   let parsed: string[] = [];
   try {
-    const raw = localStorage.getItem(MISSION_ORDER_KEY);
+    const raw = localStorage.getItem(ACTIVE_ORDER_KEY) ?? localStorage.getItem(LEGACY_MISSION_ORDER_KEY);
     const v = raw ? JSON.parse(raw) : [];
     if (Array.isArray(v)) parsed = v.filter((x): x is string => typeof x === 'string');
   } catch {
@@ -94,7 +101,9 @@ export function saveMissionOrder(order: string[]): void {
   if (prev.length === order.length && prev.every((k, i) => k === order[i])) return;
   cache = order;
   try {
-    localStorage.setItem(MISSION_ORDER_KEY, JSON.stringify(order));
+    const json = JSON.stringify(order);
+    localStorage.setItem(ACTIVE_ORDER_KEY, json);
+    syncToStore(ACTIVE_ORDER_KEY, json);
   } catch {
     // storage full / blocked: the order still holds for this run
   }

@@ -3,7 +3,7 @@ import { render, screen, act, fireEvent } from '@testing-library/react';
 import { SessionSwitcher, type SwitcherItem } from '../SessionSwitcher';
 
 const items: SwitcherItem[] = ['cur', 'prev', 'older'].map((id) => ({
-  serverId: 's', sessionId: id, name: `Session ${id}`, serverName: 'box', status: 'idle', connected: true,
+  serverId: 's', sessionId: id, name: `Session ${id}`, serverName: 'box', state: 'idle', connected: true,
 }));
 
 function key(type: 'keydown' | 'keyup', init: KeyboardEventInit, target: EventTarget = window) {

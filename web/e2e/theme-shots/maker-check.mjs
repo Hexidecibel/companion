@@ -30,7 +30,7 @@ try {
     });
     const wide = () => page.evaluate(() => [...document.querySelectorAll('.tg, .tg *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowX) && !e.matches('.tg-chips, .tg-filters, textarea')).map((e) => e.className));
     const before = await saved(page);
-    await page.locator(size === '390' ? '.mobile-settings-btn' : '.sidebar-settings-btn').click();
+    await page.locator(size === '390' ? '.mobile-settings-btn:not(.mobile-new-btn)' : '.sidebar-settings-btn').click();
     await button('All themes').click();
     await page.locator('.tg-card').first().waitFor();
     check(await free(button('Make one')) && await free(button('Surprise me').last()), 'both buttons fit in the gallery');
@@ -82,7 +82,7 @@ try {
     await page.reload();
     await page.getByText('lighthouse').first().waitFor();
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.locator(size === '390' ? '.mobile-settings-btn' : '.sidebar-settings-btn').click();
+    await page.locator(size === '390' ? '.mobile-settings-btn:not(.mobile-new-btn)' : '.sidebar-settings-btn').click();
     await button('All themes').click();
     await button('Copy the code of Wet Streets').click();
     await shot('yours');

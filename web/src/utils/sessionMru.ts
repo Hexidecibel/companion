@@ -1,5 +1,5 @@
 /**
- * Most-recently-used session list (Ctrl+Tab switcher, mobile recent sheet).
+ * Most-recently-used session list (Ctrl+Tab switcher).
  * Most recent first, deduped, capped. Entries for sessions that are gone are
  * not deleted, only filtered out when listing, so they come back if the
  * session reappears.
@@ -47,16 +47,6 @@ export function switcherOrder(
   for (const e of pruneMru(mru, isLive)) add(e);
   for (const e of allLive) add(e);
   return out;
-}
-
-/** The previous session (quick Ctrl+Tab / header swipe target), or null. */
-export function previousSession(
-  mru: readonly MruEntry[],
-  current: MruEntry | null,
-  allLive: readonly MruEntry[],
-): MruEntry | null {
-  const isLive = (e: MruEntry) => allLive.some((l) => sameSession(l, e));
-  return pruneMru(mru, isLive).find((e) => !sameSession(e, current)) ?? null;
 }
 
 /** Wrap-around index step. */

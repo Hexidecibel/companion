@@ -17,10 +17,10 @@ interface PhoneTitleProps extends StatusLineSource {
 
 interface PhoneHeaderProps extends PhoneTitleProps {
   onBack?: () => void;
-  /** "N need you" and the recent sessions button. */
+  /** "N need you" and the switch button. */
   chip?: ReactNode;
-  /** A sideways swipe: the previous session. */
-  onSwipe?: () => void;
+  /** A sideways swipe: left = the next Active session, right = the previous one. */
+  onSwipe?: (direction: 'left' | 'right') => void;
   onSettings: () => void;
 }
 
@@ -38,7 +38,8 @@ export function PhoneHeader({ onBack, chip, onSwipe, onSettings, ...title }: Pho
         const from = start.current;
         start.current = null;
         const t = e.changedTouches[0];
-        if (from && t && horizontalSwipe(from, { x: t.clientX, y: t.clientY, t: Date.now() })) onSwipe();
+        const direction = from && t && horizontalSwipe(from, { x: t.clientX, y: t.clientY, t: Date.now() });
+        if (direction) onSwipe(direction);
       })}
     >
       {onBack && (

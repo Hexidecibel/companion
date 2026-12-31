@@ -31,13 +31,6 @@
 .theme-custom .rv-header-badge--high { color: var(--on-status); }
 .theme-custom .count-number { background-image: var(--gradient-text); }
 
-/* Rows in a server card (flair.css colours them with four selectors' weight) */
-.theme-custom .mobile-session-item { background-color: var(--row-fill); }
-.theme-custom .mobile-session-waiting { background-color: var(--row-fill-waiting); }
-.theme-custom[data-flair][data-flair]:not([data-flair='off']) .mobile-session-item { --card-bg: var(--row-fill); }
-.theme-custom[data-flair][data-flair]:not([data-flair='off']) .mobile-session-waiting { --card-bg: var(--row-fill-waiting); }
-.theme-custom[data-flair][data-flair]:not([data-flair='off']) .mobile-session-item:active { --card-bg: var(--bg-hover); }
-
 /* "Yes, and always" next to a red No and a green Yes */
 .theme-custom .msg-option-btn.always { background: var(--always-bg); border-color: var(--always-line); color: var(--always-text); }
 .theme-custom .msg-option-btn.always:hover { background: var(--bg-hover); border-color: var(--always-text); color: var(--always-text); }
@@ -93,9 +86,6 @@
 .theme-custom .status-line-working,
 .theme-custom .status-line-background,
 .theme-custom .waiting-banner-blue,
-.theme-custom .mobile-session-spinner,
-.theme-custom .mobile-session-activity,
-.theme-custom .mobile-subagent-dot.running,
 .theme-custom .subagent-chip-running,
 .theme-custom .subagent-chip-waiting,
 .theme-custom .mission-tile--working,
@@ -254,7 +244,6 @@
 .theme-custom[data-theme-scene] .session-view-empty > p { padding: 6px 16px; }
 /* Buttons that are only a sign or a line elsewhere */
 .theme-custom[data-theme-scene] .mobile-settings-btn,
-.theme-custom[data-theme-scene] .mobile-server-new-btn,
 .theme-custom[data-theme-scene] .mobile-server-tmux-btn,
 .theme-custom[data-theme-scene] .session-recent-btn,
 .theme-custom[data-theme-scene] .sidebar-settings-btn,
